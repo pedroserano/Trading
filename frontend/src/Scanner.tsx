@@ -300,7 +300,7 @@ export default function Scanner() {
                   <div className="find-detail dim-text">{c.detail}</div>
                 ) : null}
                 {c.setup_note ? (
-                  <div className="find-detail dim-text">Considered: {c.setup_note}; the usual trade instead.</div>
+                  <div className="find-detail dim-text">Tried first: {c.setup_note}.</div>
                 ) : null}
               </li>
             );
