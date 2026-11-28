@@ -576,11 +576,14 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "no risk to the upside.",
                 "⟦?setup_call_ratio⟧ Call front ratio (1×2): grinding slowly higher. The same "
                 "with calls, for a credit: no risk to the downside.",
-                "When IV rank is too low to sell (⟦calendar_max_ivr⟧ or less) and the price "
-                "is grinding one way, buy time instead: sell the 30-45 DTE month and buy the "
-                "next monthly at the same strike, at ⟦calendar_delta⟧ delta in the direction "
-                "of the move, for a debit. The front decays faster and a pop in IV lifts the "
-                "month you own. ⟦?setup_put_calendar⟧ A put calendar grinding lower; "
+                "When IV rank is too low to sell (⟦calendar_max_ivr⟧ or less; tastylive: "
+                "under about 35), buy time instead: sell the 30-45 DTE month and buy the next "
+                "monthly at the same strike, for a debit. The front decays faster, a pop in "
+                "IV lifts the month you own, and it earns most with the price at the strike. "
+                "⟦?setup_calendar⟧ At the money, puts or calls whichever costs less, when the "
+                "price is range-bound (under the grind's move, no day over its biggest). "
+                "Grinding one way, at ⟦calendar_delta⟧ delta in the direction of the move: "
+                "⟦?setup_put_calendar⟧ a put calendar grinding lower; "
                 "⟦?setup_call_calendar⟧ a call calendar grinding higher. Not when the back "
                 "month's IV is over ⟦calendar_max_term⟧ points above the front's, or a report "
                 "falls before the back month. Closed at the calendar profit target "
@@ -908,6 +911,13 @@ class Scanner:
             saved["min_dte"] = min(saved["min_dte"], saved["target_dte"])
             saved["upgrades"] = [*saved.get("upgrades", []), "dte_30_45"]
             await self.store.set_setting(SETTINGS_KEY, saved)
+        if saved and "calendar_35" not in saved.get("upgrades", []):
+            # Saved while the default was 25: tastylive's calendars look for IV rank under
+            # about 35. Once only; a value set after stays.
+            if saved.get("calendar_max_ivr") == 25:
+                saved["calendar_max_ivr"] = 35
+            saved["upgrades"] = [*saved.get("upgrades", []), "calendar_35"]
+            await self.store.set_setting(SETTINGS_KEY, saved)
         return merged(saved)
 
     async def _state(self) -> dict:
@@ -1209,7 +1219,7 @@ class Scanner:
                         else:
                             setup_note = s_label
                 if cal:
-                    tilt, source = setups.SETUP_TILT[cal["key"]], "calendar"
+                    tilt, source = setups.SETUP_TILT.get(cal["key"]), "calendar"
                 leaned = source in ("band", "bias")
                 # An earnings play is a quarter size and only for spare capital (The Unlucky
                 # Investor's Guide to Options Trading: binary events "exceptionally small").
@@ -1226,7 +1236,7 @@ class Scanner:
                 for undefined in attempts:
                     if cal:
                         legs, label = setups.build_calendar(
-                            cal["key"], rows, cal["back_rows"], s, nearest_delta, _mid
+                            cal["key"], rows, cal["back_rows"], s, nearest_delta, _mid, vol["spot"]
                         )
                     elif setup and undefined:
                         legs, label = setup[2], setup[3]

@@ -1,6 +1,6 @@
 import asyncio
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -939,6 +939,62 @@ async def test_a_saved_quiet_gap_of_60_becomes_80_once():
     # Any other saved value is left as it was.
     other, _, _ = harness({"quiet_gap_days": 90})
     assert (await other.settings())["quiet_gap_days"] == 90
+
+
+@pytest.mark.anyio
+async def test_low_iv_and_range_bound_proposes_an_at_the_money_calendar():
+    scanner, auto, _ = harness(ivr=20.0)
+    back = date(2027, 1, 15)
+    src = scanner.source
+
+    class WithBackMonth:
+        async def quotes(self, symbols):
+            return await src.quotes(symbols)
+
+        async def expirations(self, symbol):
+            out = await src.expirations(symbol)
+            out["expirationList"].append(
+                {"expirationDate": back.isoformat(), "expirationType": "M"}
+            )
+            return out
+
+        async def option_chain(self, symbol, start, end, strike_count=None):
+            c = chain(start)
+            if start == back:  # the later month costs more: a debit
+                for side in ("putExpDateMap", "callExpDateMap"):
+                    for strikes in c[side].values():
+                        for (x,) in strikes.values():
+                            x.update(mark=x["mark"] + 1.5, bid=x["bid"] + 1.5, ask=x["ask"] + 1.5)
+            return c
+
+    class Sideways:
+        async def cached(self, symbol):
+            return [
+                (date(2026, 10, 1) + timedelta(days=i), 590 + (3 if i % 2 else -3))
+                for i in range(30)
+            ]
+
+    scanner.source, scanner.history = WithBackMonth(), Sideways()
+    r = await scanner.scan("sim")
+    (c,) = [c for c in r["candidates"] if c["symbol"] == "SPY"]
+    assert c["strategy"] == "Calendar", r
+    assert c["tilt"] is None and "range-bound" in c["label"]
+    # Sell the front month, buy the next monthly, at the strike nearest the price (590).
+    legs = c["body"]["legs"]
+    assert [x["symbol"] for x in legs] == ["SPY   261218P00590000", "SPY   270115P00590000"]
+    assert [x["quantity"] for x in legs] == [-1, 1]
+    assert "debit 1.50" in c["label"]
+    assert "propose SPY" in r["acted"]
+
+
+@pytest.mark.anyio
+async def test_a_saved_calendar_ivr_of_25_becomes_tastylives_35_once():
+    scanner, _, _ = harness({"calendar_max_ivr": 25})
+    assert (await scanner.settings())["calendar_max_ivr"] == 35
+    scanner.store.settings[sc.SETTINGS_KEY]["calendar_max_ivr"] = 25
+    assert (await scanner.settings())["calendar_max_ivr"] == 25  # set after: kept
+    other, _, _ = harness({"calendar_max_ivr": 20})
+    assert (await other.settings())["calendar_max_ivr"] == 20
 
 
 @pytest.mark.anyio

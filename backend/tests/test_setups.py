@@ -103,10 +103,21 @@ def test_calendar_signal_is_low_iv_and_a_grind():
     key, why = setups.calendar_signal(18, down, S)
     assert key == "put_calendar" and "IV rank 18" in why and "grinding lower" in why
     assert setups.calendar_signal(18, up, S)[0] == "call_calendar"
-    assert setups.calendar_signal(30, down, S) is None  # IV rank over the calendar maximum
-    flat = closes([100.0] * 21)
-    assert setups.calendar_signal(18, flat, S) is None  # no direction, no calendar
+    assert setups.calendar_signal(30, down, S)[0] == "put_calendar"  # tastylive: under 35
+    assert setups.calendar_signal(40, down, S) is None  # IV rank over the calendar maximum
     assert setups.calendar_signal(18, down, {**S, "setup_put_calendar": False}) is None
+
+
+def test_range_bound_low_iv_is_an_at_the_money_calendar():
+    # Wiggling around 100, ending 0.5% up: going nowhere.
+    side = closes([100 + (0.6 if i % 2 else -0.6) + i * 0.025 for i in range(21)])
+    key, why = setups.calendar_signal(18, side, S)
+    assert key == "calendar" and "range-bound" in why
+    assert setups.calendar_signal(18, side, {**S, "setup_calendar": False}) is None
+    assert setups.calendar_signal(40, side, S) is None
+    # One outsized day is not range-bound.
+    jump = closes([100 + (0.2 if i % 2 else -0.2) + (2.0 if i >= 10 else 0) for i in range(21)])
+    assert setups.calendar_signal(18, jump, S) is None
 
 
 def test_back_month_is_the_next_monthly_three_to_nine_weeks_out():
@@ -145,3 +156,18 @@ def test_calendar_sells_the_front_and_buys_the_back_for_a_debit():
     cheap = [later(r, -0.30) for r in front]
     legs, why = setups.build_calendar("put_calendar", front, cheap, s, nearest_delta, _mid)
     assert legs is None and "would not be a debit" in why
+    # Neutral: the strike nearest the price, the cheaper of puts and calls.
+    pricier_calls = [
+        row(
+            r["strike"],
+            put=(r["put"]["delta"], r["put"]["mark"] + 1.10) if r["put"] else None,
+            call=(r["call"]["delta"], r["call"]["mark"] + 1.40) if r["call"] else None,
+        )
+        for r in front
+    ]
+    legs, label = setups.build_calendar(
+        "calendar", front, pricier_calls, s, nearest_delta, _mid, 101.2
+    )
+    assert legs[0]["symbol"] == "XP100" and label.startswith("Calendar 100P: debit 1.10")
+    legs, why = setups.build_calendar("calendar", front, back, s, nearest_delta, _mid)
+    assert legs is None and "no price" in why

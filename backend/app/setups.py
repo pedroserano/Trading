@@ -42,6 +42,7 @@ SETUP_NAMES = {
     "call_ratio": "Call front ratio",
     "put_calendar": "Put calendar",
     "call_calendar": "Call calendar",
+    "calendar": "Calendar",
 }
 # tilt as the scanner uses it: "down" (the price fell: a bullish lean), "up" (bearish).
 SETUP_TILT = {
@@ -52,6 +53,7 @@ SETUP_TILT = {
     # A calendar is a view on where the price goes: a put calendar bearish, a call bullish.
     "put_calendar": "up",
     "call_calendar": "down",
+    "calendar": None,  # at the money: neutral
 }
 
 SETUP_DEFAULTS = {
@@ -68,7 +70,9 @@ SETUP_DEFAULTS = {
     "grind_max_day": 2.5,  # no day over this many times the average day
     "setup_put_calendar": True,
     "setup_call_calendar": True,
-    "calendar_max_ivr": 25,  # IV rank at most: premium too cheap to sell, worth buying
+    "setup_calendar": True,  # at the money, the price going nowhere (tastylive's base case)
+    # IV rank at most: premium too cheap to sell, worth buying (tastylive: under about 35).
+    "calendar_max_ivr": 35,
     "calendar_delta": 0.40,  # the strike, on the front month, in the direction of the move
     "calendar_max_term": 2.0,  # back month's IV over the front's, at most (vol points)
 }
@@ -78,6 +82,7 @@ SWITCHES = (
     "setup_put_ratio",
     "setup_call_ratio",
     "setup_put_calendar",
+    "setup_calendar",
     "setup_call_calendar",
 )
 GRIND_SESSIONS = 20
@@ -241,15 +246,39 @@ def build(key: str, rows: list[dict], s: dict, nearest_delta, mid) -> tuple[list
     )
 
 
+def range_bound(closes: list, s: dict) -> dict | None:
+    """The price going nowhere over the last 20 sessions: under the grind's move, and no day
+    over the grind's biggest day. {move} or None (too few closes, or not quiet)."""
+    values = [c for _, c in closes if c and c > 0][-(GRIND_SESSIONS + 1) :]
+    if len(values) < GRIND_SESSIONS + 1:
+        return None
+    move = values[-1] / values[0] - 1
+    rets = [math.log(b / a) for a, b in zip(values, values[1:], strict=False)]
+    avg = sum(abs(r) for r in rets) / len(rets)
+    if abs(move) >= s["grind_move"] or avg <= 0:
+        return None
+    if max(abs(r) for r in rets) > s["grind_max_day"] * avg:
+        return None
+    return {"move": round(move, 4)}
+
+
 def calendar_signal(ivr: float, closes: list, s: dict) -> tuple[str, str] | None:
-    """(setup key, why) when IV rank is low enough to buy time and the price is grinding one
-    way, else None. Realized against implied volatility is not asked: with IV this low it
-    is often under realized, and the trade buys volatility rather than selling it."""
+    """(setup key, why) when IV rank is low enough to buy time, else None. tastylive's base
+    case is at the money with the price going nowhere (a calendar earns most with the price
+    at its strike); grinding one way, out of the money in the direction of the move. Realized
+    against implied volatility is not asked: with IV this low it is often under realized,
+    and the trade buys volatility rather than selling it."""
     if ivr > s["calendar_max_ivr"]:
         return None
     gr = grind(closes, None, None, s)
     if gr is None:
-        return None
+        quiet = range_bound(closes, s)
+        if quiet is None or not s.get("setup_calendar"):
+            return None
+        return "calendar", (
+            f"IV rank {ivr:.0f}, too low to sell premium; range-bound: {quiet['move']:+.1%} "
+            f"over {GRIND_SESSIONS} sessions, no outsized day"
+        )
     key = "put_calendar" if gr["direction"] == "down" else "call_calendar"
     if not s.get(f"setup_{key}"):
         return None
@@ -267,9 +296,43 @@ def back_month(exps: list[dict], front: dict) -> dict | None:
 
 
 def build_calendar(
-    key: str, front_rows: list[dict], back_rows: list[dict], s: dict, nearest_delta, mid
+    key: str,
+    front_rows: list[dict],
+    back_rows: list[dict],
+    s: dict,
+    nearest_delta,
+    mid,
+    spot: float | None = None,
 ) -> tuple[list | None, str]:
-    """Sell the front month and buy the back month at one strike, for a debit."""
+    """Sell the front month and buy the back month at one strike, for a debit. The neutral
+    calendar: the strike nearest the price, with puts or calls, whichever costs less."""
+    if key == "calendar":
+        if spot is None:
+            return None, "no price for the at-the-money strike"
+        backs = {r["strike"]: r for r in back_rows}
+        both = [r for r in front_rows if r["strike"] in backs]
+        if not both:
+            return None, "no strike listed in both months"
+        fr = min(both, key=lambda r: abs(r["strike"] - spot))
+        br = backs[fr["strike"]]
+        best = None
+        for side in ("put", "call"):
+            if not ((fr.get(side) or {}).get("symbol") and (br.get(side) or {}).get("symbol")):
+                continue
+            pf, pb = mid(fr[side]), mid(br[side])
+            if pf is None or pb is None or pb - pf <= 0:
+                continue
+            if best is None or pb - pf < best[1]:
+                best = (side, pb - pf)
+        if best is None:
+            return None, f"Calendar at {fr['strike']:g}: no debit priced in either side"
+        side, debit = best
+        letter = "P" if side == "put" else "C"
+        legs = [
+            {"symbol": fr[side]["symbol"], "quantity": -1, "effect": "open"},
+            {"symbol": br[side]["symbol"], "quantity": 1, "effect": "open"},
+        ]
+        return legs, f"Calendar {fr['strike']:g}{letter}: debit {debit:.2f}, the most it can lose"
     side = "put" if key == "put_calendar" else "call"
     fr = nearest_delta(front_rows, side, s["calendar_delta"])
     if not fr:
