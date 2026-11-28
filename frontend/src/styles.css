@@ -998,3 +998,28 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
   z-index: 1000; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 8px;
   background: var(--panel); color: var(--text); border: 1px solid var(--ok);
   box-shadow: 0 4px 16px #0006; font-size: 14px; cursor: pointer; }
+
+/* A trading quote on a hard day: a calm card at the bottom, clear of the header. */
+.quote-moment { position: fixed; z-index: 900; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  width: min(380px, calc(100vw - 32px)); padding: 12px 14px; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: 0 8px 24px #0006; font-size: 14px; }
+.quote-moment blockquote, .quote-list blockquote { margin: 4px 0 6px; line-height: 1.45; }
+.quote-why { font-size: 12px; color: var(--warn); }
+.quote-by { font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.quote-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 8px; font-size: 13px; }
+@media (max-width: 700px) {
+  .quote-moment { left: 16px; right: 16px; width: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); }
+}
+.quotes-tab { max-width: 880px; }
+.quote-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.quote-filters .seg { flex-wrap: wrap; }
+.quote-filters input[type=search] { flex: 1 1 160px; min-width: 0; }
+.quote-list { list-style: none; padding: 0; margin: 0 0 16px; }
+.quote-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.quote-list .quote-by .link { margin-left: auto; font-size: 12px; }
+.danger-text { color: var(--bad); }
+.quote-add { display: grid; gap: 8px; }
+.quote-add h3 { margin: 4px 0 0; font-size: 15px; }
+.quote-add textarea { width: 100%; box-sizing: border-box; }
+.quote-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.quote-add-row input { flex: 1 1 160px; min-width: 0; }

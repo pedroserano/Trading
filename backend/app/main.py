@@ -108,6 +108,7 @@ from .preferences import (
     Preferences,
     parse_symbols,
 )
+from .quotes import Quotes
 from .schwab_service import (
     ConnectionStatus,
     SchwabError,
@@ -137,6 +138,12 @@ HIDE_SIM_KEY = "accounts.hide_sim"
 # Settings key: "account:order id" -> the name of the API key that placed the order.
 KEY_ORDERS_KEY = "api.key_orders"
 MAX_KEY_ORDERS = 2000
+
+
+class QuoteIn(BaseModel):
+    author: str
+    quote: str
+    category: str
 
 
 class LegIn(BaseModel):
@@ -1369,6 +1376,32 @@ def create_app(
         if isinstance(e, SchwabNotConnected):
             return HTTPException(status_code=409, detail="Schwab is not connected")
         return HTTPException(status_code=502, detail=str(e))
+
+    quotes = Quotes(store)
+
+    @app.get("/api/quotes", dependencies=[Depends(require_login)])
+    async def api_quotes():
+        items = await quotes.all()
+        return {"quotes": items, "categories": sorted({q["category"] for q in items})}
+
+    @app.post("/api/quotes", dependencies=[Depends(require_login)])
+    async def api_quote_add(body: QuoteIn):
+        try:
+            await quotes.add(body.author, body.quote, body.category)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return await api_quotes()
+
+    @app.delete("/api/quotes/{qid}", dependencies=[Depends(require_login)])
+    async def api_quote_remove(qid: int):
+        if not await quotes.remove(qid):
+            raise HTTPException(status_code=404, detail="No such quote")
+        return await api_quotes()
+
+    @app.get("/api/quotes/moment", dependencies=[Depends(require_login)])
+    async def api_quote_moment():
+        """A quote when the S&P is down more than 1% today or the VIX is up 15%+."""
+        return await quotes.moment(market.items or [], portfolio.clock().date())
 
     @app.get("/api/market", dependencies=[Depends(require_login)])
     async def api_market():

@@ -1,0 +1,302 @@
+[
+ {
+  "id": 1,
+  "author": "Tom Sosnoff",
+  "quote": "VIX at 19 is not a crash. It’s the market yawning. S&P down 1.5% scares you because you are overleveraged, not because the market is crashing.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 2,
+  "author": "Tom Sosnoff",
+  "quote": "Don’t fear a scary market. It’s a gift.",
+  "category": "Volatility"
+ },
+ {
+  "id": 3,
+  "author": "Tom Sosnoff",
+  "quote": "Don't be afraid of taking risks. Take risks when nobody does; don't take risk when everyone does.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 4,
+  "author": "Tom Sosnoff",
+  "quote": "Trade small. Trade often. And never listen to anyone, including me.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 5,
+  "author": "Tom Sosnoff",
+  "quote": "Strategy won’t save you in a crash. Allocation will.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 6,
+  "author": "Tom Sosnoff",
+  "quote": "You can't plan for a crash. Prepare for everything else.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 7,
+  "author": "Tom Sosnoff",
+  "quote": "You are the best manager of your money.",
+  "category": "Mindset"
+ },
+ {
+  "id": 8,
+  "author": "Tom Sosnoff",
+  "quote": "A weak stretch is not the same as a broken market.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 9,
+  "author": "Tom Sosnoff",
+  "quote": "If a 2% drop keeps you up at night, you're trading too big.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 10,
+  "author": "Tony Battista",
+  "quote": "Without uncertainty, there’s volatility. Without volatility, there’s no market to trade.",
+  "category": "Volatility"
+ },
+ {
+  "id": 11,
+  "author": "Tony Battista",
+  "quote": "Don't fear volatility—revere it. Whether volatility is high or low, without it, there are no trading opportunities.",
+  "category": "Volatility"
+ },
+ {
+  "id": 12,
+  "author": "Tony Battista",
+  "quote": "Fear is a trade-killer. It causes us to sell too soon, buy too late, or freezes us because our position was oversized.",
+  "category": "Mindset"
+ },
+ {
+  "id": 13,
+  "author": "Tony Battista",
+  "quote": "Trading is like skiing—you don't know what the conditions will be like until you're on the mountaintop. You just need to know how to manage your speed to make it down safely.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 14,
+  "author": "Tony Battista",
+  "quote": "Be the casino, not the gambler.",
+  "category": "Mindset"
+ },
+ {
+  "id": 15,
+  "author": "Tony Battista",
+  "quote": "Volatility isn't the enemy; it's the only reason you get paid.",
+  "category": "Volatility"
+ },
+ {
+  "id": 16,
+  "author": "Scott Sheridan",
+  "quote": "So long as the VIX stays elevated relative to its average, I would expect the big swings to continue—that's just how markets behave.",
+  "category": "Volatility"
+ },
+ {
+  "id": 17,
+  "author": "Scott Sheridan",
+  "quote": "If anytime there’s a selloff it’s just a buying opportunity, why would you ever stop that? Markets need to come back to reality.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 18,
+  "author": "Scott Sheridan",
+  "quote": "You’re only as good as your last trade—stay humble, manage your risk, and live to trade tomorrow.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 19,
+  "author": "Scott Sheridan",
+  "quote": "Never let one bad day or one bad trade define your career. Markets move in cycles, and survival is the only thing that keeps you in the game.",
+  "category": "Mindset"
+ },
+ {
+  "id": 20,
+  "author": "Scott Sheridan",
+  "quote": "The market isn't crashing; it's just coming back to reality.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 21,
+  "author": "Tom Sosnoff",
+  "quote": "We don't play for home runs; we play for base hits and let the probabilities do the heavy lifting over thousands of occurrences.",
+  "category": "Mindset"
+ },
+ {
+  "id": 22,
+  "author": "Tom Sosnoff",
+  "quote": "The market has no memory, and it doesn't care what your cost basis is.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 23,
+  "author": "Tom Sosnoff",
+  "quote": "When the VIX spikes, everyone wants insurance after their house has already caught fire. That's when we're selling it.",
+  "category": "Volatility"
+ },
+ {
+  "id": 24,
+  "author": "Tom Sosnoff",
+  "quote": "If you're checking your P&L every five minutes during a selloff, you're not managing risk—you're just torturing yourself.",
+  "category": "Mindset"
+ },
+ {
+  "id": 25,
+  "author": "Tom Sosnoff",
+  "quote": "Boredom is the ultimate goal of a good trader. If your heart rate is up, your size is too big.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 26,
+  "author": "Tony Battista",
+  "quote": "You can't control the direction of the market, you can't control the news, and you can't control the Fed. The only thing you control is your size when you click the button.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 27,
+  "author": "Tony Battista",
+  "quote": "Every crash looks obvious in hindsight and terrifying in real time. That's why we rely on mechanics instead of gut feelings.",
+  "category": "Mindset"
+ },
+ {
+  "id": 28,
+  "author": "Tony Battista",
+  "quote": "A losing streak doesn't mean your strategy is broken; it just means you're experiencing the normal distribution of probabilities.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 29,
+  "author": "Tony Battista",
+  "quote": "Stay engaged when everyone else is running for the exits. The best trades are always the hardest ones to put on.",
+  "category": "Volatility"
+ },
+ {
+  "id": 30,
+  "author": "Tony Battista",
+  "quote": "Don't marry a position. If the mechanics say roll, defend, or cut it, do it without emotion.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 31,
+  "author": "Scott Sheridan",
+  "quote": "Volatility is mean-reverting. Fear eventually exhausts itself, and when it does, the snapback is faster than anyone expects.",
+  "category": "Volatility"
+ },
+ {
+  "id": 32,
+  "author": "Scott Sheridan",
+  "quote": "Markets take the stairs up and the elevator down—don't panic just because the elevator is moving fast.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 33,
+  "author": "Scott Sheridan",
+  "quote": "Capital preservation isn't about avoiding losses; it's about making sure no single storm sinks the ship.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 34,
+  "author": "Scott Sheridan",
+  "quote": "Liquidity is your best friend when things get ugly. Stick to products where you can always get a fair fill.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 35,
+  "author": "Scott Sheridan",
+  "quote": "The market will always be here tomorrow, next month, and next year. Make sure your account is too.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 36,
+  "author": "Tom Sosnoff",
+  "quote": "A selloff is only a crisis if you have no cash and no flexibility. Dry powder turns red screens into opportunity.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 37,
+  "author": "Tom Sosnoff",
+  "quote": "Don't fall in love with a narrative when the tape is telling you something else. Adapt, size down if needed, and keep moving.",
+  "category": "Mindset"
+ },
+ {
+  "id": 38,
+  "author": "Tom Sosnoff",
+  "quote": "The best time to check your risk isn't when the market is down 5%—it's before the open when everything feels calm.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 39,
+  "author": "Tom Sosnoff",
+  "quote": "Most people blow up because they confuse being right with being sized properly.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 40,
+  "author": "Tom Sosnoff",
+  "quote": "Volatility doesn't create risk; leverage creates risk.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 41,
+  "author": "Tony Battista",
+  "quote": "When the screen is bleeding red, take a breath, step back from the emotion, and ask what the probabilities actually say.",
+  "category": "Mindset"
+ },
+ {
+  "id": 42,
+  "author": "Tony Battista",
+  "quote": "You don't need to catch the exact bottom or call the exact top. You just need repeatable edges and disciplined execution.",
+  "category": "Market Perspective"
+ },
+ {
+  "id": 43,
+  "author": "Tony Battista",
+  "quote": "Panic makes everyone look at the same cliff at the same time. Mechanics keep you focused on the footing right in front of you.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 44,
+  "author": "Tony Battista",
+  "quote": "If a trade is keeping you stressed during a pullback, it's a sizing problem, not a market problem.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 45,
+  "author": "Tony Battista",
+  "quote": "Respect the extremes, stay mechanical, and never let a headline rush your click.",
+  "category": "Mindset"
+ },
+ {
+  "id": 46,
+  "author": "Scott Sheridan",
+  "quote": "Every market cycle tests your patience before it rewards your discipline.",
+  "category": "Mindset"
+ },
+ {
+  "id": 47,
+  "author": "Scott Sheridan",
+  "quote": "When sentiment gets extreme in either direction, prices tend to overshoot—give yourself room to breathe.",
+  "category": "Volatility"
+ },
+ {
+  "id": 48,
+  "author": "Scott Sheridan",
+  "quote": "Good risk management feels boring on normal days and priceless on turbulent ones.",
+  "category": "Risk Management"
+ },
+ {
+  "id": 49,
+  "author": "Scott Sheridan",
+  "quote": "You don't win by surviving a single day; you win by staying small enough to survive every decade.",
+  "category": "Position Sizing"
+ },
+ {
+  "id": 50,
+  "author": "Scott Sheridan",
+  "quote": "When everyone is yelling 'crash,' slow down, check your exposure, and let the noise settle.",
+  "category": "Market Perspective"
+ }
+]

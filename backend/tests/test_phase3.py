@@ -1354,3 +1354,17 @@ def test_shares_close_gtc_with_extended_hours_and_a_resting_limit():
                 limit_net=-1.0,
             )
         )
+
+
+def test_quotes_api(client):
+    r = client.get("/api/quotes").json()
+    assert len(r["quotes"]) == 50 and "Mindset" in r["categories"]
+    r = client.post(
+        "/api/quotes", json={"author": "Me", "quote": "Stay small.", "category": "Mindset"}
+    ).json()
+    assert len(r["quotes"]) == 51
+    assert client.delete("/api/quotes/51").json()["quotes"][-1]["id"] == 50
+    assert client.delete("/api/quotes/999").status_code == 404
+    bad = client.post("/api/quotes", json={"author": "", "quote": "x", "category": "y"})
+    assert bad.status_code == 400
+    assert set(client.get("/api/quotes/moment").json()) == {"show", "reason", "quote"}

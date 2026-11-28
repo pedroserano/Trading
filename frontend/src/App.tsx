@@ -11,6 +11,7 @@ import {
 import { getJson } from "./api";
 import Activity from "./Activity";
 import MarketStrip from "./MarketStrip";
+import { QuoteMoment } from "./Quotes";
 import {
   AutoBar,
   AutomationContext,
@@ -167,7 +168,7 @@ export default function App() {
   const { snapshot, link } = useSnapshot(shown);
   const route = useRoute();
   const [ticket, setTicket] = useState<TicketSpec | null>(null);
-  // A line after an order is placed, at the top for a few seconds; a tap dismisses it.
+  // A line after an order is placed, at the bottom for a few seconds; a tap dismisses it.
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -257,6 +258,7 @@ export default function App() {
                     />
                   ) : null}
                 </main>
+                <QuoteMoment />
                 {toast ? (
                   <div className="toast" role="status" onClick={() => setToast(null)}>
                     {toast}

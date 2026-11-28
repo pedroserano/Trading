@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QuotesTab } from "./Quotes";
 
 /**
  * The Settings page. Its content is rendered by the server (forms for the Schwab sign-in,
@@ -9,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  */
 
 type Tab = { key: string; label: string };
+const QUOTES_TAB: Tab = { key: "quotes", label: "Quotes" };
 
 function inputs(root: ParentNode): (HTMLInputElement | HTMLSelectElement)[] {
   return Array.from(root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-default]"));
@@ -79,8 +81,14 @@ export default function Settings({ section }: { section: string | null }) {
     const el = page.current;
     if (!html || !el) return;
     const panels = Array.from(el.querySelectorAll<HTMLElement>(".tab-panel"));
-    setTabs(panels.map((p) => ({ key: p.dataset.tab ?? "", label: p.dataset.label ?? "" })));
+    // Quotes is the app's own tab, after the server's.
+    setTabs([...panels.map((p) => ({ key: p.dataset.tab ?? "", label: p.dataset.label ?? "" })), QUOTES_TAB]);
     let pick = panels[0]?.dataset.tab ?? null;
+    if (section === QUOTES_TAB.key) {
+      setActive(QUOTES_TAB.key);
+      markChanged(el);
+      return;
+    }
     if (section) {
       const own = panels.find((p) => p.dataset.tab === section);
       const holder = own ?? document.getElementById(section)?.closest<HTMLElement>(".tab-panel");
@@ -227,6 +235,7 @@ export default function Settings({ section }: { section: string | null }) {
           ))}
         </div>
       ) : null}
+      {active === QUOTES_TAB.key ? <QuotesTab /> : null}
       {/* Server-rendered by this app with every value escaped. */}
       <div className="settings-page" ref={page} dangerouslySetInnerHTML={{ __html: html }} />
     </div>
