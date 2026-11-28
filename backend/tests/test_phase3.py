@@ -1286,6 +1286,26 @@ def test_one_automation_switch_per_account(client):
     assert v["mode"] == "auto" and v["paused"] is False
 
 
+def test_header_panel_sets_each_rule_level_as_settings_does(client):
+    post = lambda body, a="sim": client.post(f"/api/automation/level?account={a}", json=body)  # noqa: E731
+    v = post({"rule": "loss", "level": "propose"}).json()
+    assert v["settings"]["levels"]["loss"] == "propose"
+    assert v["effective"]["loss"]["set"] == "propose"
+    v = post({"rule": "scan", "level": "off"}).json()
+    assert v["effective"]["scan"]["set"] == "off"
+    # The Settings page reads the same saved levels.
+    assert (
+        client.get("/api/automation?account=sim").json()["settings"]["levels"]["loss"] == "propose"
+    )
+    # The same checks as Settings: no Auto on Schwab without LIVE_AUTO, no unknown rule.
+    bad = post({"rule": "profit", "level": "auto"}, "live")
+    assert bad.status_code == 400 and "LIVE_AUTO" in bad.json()["detail"]
+    assert post({"rule": "scan", "level": "auto"}, "live").status_code == 400
+    assert post({"rule": "nope", "level": "off"}).status_code == 400
+    v = post({"rule": "profit", "level": "off"}, "live").json()
+    assert v["effective"]["profit"]["set"] == "off"
+
+
 def test_ticket_warns_when_the_underlying_moves_with_a_big_holding(client, monkeypatch):
     from app import correlation
 

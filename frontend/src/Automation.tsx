@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { getJson, postJson } from "./api";
 import { TicketContext } from "./context";
 import { clock } from "./format";
@@ -266,6 +267,7 @@ const LEVEL_WORD: Record<AutoLevel, string> = { off: "Off", propose: "Propose", 
 export function PauseSwitch() {
   const { view, update } = useContext(AutomationContext);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -293,6 +295,18 @@ export function PauseSwitch() {
       setBusy(false);
     }
   };
+  // One rule's level, saved as Settings saves it.
+  const setLevel = async (rule: string, level: AutoLevel) => {
+    setBusy(true);
+    setError(null);
+    try {
+      update(await postJson<AutomationView>(`/api/automation/level?account=${view.account}`, { rule, level }));
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
   const eff = view.effective ?? {};
   const summary = view.effective_summary ?? MODE_LABEL[mode];
   const anyAuto = Object.values(eff).some((e) => e.runs === "auto");
@@ -314,7 +328,12 @@ export function PauseSwitch() {
         {view.blocked && mode !== "off" ? " · holding" : ""}
       </button>
       {open ? (
-        <div className="auto-pop" role="dialog" aria-label="Automation">
+        <div
+          className="auto-pop"
+          role="dialog"
+          aria-label="Automation"
+          style={{ "--pop-top": `${(box.current?.getBoundingClientRect().bottom ?? 74) + 6}px` } as CSSProperties}
+        >
           <div className="seg" role="radiogroup" aria-label="Automation switch">
             {(["off", "propose", "auto"] as const).map((m) => (
               <button
@@ -349,6 +368,7 @@ export function PauseSwitch() {
           {mode !== "off" && view.auto_possible === false ? (
             <p className="dim small">As set is not offered: {view.auto_why}.</p>
           ) : null}
+          {error ? <p className="warn-text small">{error}</p> : null}
           <table className="auto-levels">
             <tbody>
               {order.map((k) => {
@@ -357,8 +377,21 @@ export function PauseSwitch() {
                   <tr key={k} className={`lv-${e.runs}`}>
                     <td>{labels[k] ?? k}</td>
                     <td className="lv">
-                      {LEVEL_WORD[e.runs]}
-                      {e.why ? <span className="dim small"> (set {LEVEL_WORD[e.set]}: {e.why})</span> : null}
+                      <select
+                        className="lv-pick"
+                        value={e.set}
+                        disabled={busy}
+                        onChange={(ev) => setLevel(k, ev.target.value as AutoLevel)}
+                        aria-label={`${labels[k] ?? k} level`}
+                        title="This rule's level, the same setting as in Settings"
+                      >
+                        {(["off", "propose", "auto"] as AutoLevel[]).map((lv) => (
+                          <option key={lv} value={lv} disabled={lv === "auto" && view.auto_possible === false && e.set !== "auto"}>
+                            {LEVEL_WORD[lv]}
+                          </option>
+                        ))}
+                      </select>
+                      {e.why ? <div className="dim small">runs {LEVEL_WORD[e.runs]}: {e.why}</div> : null}
                     </td>
                   </tr>
                 );
@@ -366,7 +399,7 @@ export function PauseSwitch() {
             </tbody>
           </table>
           <a href="#/settings/auto-rules" className="small" onClick={() => setOpen(false)}>
-            Change each rule's level in Settings
+            More rule settings
           </a>
         </div>
       ) : null}

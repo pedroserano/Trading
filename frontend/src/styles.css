@@ -615,6 +615,11 @@ select.pause-switch { appearance: none; -webkit-appearance: none; background: va
 .auto-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: min(360px, calc(100vw - 32px));
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: 13px; }
+/* Phones: pinned inside the screen under the button (top set from the button), scrolling
+   if taller than the screen. */
+@media (max-width: 700px) {
+  .auto-pop { position: fixed; left: 16px; right: 16px; width: auto; max-height: calc(100vh - var(--pop-top, 80px) - 16px); overflow-y: auto; top: var(--pop-top, 80px); }
+}
 .auto-pop .seg { display: flex; gap: 0; margin-bottom: 8px; }
 .auto-pop .seg button { flex: 1; padding: 6px 4px; font: inherit; font-size: 12px; background: none; color: var(--dim);
   border: 1px solid var(--line); cursor: pointer; }
@@ -629,6 +634,7 @@ select.pause-switch { appearance: none; -webkit-appearance: none; background: va
 .auto-levels .lv-auto td.lv { color: var(--ok); }
 .auto-levels .lv-propose td.lv { color: var(--accent); }
 .auto-levels .lv-off td { color: var(--dim); }
+.auto-levels .lv-pick { font: inherit; color: inherit; background: var(--panel, transparent); border: 1px solid currentColor; border-radius: 6px; padding: 2px 4px; }
 .settings-page .mode-row { display: flex; align-items: center; gap: 12px; margin: 6px 0; }
 .settings-page .mode-row b { min-width: 110px; }
 .flag.dividend { color: var(--warn); border-color: var(--warn); }

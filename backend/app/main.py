@@ -225,6 +225,11 @@ class ModeIn(BaseModel):
     mode: Literal["off", "propose", "auto"]
 
 
+class LevelIn(BaseModel):
+    rule: str
+    level: Literal["off", "propose", "auto"]
+
+
 class ResetIn(BaseModel):
     start_cash: float = Field(gt=0, le=100_000_000)
     confirm: str
@@ -2359,6 +2364,33 @@ def create_app(
     async def api_automation(account: Acct = "sim", log: bool = True):
         """log=0 leaves out the recent actions: the app's own poll never shows them."""
         known(account)
+        return await automation_view(account, log)
+
+    @app.post("/api/automation/level", dependencies=[Depends(require_login)])
+    async def api_automation_level(body: LevelIn, account: Acct = "sim"):
+        """One rule's level (or the scanner's, rule "scan") on one account, from the header
+        panel: saved as the Settings page saves it, with the same checks."""
+        known(account)
+        others = [k for k, _ in schwab_accounts() if k != "live"]
+        live_auto = live_broker.auto_cap() == "auto"
+        try:
+            if body.rule == "scan":
+                saved = await store.get_setting(scan_mod.SETTINGS_KEY)
+                form = {scan_mod.level_field(account): body.level}
+                new = scan_mod.parse_form(form, saved, accounts=others, live_auto=live_auto)
+                await store.set_setting(scan_mod.SETTINGS_KEY, new)
+            elif body.rule in auto_mod.RULES:
+                saved = await store.get_setting(SETTINGS_KEY)
+                form = {auto_mod.level_field(body.rule, account): body.level}
+                new = parse_settings(form, saved, live_auto=live_auto, accounts=others)
+                await store.set_setting(SETTINGS_KEY, new)
+            else:
+                raise ValueError("Unknown rule")
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return await automation_view(account, log=False)
+
+    async def automation_view(account: str, log: bool) -> dict:
         v = await automations[account].view(log=log)
         scan_s = scan_mod.merged(await store.get_setting(scan_mod.SETTINGS_KEY))
         auto = automations[account]
