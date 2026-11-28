@@ -257,7 +257,6 @@ export function AutoPanel({ st }: { st: StrategyView }) {
   );
 }
 
-const MODE_LABEL: Record<string, string> = { off: "Off", propose: "Propose only", auto: "As set" };
 const LEVEL_WORD: Record<AutoLevel, string> = { off: "Off", propose: "Propose", auto: "Auto" };
 
 /** The header's automation control for the account on screen: one button that says what
@@ -285,17 +284,7 @@ export function PauseSwitch() {
   }, [open]);
   if (!view) return null;
   const mode = view.paused ? "off" : (view.mode ?? "auto");
-  const set = async (next: string) => {
-    setBusy(true);
-    try {
-      update(await postJson<AutomationView>(`/api/automation/mode?account=${view.account}`, { mode: next }));
-    } catch {
-      /* the next poll shows the real state */
-    } finally {
-      setBusy(false);
-    }
-  };
-  // One rule's level, saved as Settings saves it.
+  // One rule's level (rule "all": every rule and the scanner), saved as Settings saves it.
   const setLevel = async (rule: string, level: AutoLevel) => {
     setBusy(true);
     setError(null);
@@ -308,7 +297,7 @@ export function PauseSwitch() {
     }
   };
   const eff = view.effective ?? {};
-  const summary = view.effective_summary ?? MODE_LABEL[mode];
+  const summary = view.effective_summary ?? "";
   const anyAuto = Object.values(eff).some((e) => e.runs === "auto");
   const tone = mode === "off" || summary === "Off" ? "off" : anyAuto ? "auto" : "propose";
   const labels: Record<string, string> = { ...(view.rule_labels ?? {}), scan: "Scanner: new trades" };
@@ -334,40 +323,35 @@ export function PauseSwitch() {
           aria-label="Automation"
           style={{ "--pop-top": `${(box.current?.getBoundingClientRect().bottom ?? 74) + 6}px` } as CSSProperties}
         >
-          <div className="seg" role="radiogroup" aria-label="Automation switch">
-            {(["off", "propose", "auto"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={mode === m}
-                className={mode === m ? "on" : ""}
-                disabled={busy || (m === "auto" && view.auto_possible === false)}
-                onClick={() => set(m)}
-                title={
-                  m === "off"
-                    ? "Nothing automatic on this account"
-                    : m === "propose"
-                      ? "Every rule and the scanner wait for your tap, even those set to Auto"
-                      : view.auto_possible === false
-                        ? `Not offered: ${view.auto_why ?? "automatic orders are off"}`
-                        : "Each rule and the scanner at the level set in Settings"
-                }
-              >
-                {MODE_LABEL[m]}
-              </button>
-            ))}
+          <div className="seg" role="radiogroup" aria-label="Every rule">
+            {(["off", "propose", "auto"] as const).map((m) => {
+              // Lit when every rule and the scanner run at this level.
+              const all = order.length > 0 && order.every((k) => eff[k].runs === m);
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={all}
+                  className={all ? "on" : ""}
+                  disabled={busy || (m === "auto" && view.auto_possible === false)}
+                  onClick={() => setLevel("all", m)}
+                  title={
+                    m === "auto" && view.auto_possible === false
+                      ? `Not offered: ${view.auto_why ?? "automatic orders are off"}`
+                      : `Set every rule and the scanner to ${LEVEL_WORD[m]} (saved in Settings)`
+                  }
+                >
+                  {LEVEL_WORD[m]}
+                </button>
+              );
+            })}
           </div>
           {pausedBySelf ? (
             <p className="warn-text small">Paused itself (stale prices or the daily order cap). Pick a setting to resume.</p>
           ) : null}
           {view.blocked && mode !== "off" ? <p className="warn-text small">Holding now: {view.blocked}.</p> : null}
-          {mode === "propose" ? (
-            <p className="dim small">Propose only: you get a message and the order waits for your tap.</p>
-          ) : null}
-          {mode !== "off" && view.auto_possible === false ? (
-            <p className="dim small">As set is not offered: {view.auto_why}.</p>
-          ) : null}
+          {view.auto_possible === false ? <p className="dim small">Auto is not offered: {view.auto_why}.</p> : null}
           {error ? <p className="warn-text small">{error}</p> : null}
           <table className="auto-levels">
             <tbody>
@@ -379,19 +363,18 @@ export function PauseSwitch() {
                     <td className="lv">
                       <select
                         className="lv-pick"
-                        value={e.set}
+                        value={e.runs}
                         disabled={busy}
                         onChange={(ev) => setLevel(k, ev.target.value as AutoLevel)}
                         aria-label={`${labels[k] ?? k} level`}
                         title="This rule's level, the same setting as in Settings"
                       >
                         {(["off", "propose", "auto"] as AutoLevel[]).map((lv) => (
-                          <option key={lv} value={lv} disabled={lv === "auto" && view.auto_possible === false && e.set !== "auto"}>
+                          <option key={lv} value={lv} disabled={lv === "auto" && view.auto_possible === false}>
                             {LEVEL_WORD[lv]}
                           </option>
                         ))}
                       </select>
-                      {e.why ? <div className="dim small">runs {LEVEL_WORD[e.runs]}: {e.why}</div> : null}
                     </td>
                   </tr>
                 );

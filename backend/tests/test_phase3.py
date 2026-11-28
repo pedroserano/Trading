@@ -1304,6 +1304,19 @@ def test_header_panel_sets_each_rule_level_as_settings_does(client):
     assert post({"rule": "nope", "level": "off"}).status_code == 400
     v = post({"rule": "profit", "level": "off"}, "live").json()
     assert v["effective"]["profit"]["set"] == "off"
+    # The top buttons set every rule and the scanner, and lift the old switch above them.
+    client.post("/api/automation/mode?account=sim", json={"mode": "off"})
+    v = post({"rule": "all", "level": "propose"}).json()
+    assert {e["set"] for e in v["effective"].values()} == {"propose"}
+    assert {e["runs"] for e in v["effective"].values()} == {"propose"}
+    assert v["mode"] == "auto" and v["paused"] is False
+    v = post({"rule": "all", "level": "off"}).json()
+    assert {e["runs"] for e in v["effective"].values()} == {"off"}
+    # Refused as a whole: the scanner is not changed when Auto is refused on Schwab.
+    before = client.get("/api/automation?account=live").json()["effective"]["scan"]["set"]
+    assert post({"rule": "all", "level": "auto"}, "live").status_code == 400
+    after = client.get("/api/automation?account=live").json()["effective"]["scan"]["set"]
+    assert before == after
 
 
 def test_ticket_warns_when_the_underlying_moves_with_a_big_holding(client, monkeypatch):
