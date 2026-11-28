@@ -4,11 +4,40 @@ import asyncio
 import time
 from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from .pacing import is_background
 from .schwab_service import SchwabService
 
 VIX = "$VIX"
+ET = ZoneInfo("America/New_York")
+# A chart's intraday spans: sessions shown, and Schwab's bar size for them.
+SPANS = {
+    "1d": (1, "get_price_history_every_minute"),
+    "5d": (5, "get_price_history_every_five_minutes"),
+}
+
+
+def intraday_bars(candles: list[dict], sessions: int) -> list[dict]:
+    """Schwab's intraday candles as chart bars, the last `sessions` trading days only. time
+    is seconds since the epoch on the New York clock (the chart reads it as UTC, so its axis
+    shows market hours); date is the session's day."""
+    out = []
+    for c in candles:
+        at = datetime.fromtimestamp(c["datetime"] / 1000, UTC).astimezone(ET)
+        out.append(
+            {
+                "time": int(at.timestamp()) + int(at.utcoffset().total_seconds()),
+                "date": at.date(),
+                "open": float(c["open"]),
+                "high": float(c["high"]),
+                "low": float(c["low"]),
+                "close": float(c["close"]),
+                "volume": int(c.get("volume") or 0),
+            }
+        )
+    days = sorted({b["date"] for b in out})[-sessions:]
+    return [b for b in out if b["date"] in days]
 
 
 class DataSource(Protocol):
@@ -110,6 +139,17 @@ class SchwabDataSource:
                 }
             )
         return out
+
+    async def intraday_candles(self, symbol: str, span: str) -> list[dict]:
+        """The last session (1d, minute bars) or five sessions (5d, five-minute bars),
+        regular hours only. See intraday_bars."""
+        sessions, method = SPANS[span]
+        # Calendar days enough to hold that many sessions over a long weekend.
+        start = datetime.now(UTC) - timedelta(days=5 if sessions == 1 else 10)
+        raw = await self.schwab.call(
+            method, symbol, start_datetime=start, need_extended_hours_data=False
+        )
+        return intraday_bars((raw or {}).get("candles", []), sessions)
 
     async def daily_closes(self, symbol: str, days: int) -> list[tuple[date, float]]:
         start = datetime.now(UTC) - timedelta(days=days)

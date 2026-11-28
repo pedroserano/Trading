@@ -620,6 +620,9 @@ class SimDataSource:
     async def daily_closes(self, symbol, days):
         return await self.base.daily_closes(symbol, days)
 
+    async def intraday_candles(self, symbol, span):
+        return await self.base.intraday_candles(symbol, span)
+
     async def option_chain(self, *args, **kwargs):
         return await self.base.option_chain(*args, **kwargs)
 

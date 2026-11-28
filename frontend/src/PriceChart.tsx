@@ -11,7 +11,8 @@ import { getJson } from "./api";
 import { AccountContext } from "./context";
 import type { EarningsInfo } from "./types";
 
-type Candle = { date: string; open: number; high: number; low: number; close: number };
+/** time: intraday bars only, seconds on the New York clock (read by the chart as UTC). */
+type Candle = { date: string; time?: number; open: number; high: number; low: number; close: number };
 type ChartData = {
   candles: Candle[];
   strikes: { strike: number; put_call: "P" | "C"; quantity: number; expiration: string | null }[];
@@ -20,11 +21,15 @@ type ChartData = {
   low52: number | null;
 };
 
-const RANGES: [string, number][] = [
-  ["1M", 31],
-  ["3M", 92],
-  ["6M", 183],
-  ["1Y", 366],
+type Span = "1d" | "5d";
+/** label, days shown, and the intraday span for 1D and 5D (null: daily candles). */
+const RANGES: [string, number, Span | null][] = [
+  ["1D", 1, "1d"],
+  ["5D", 5, "5d"],
+  ["1M", 31, null],
+  ["3M", 92, null],
+  ["6M", 183, null],
+  ["1Y", 366, null],
 ];
 
 function css(name: string): string {
@@ -72,19 +77,22 @@ export default function PriceChart(props: {
   const [data, setData] = useState<ChartData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState(183);
+  const span = RANGES.find((r) => r[1] === range)?.[2] ?? null;
 
   useEffect(() => {
     let stop = false;
     setData(null);
     setError(null);
-    getJson<ChartData>(props.url ?? `/api/trade/${encodeURIComponent(props.symbol)}/chart?account=${account}`).then(
+    const base = props.url ?? `/api/trade/${encodeURIComponent(props.symbol)}/chart?account=${account}`;
+    const url = span ? `${base}${base.includes("?") ? "&" : "?"}span=${span}` : base;
+    getJson<ChartData>(url).then(
       (d) => !stop && setData(d),
       (e) => !stop && setError(String(e.message)),
     );
     return () => {
       stop = true;
     };
-  }, [props.symbol, props.url, account]);
+  }, [props.symbol, props.url, account, span]);
 
   // Build the chart whenever its data or overlays change.
   useEffect(() => {
@@ -96,12 +104,13 @@ export default function PriceChart(props: {
     const down = css("--neg") || "#ff7b72";
     const accent = css("--accent") || "#58a6ff";
     const warn = css("--warn") || "#d29922";
+    const intraday = data.candles[0].time !== undefined;
     const c = createChart(el, {
       autoSize: true,
       layout: { background: { color: "transparent" }, textColor: text, fontSize: 11 },
       grid: { vertLines: { color: line }, horzLines: { color: line } },
       rightPriceScale: { borderColor: line },
-      timeScale: { borderColor: line, rightOffset: 2 },
+      timeScale: { borderColor: line, rightOffset: 2, timeVisible: intraday, secondsVisible: false },
       crosshair: { mode: 0 },
     });
     chart.current = c;
@@ -115,6 +124,30 @@ export default function PriceChart(props: {
       priceLineVisible: false,
     });
     candles.current = s;
+    if (intraday) {
+      // 1D and 5D: the session's bars, the strikes; no cone or earnings flag.
+      s.setData(data.candles.map((b) => ({ time: b.time as Time, open: b.open, high: b.high, low: b.low, close: b.close })));
+      const seenI = new Set<string>();
+      for (const k of data.strikes) {
+        const key = `${k.strike}${k.put_call}${Math.sign(k.quantity)}`;
+        if (seenI.has(key)) continue;
+        seenI.add(key);
+        s.createPriceLine({
+          price: k.strike,
+          color: k.quantity < 0 ? warn : text,
+          lineWidth: 1,
+          lineStyle: k.quantity < 0 ? LineStyle.Solid : LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: `${k.strike}${k.put_call} ${k.quantity > 0 ? "+" : ""}${k.quantity}`,
+        });
+      }
+      c.timeScale().fitContent();
+      return () => {
+        c.remove();
+        chart.current = null;
+        candles.current = null;
+      };
+    }
     const bars = data.candles.map((b) => ({ time: b.date as Time, open: b.open, high: b.high, low: b.low, close: b.close }));
     const last = data.candles[data.candles.length - 1];
     const today = iso(new Date());
@@ -214,6 +247,12 @@ export default function PriceChart(props: {
     const s = candles.current;
     if (!s || !data || !props.spot || !data.candles.length) return;
     const last = data.candles[data.candles.length - 1];
+    if (last.time !== undefined) {
+      // Intraday: the live price moves the last bar of today's session only.
+      if (last.date !== iso(new Date())) return;
+      s.update({ time: last.time as Time, open: last.open, high: Math.max(last.high, props.spot), low: Math.min(last.low, props.spot), close: props.spot });
+      return;
+    }
     const today = iso(new Date());
     const base = last.date < today ? { time: today as Time, open: last.close, high: last.close, low: last.close } : { time: last.date as Time, open: last.open, high: last.high, low: last.low };
     s.update({ ...base, high: Math.max(base.high, props.spot), low: Math.min(base.low, props.spot), close: props.spot });
@@ -230,13 +269,20 @@ export default function PriceChart(props: {
           ))}
         </div>
         {props.plain ? (
-          <span className="dim-text chart-legend">Daily · ⋯ 52-week high/low</span>
+          <span className="dim-text chart-legend">{span === "1d" ? "1-minute bars" : span === "5d" ? "5-minute bars" : "Daily · ⋯ 52-week high/low"}</span>
+        ) : (
+        span ? (
+          <span className="dim-text chart-legend">
+            {span === "1d" ? "1-minute bars, last session" : "5-minute bars, last 5 sessions"} · <span className="key-short">━</span> your shorts{" "}
+            <span className="key-long">┅</span> longs
+          </span>
         ) : (
         <span className="dim-text chart-legend">
           Daily · <span className="key-short">━</span> your shorts <span className="key-long">┅</span> longs ·{" "}
           <span className="key-cone">┅</span> expected move to {props.expiration ?? "–"} · ⋯ 52-week high/low ·{" "}
           <span className="key-short">▲</span> earnings
         </span>
+        )
         )}
       </div>
       {error ? <div className="msg warn">Chart: {error}</div> : null}

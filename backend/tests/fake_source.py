@@ -5,6 +5,7 @@ import math
 import random
 from datetime import UTC, date, datetime, timedelta
 
+from app.datasource import ET as ET_ZONE
 from app.datasource import VIX
 from app.options import bs, option_symbol, parse_option_symbol
 
@@ -270,6 +271,34 @@ class DemoDataSource:
             )
             prev = c
         return out
+
+    async def intraday_candles(self, symbol: str, span: str) -> list[dict]:
+        """A random walk through each session's regular hours, ending at the last close."""
+        from app.datasource import SPANS, intraday_bars
+
+        sessions, _ = SPANS[span]
+        step = 1 if span == "1d" else 5
+        closes = (await self.daily_closes(symbol, 12))[-sessions:]
+        rng = random.Random(sum(map(ord, symbol)) + 7)  # noqa: S311 - simulated prices
+        raw = []
+        for d, c in closes:
+            open_at = datetime(d.year, d.month, d.day, 9, 30, tzinfo=ET_ZONE)
+            v = c * (1 + rng.gauss(0, 0.003))
+            n = 390 // step
+            for i in range(n):
+                nxt = v + (c - v) / (n - i) + c * rng.gauss(0, 0.0007 * step**0.5)
+                raw.append(
+                    {
+                        "datetime": int((open_at + timedelta(minutes=i * step)).timestamp() * 1000),
+                        "open": v,
+                        "high": max(v, nxt) * 1.0003,
+                        "low": min(v, nxt) * 0.9997,
+                        "close": nxt,
+                        "volume": 0,
+                    }
+                )
+                v = nxt
+        return intraday_bars(raw, sessions)
 
     async def daily_closes(self, symbol: str, days: int) -> list[tuple[date, float]]:
         rng = random.Random(sum(map(ord, symbol)))  # noqa: S311 - simulated prices

@@ -73,7 +73,7 @@ from .chain_service import ChainService
 from .config import Settings, get_settings
 from .correlation import Correlations, big_underlyings
 from .correlation import warning as correlation_warning
-from .datasource import SchwabDataSource
+from .datasource import SPANS, SchwabDataSource
 from .earnings import EarningsService
 from .extremes import PriceHistory
 from .extremes import compute as compute_extreme
@@ -1444,12 +1444,27 @@ def create_app(
             snap, portfolio.clock().date(), earnings.industries, rules.manage_dte
         )
 
-    @app.get("/api/trade/{symbol:path}/chart", dependencies=[Depends(require_login)])
-    async def api_chart(symbol: str, account: str = "live"):
-        """A year of daily candles, with what the chart draws over them: the account's
-        option strikes in this underlying, the next earnings report, the 52-week range."""
-        known(account)
-        symbol = _check_symbol(symbol)
+    # Intraday bars (the 1D and 5D views) are reused for a minute.
+    intraday_cache: dict[tuple, tuple[float, list]] = {}
+    INTRADAY_TTL_S = 60.0
+
+    async def chart_candles(symbol: str, span: str | None) -> list[dict]:
+        """A year of daily candles (span None), or the last one or five sessions' intraday
+        bars (span "1d" or "5d"), each as JSON."""
+        if span is not None:
+            if span not in SPANS:
+                raise HTTPException(status_code=400, detail="span: 1d or 5d")
+            key = (symbol, span)
+            hit = intraday_cache.get(key)
+            if hit is None or time.time() - hit[0] > INTRADAY_TTL_S:
+                try:
+                    bars = await source.intraday_candles(symbol, span)
+                except SchwabError as e:
+                    raise _schwab_errors(e) from e
+                if len(intraday_cache) > 200:
+                    intraday_cache.clear()
+                intraday_cache[key] = hit = (time.time(), bars)
+            return [{**c, "date": c["date"].isoformat()} for c in hit[1]]
         today = portfolio.clock().date()
         key = (symbol, today)
         if key not in candle_cache:
@@ -1460,7 +1475,23 @@ def create_app(
             if len(candle_cache) > 200:
                 candle_cache.clear()
             candle_cache[key] = candles
-        candles = candle_cache[key]
+        return [{**c, "date": c["date"].isoformat()} for c in candle_cache[key]]
+
+    def high_low(candles: list[dict], span: str | None) -> dict:
+        """The 52-week lines, on the daily view only (far off an intraday scale)."""
+        closes = [c["close"] for c in candles]
+        if span is not None or not closes:
+            return {"high52": None, "low52": None}
+        return {"high52": max(closes), "low52": min(closes)}
+
+    @app.get("/api/trade/{symbol:path}/chart", dependencies=[Depends(require_login)])
+    async def api_chart(symbol: str, account: str = "live", span: str | None = None):
+        """A year of daily candles (or with span 1d/5d, intraday bars), with what the chart
+        draws over them: the account's option strikes in this underlying, the next earnings
+        report, the 52-week range."""
+        known(account)
+        symbol = _check_symbol(symbol)
+        candles = await chart_candles(symbol, span)
         strikes = [
             {
                 "strike": leg.strike,
@@ -1471,44 +1502,33 @@ def create_app(
             for leg in portfolios[account].legs
             if leg.underlying == symbol and leg.is_option
         ]
-        closes = [c["close"] for c in candles]
         return {
             "symbol": symbol,
-            "candles": [{**c, "date": c["date"].isoformat()} for c in candles],
+            "span": span,
+            "candles": candles,
             "strikes": strikes,
             "earnings": earnings.info(symbol),
-            "high52": max(closes) if closes else None,
-            "low52": min(closes) if closes else None,
+            **high_low(candles, span),
         }
 
     @app.get("/api/market/chart", dependencies=[Depends(require_login)])
-    async def api_market_chart(label: str):
-        """A year of daily candles for one market on the strip. Futures roll from contract
-        to contract, so the chart is of the index, or the fund that stands in for it."""
+    async def api_market_chart(label: str, span: str | None = None):
+        """A year of daily candles (or with span 1d/5d, intraday bars) for one market on the
+        strip. Futures roll from contract to contract, so the chart is of the index, or the
+        fund that stands in for it."""
         entry = next((m for m in MARKETS if m[0] == label), None)
         if entry is None:
             raise HTTPException(status_code=404, detail="Unknown market")
         symbol = entry[2] or entry[1]
-        today = portfolio.clock().date()
-        key = (symbol, today)
-        if key not in candle_cache:
-            try:
-                candles = await source.daily_candles(symbol, 370)
-            except SchwabError as e:
-                raise _schwab_errors(e) from e
-            if len(candle_cache) > 200:
-                candle_cache.clear()
-            candle_cache[key] = candles
-        candles = candle_cache[key]
-        closes = [c["close"] for c in candles]
+        candles = await chart_candles(symbol, span)
         return {
             "label": label,
             "symbol": symbol,
-            "candles": [{**c, "date": c["date"].isoformat()} for c in candles],
+            "span": span,
+            "candles": candles,
             "strikes": [],
             "earnings": None,
-            "high52": max(closes) if closes else None,
-            "low52": min(closes) if closes else None,
+            **high_low(candles, span),
         }
 
     # The Trade screen reloads its chain every 10 seconds, per open tab: answers are reused

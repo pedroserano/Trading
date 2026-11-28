@@ -791,6 +791,23 @@ def test_market_chart_is_the_index_behind_each_future(client):
     assert client.get("/api/market/chart", params={"label": "Nope"}).status_code == 404
 
 
+def test_charts_have_one_and_five_day_intraday_views(client):
+    from datetime import datetime as dt
+
+    one = client.get("/api/market/chart", params={"label": "S&P", "span": "1d"}).json()
+    assert one["span"] == "1d" and one["high52"] is None
+    assert len({c["date"] for c in one["candles"]}) == 1 and len(one["candles"]) == 390
+    # Times on the New York clock: the first bar is 9:30, read as UTC by the chart.
+    first = dt.utcfromtimestamp(one["candles"][0]["time"])  # noqa: DTZ004 - the chart's frame
+    assert (first.hour, first.minute) == (9, 30)
+    five = client.get("/api/trade/SPY/chart", params={"account": "sim", "span": "5d"}).json()
+    assert len({c["date"] for c in five["candles"]}) == 5 and len(five["candles"]) == 5 * 78
+    times = [c["time"] for c in five["candles"]]
+    assert times == sorted(times)
+    bad = client.get("/api/trade/SPY/chart", params={"account": "sim", "span": "2w"})
+    assert bad.status_code == 400
+
+
 def test_automanage_on_fill_from_the_ticket(client):
     put = first_put(client)
     body = {
