@@ -6,7 +6,7 @@ from app import analytics
 from app.notify import ET, due_reminders
 from app.options import Leg, bs, leg_from_schwab_position, option_symbol, parse_option_symbol
 from app.schwab_service import ConnectionStatus
-from app.strategies import Rules, evaluate, group, not_tasty
+from app.strategies import Rules, evaluate, group, not_tasty, target_for
 
 TODAY = date(2026, 11, 11)
 EXP = date(2026, 12, 18)  # 37 DTE
@@ -214,6 +214,27 @@ def test_straddle_uses_lower_profit_target():
     (st,) = group(legs)
     evaluate(st, TODAY, 590.0, Rules())
     assert st.numbers["pct_max_profit"] == pytest.approx(0.2581, abs=1e-4)
+    assert "profit" in {f["kind"] for f in st.flags}
+
+
+def test_iron_fly_with_uneven_wings_is_managed_at_the_straddles_25_percent():
+    # Wings by delta are rarely even: 560 put and 625 call around a 590 straddle.
+    legs = [
+        opt("P", 560, 1, 1.0, mark=0.8, delta=-0.10),
+        opt("P", 590, -1, 8.0, mark=6.2, delta=-0.5),
+        opt("C", 590, -1, 7.5, mark=5.8, delta=0.5),
+        opt("C", 625, 1, 0.9, mark=0.7, delta=0.10),
+    ]
+    (st,) = group(legs)
+    assert st.name == "Iron fly" and target_for(st.name, Rules()) == 0.25
+    evaluate(st, TODAY, 590.0, Rules())
+    # Credit 13.60, now 10.50 to close: 23% of max profit, under the 25% target.
+    assert st.numbers["pct_max_profit"] == pytest.approx(0.2279, abs=1e-4)
+    assert "profit" not in {f["kind"] for f in st.flags}
+    assert st.numbers["max_loss"] == pytest.approx((35 - 13.6) * 100)  # the wider wing
+    legs[1] = opt("P", 590, -1, 8.0, mark=5.8, delta=-0.5)  # now 10.10: 26%
+    (st,) = group(legs)
+    evaluate(st, TODAY, 590.0, Rules())
     assert "profit" in {f["kind"] for f in st.flags}
 
 
