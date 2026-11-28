@@ -85,7 +85,9 @@ SETUP_DEFAULTS = {
     "setup_straddle": True,
     "setup_big_lizard": True,
     "straddle_ivr": 70,
-    "fly_wing_delta": 0.16,
+    # Iron fly wings: tastylive's 2016 study of 10, 16 and 30 delta wings found 10 delta,
+    # managed at 25%, had the best average P/L and P/L per day.
+    "fly_wing_delta": 0.10,
     # Which to try first where more than one trade fits: your preference (Settings).
     "setup_order": [
         "covered_call",
@@ -388,11 +390,11 @@ def build_straddle(rows: list[dict], spot: float | None, mid) -> tuple[list | No
 
 
 def build_iron_fly(
-    rows: list[dict], spot: float | None, mid, nearest_delta, wing_delta: float = 0.16
+    rows: list[dict], spot: float | None, mid, nearest_delta, wing_delta: float = 0.10
 ) -> tuple[list | None, str]:
-    """tastylive's dynamic iron fly: the at-the-money straddle with its wings bought at the
-    strikes nearest wing_delta (16: about one standard deviation, and it follows the skew),
-    so the loss is capped (defined risk)."""
+    """An iron fly: the at-the-money straddle with its wings bought at the strikes nearest
+    wing_delta, so the loss is capped (defined risk). Choosing the wings by delta follows the
+    skew (tastylive's dynamic iron fly); 10 delta did best in their study of 10, 16 and 30."""
     legs, label = build_straddle(rows, spot, mid)
     if legs is None:
         return None, label

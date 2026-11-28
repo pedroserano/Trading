@@ -625,8 +625,9 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "Very high IV, at or over ⟦straddle_ivr⟧ IV rank, sells at the money instead "
                 "of the strangle, as tastylive does: ⟦?setup_straddle⟧ a straddle when "
                 "neutral, or an iron fly when defined risk is wanted, its wings at "
-                "⟦fly_wing_delta⟧ delta (tastylive's dynamic iron fly; their study found "
-                "10-delta wings did best); ⟦?setup_big_lizard⟧ a big lizard when leaning "
+                "⟦fly_wing_delta⟧ delta (tastylive's study of 10, 16 and 30 delta wings found "
+                "10 did best; their dynamic iron fly uses 16); ⟦?setup_big_lizard⟧ a big "
+                "lizard when leaning "
                 "bullish: the straddle plus the furthest call that leaves a credit over the "
                 "call spread's width, so no risk above. Both closed at "
                 "⟦rules:profit_target_straddle⟧ of the credit.",

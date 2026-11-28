@@ -1085,11 +1085,10 @@ async def test_very_high_iv_sells_a_straddle_or_an_iron_fly(monkeypatch):
     assert syms == ["SPY   261218P00590000", "SPY   261218C00590000"]
     assert c["body"]["profit_target"] == 0.25  # tastylive: straddles at 25%
     assert "very expensive" in c["plain"] and "stays near that price" in c["plain"]
-    # Defined risk only (undefined needs IV rank 90 here): the iron fly, wings at the
-    # breakevens (590 ± 14).
+    # Defined risk only (undefined needs IV rank 90 here): the iron fly, wings at 10 delta.
     fly, _, _ = harness({"min_ic_credit": 0.1, "undefined_ivr": 90}, ivr=80.0)
     c = _spy(await fly.scan("sim", act=False))
-    assert c["strategy"] == "Iron fly" and c["title"] == "Iron fly 570/590/610"
+    assert c["strategy"] == "Iron fly" and c["title"] == "Iron fly 560/590/620"
     # Under the straddle's IV rank: the strangle, as before.
     low, _, _ = harness(ivr=60.0)
     assert _spy(await low.scan("sim", act=False))["strategy"] == "Strangle"

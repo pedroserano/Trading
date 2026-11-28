@@ -158,15 +158,15 @@ def test_straddle_iron_fly_and_big_lizard_sell_the_money():
         "XP100",
         "XC100",
     ] and label == "Straddle 100: credit 7.20"
-    # Wings at 16 delta (tastylive's dynamic iron fly): the 90 put (0.18) and the 110 call
-    # (0.18), 1.10 + 1.00.
+    # Wings at 10 delta by default (tastylive's study): the 85 put and the 115 call,
+    # 0.60 + 0.50.
     legs, label = setups.build_iron_fly(chain(), 101.0, _mid, nearest_delta)
-    assert [x["symbol"] for x in legs] == ["XP90", "XP100", "XC100", "XC110"]
+    assert [x["symbol"] for x in legs] == ["XP85", "XP100", "XC100", "XC115"]
     assert [x["quantity"] for x in legs] == [1, -1, -1, 1]
-    assert label == "Iron fly 90/100/110: credit 5.10"
-    # The 10-delta wings tastylive's study preferred: 85 and 115.
-    assert setups.build_iron_fly(chain(), 101.0, _mid, nearest_delta, 0.10)[1] == (
-        "Iron fly 85/100/115: credit 6.10"
+    assert label == "Iron fly 85/100/115: credit 6.10"
+    # 16 delta, tastylive's dynamic iron fly: the 90 put and the 110 call.
+    assert setups.build_iron_fly(chain(), 101.0, _mid, nearest_delta, 0.16)[1] == (
+        "Iron fly 90/100/110: credit 5.10"
     )
     # The furthest call leaving a credit over the width: 105 (7.20 - 2.10 = 5.10 > 5);
     # 106 leaves 5.40, under its 6.
