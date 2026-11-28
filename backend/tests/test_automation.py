@@ -116,16 +116,20 @@ def test_iron_condor_rolls_by_side_and_closes_whole():
     assert [{x["put_call"] for x in side} for side in sides(ic, "roll")] == [{"P"}, {"C"}]
 
 
-def test_target_expiration_prefers_monthlies_near_the_target():
+def test_target_expiration_stays_within_30_to_45_dte():
     exps = [
+        {"date": "2026-12-04", "dte": 23, "monthly": False},
         {"date": "2026-12-11", "dte": 30, "monthly": False},
         {"date": "2026-12-18", "dte": 37, "monthly": True},
         {"date": "2026-12-24", "dte": 43, "monthly": False},
         {"date": "2027-01-15", "dte": 65, "monthly": True},
     ]
+    # The monthly in the window first.
     assert auto.target_expiration(exps, "2026-12-01", 45) == "2026-12-18"
-    assert auto.target_expiration(exps, "2026-12-18", 45) == "2027-01-15"
-    assert auto.target_expiration(exps, "2027-01-15", 45) is None
+    # No later monthly within 30-45: a weekly in the window, never the 65 DTE monthly.
+    assert auto.target_expiration(exps, "2026-12-18", 45) == "2026-12-24"
+    # Nothing later in the window: None, and the trade closes instead.
+    assert auto.target_expiration(exps, "2026-12-24", 45) is None
 
 
 def test_settings_form_is_validated():
@@ -203,8 +207,9 @@ class Harness:
 
     def __init__(self, strategies, quotes, fill_quotes=None, settings=None):
         self.store = MemoryStore()
-        if settings:
-            self.store.settings[auto.SETTINGS_KEY] = settings
+        # The fake chain's next monthly is 65 DTE away (NOW is mid-November, not 21 DTE): a
+        # 65 DTE roll target keeps it inside the roll window.
+        self.store.settings[auto.SETTINGS_KEY] = {"roll_target_dte": 65, **(settings or {})}
         self.broker = SimBroker(self.store, 10_000, clock=lambda: NOW)
         self.quotes = quotes
         self.fill_quotes = fill_quotes or quotes
@@ -732,7 +737,7 @@ async def test_lizard_put_roll_leaves_the_call_spread():
     )
     u = {"symbol": "SPY", "price": 550.0}
     (body,) = await h.svc._bodies(
-        lizard, u, Action("tested", "roll_puts", "x"), merged_settings(None)
+        lizard, u, Action("tested", "roll_puts", "x"), merged_settings({"roll_target_dte": 65})
     )
     assert body["intent"] == "roll"
     assert {x["symbol"] for x in body["legs"]} == {sym("P", 555), sym("P", 555, NEXT)}
@@ -783,7 +788,7 @@ async def test_single_short_roll_strike_is_a_setting(choice, rule, strike):
     h.svc.source = PricedSource()
     put = {**leg("P", 555, -1, -0.6), "mark": 4.0}
     st = strat(name="Short put", legs=[put])
-    s = {**merged_settings(None), "single_roll_strike": choice}
+    s = {**merged_settings({"roll_target_dte": 65}), "single_roll_strike": choice}
     (body,) = await h.svc._bodies(
         st, {"symbol": "SPY", "price": 550.0}, Action(rule, "roll", "x"), s
     )
@@ -1313,3 +1318,17 @@ def test_defined_risk_losers_run_to_expiration_winners_are_managed():
     st = strat(dte=20)
     st["numbers"]["pl"] = -200.0
     assert ("dte", "roll") in kinds(decide(st, 590, r, s, ALL))
+
+
+@pytest.mark.anyio
+async def test_roll_with_no_expiration_in_the_window_closes_instead():
+    h = Harness([], QUOTES)
+    h.svc.source = PricedSource()
+    put = {**leg("P", 555, -1, -0.6), "mark": 4.0}
+    st = strat(name="Short put", legs=[put])
+    # Default window 30-45 DTE: the fake's next expiration is 65 DTE away.
+    (body,) = await h.svc._bodies(
+        st, {"symbol": "SPY", "price": 550.0}, Action("dte", "roll", "x"), merged_settings(None)
+    )
+    assert body["intent"] == "close"
+    assert [x["effect"] for x in body["legs"]] == ["close"]

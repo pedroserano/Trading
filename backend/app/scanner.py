@@ -2,9 +2,10 @@
 
 Once a day (and on Scan now) it looks at each candidate underlying and opens premium only
 when IV rank is high enough: a 16-delta strangle when IV rank is high, a 16-delta iron
-condor collecting at least a third of its width otherwise, in the monthly expiration nearest
-45 DTE. It skips thin markets, single stocks without a known earnings date (the earnings
-buffer), underlyings already traded, and trades that would take too much buying power.
+condor collecting at least a third of its width otherwise, in the monthly expiration within
+30-45 DTE (none that day: no trade; 45-70 DTE wins too rarely). It skips thin markets,
+single stocks without a known earnings date (the earnings buffer), underlyings already
+traded, and trades that would take too much buying power.
 
 What it finds goes through the same levels as automanage: Notify, Propose (waits for a tap)
 or Auto (simulated account only; live stops at Propose). Every order uses the same ticket,
@@ -44,8 +45,8 @@ DEFAULTS = {
     "min_ivr": 30,
     "undefined_ivr": 50,
     "target_dte": 45,
-    "min_dte": 28,
-    "max_dte": 60,
+    "min_dte": 30,
+    "max_dte": 45,
     "monthly_only": True,
     "short_delta": 0.16,
     "ic_short_delta": 0.16,
@@ -830,6 +831,15 @@ class Scanner:
             if saved.get("quiet_gap_days") == 60:
                 saved["quiet_gap_days"] = 80
             saved["upgrades"] = [*saved.get("upgrades", []), "quiet_gap_80"]
+            await self.store.set_setting(SETTINGS_KEY, saved)
+        if saved and "dte_30_45" not in saved.get("upgrades", []):
+            # 45-70 DTE wins too rarely: the window becomes 30-45 once. A wider one set
+            # afterwards stays.
+            saved["min_dte"] = max(int(saved.get("min_dte", 30)), 30)
+            saved["max_dte"] = min(int(saved.get("max_dte", 45)), 45)
+            saved["target_dte"] = min(max(int(saved.get("target_dte", 45)), 30), 45)
+            saved["min_dte"] = min(saved["min_dte"], saved["target_dte"])
+            saved["upgrades"] = [*saved.get("upgrades", []), "dte_30_45"]
             await self.store.set_setting(SETTINGS_KEY, saved)
         return merged(saved)
 

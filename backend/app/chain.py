@@ -50,11 +50,12 @@ def expirations(raw: dict, today: date) -> list[dict]:
 
 
 def default_expiration(exps: list[dict], target: int = 45) -> str | None:
-    """The monthly closest to the target DTE within 30-60 days, else the closest of any."""
+    """The monthly closest to the target DTE within 30-45 days, else any expiration in
+    30-45 days, else the closest of any."""
     if not exps:
         return None
-    monthlies = [e for e in exps if e["monthly"] and 30 <= e["dte"] <= 60]
-    pool = monthlies or exps
+    window = [e for e in exps if 30 <= e["dte"] <= 45]
+    pool = [e for e in window if e["monthly"]] or window or exps
     return min(pool, key=lambda e: abs(e["dte"] - target))["date"]
 
 

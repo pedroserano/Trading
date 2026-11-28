@@ -427,7 +427,8 @@ def rule_hints(rules, settings: dict) -> dict[str, str]:
             "Otherwise calendars, diagonals and butterflies are closed, never rolled; a "
             f"defined-risk trade is {defined}; an undefined-risk trade (a covered call: the "
             "call only) rolls out to about "
-            f"{settings['roll_target_dte']} DTE at the same strikes for a credit, or closes "
+            f"{settings['roll_target_dte']} DTE at the same strikes for a credit (a weekly "
+            "when no monthly is within 30-45 DTE; closed when neither is), or closes "
             f"instead when {' or '.join(closes)}. Details under Rolling."
         ),
         "tested": (
@@ -1068,7 +1069,9 @@ AUTO_STEPS = [
         [
             "At ⟦rules:manage_dte⟧ days to expiration (⟦levels:dte⟧): roll an "
             "undefined-risk trade out to about ⟦roll_target_dte⟧ days for a credit, at the "
-            "same strikes. Close it instead when IV rank is under ⟦min_roll_ivr⟧, after "
+            "same strikes, landing within 30 to ⟦roll_target_dte⟧ days: the monthly first, a "
+            "weekly when no monthly fits, and a close when neither does. Close it instead "
+            "when IV rank is under ⟦min_roll_ivr⟧, after "
             "⟦max_rolls⟧ rolls (0: no limit), or when the roll pays under ⟦min_roll_credit⟧ a "
             "unit.",
             "Defined-risk trades are ⟦dte_defined_action⟧; calendars and butterflies are always "
@@ -1604,12 +1607,20 @@ def sides(st: dict, kind: str) -> list[list[dict]]:
     return out
 
 
+ROLL_MIN_DTE = 30  # rolls land in 30-45 DTE; 45-70 DTE wins too rarely
+
+
 def target_expiration(exps: list[dict], current: str, target_dte: int) -> str | None:
-    later = [e for e in exps if e["date"] > current]
-    monthly = [e for e in later if e["monthly"]] or later
-    if not monthly:
+    """The expiration a roll goes to: later than the current one, within ROLL_MIN_DTE to
+    target_dte days, the monthly nearest the target first, else a weekly in that window
+    (the next monthly is often past 45 DTE when the 21 DTE rule fires). None: nothing fits,
+    and the trade is closed instead."""
+    lo = min(ROLL_MIN_DTE, target_dte)
+    later = [e for e in exps if e["date"] > current and lo <= e["dte"] <= target_dte]
+    pool = [e for e in later if e["monthly"]] or later
+    if not pool:
         return None
-    return min(monthly, key=lambda e: abs(e["dte"] - target_dte))["date"]
+    return min(pool, key=lambda e: abs(e["dte"] - target_dte))["date"]
 
 
 # Running ---------------------------------------------------------------------------------
@@ -2104,6 +2115,18 @@ class AutomationService:
                     acted.pop(key, None)
             return
         bodies = await self._bodies(s, u, action, settings)
+        if (
+            bodies
+            and action.kind.startswith("roll")
+            and all(b.get("intent") == "close" for b in bodies)
+        ):
+            lo = min(ROLL_MIN_DTE, settings["roll_target_dte"])
+            action = Action(
+                action.rule,
+                "close",
+                f"{action.reason}; no expiration {lo}-{settings['roll_target_dte']} DTE to "
+                "roll to, so closing instead",
+            )
         if not bodies:
             if await self._notify(
                 f"auto-none:{key}",
@@ -2579,7 +2602,29 @@ class AutomationService:
                 exps, s["numbers"]["expiration"], settings["roll_target_dte"]
             )
             if target is None:
-                return []
+                # No expiration in the roll window: close what would have rolled.
+                only = {"roll_puts": "P", "roll_calls": "C"}.get(action.kind)
+                groups = (
+                    [[x for x in s["legs"] if x["kind"] == "OPTION" and x["put_call"] == only]]
+                    if only
+                    else sides(s, "close")
+                )
+                return [
+                    {
+                        **base,
+                        "intent": "close",
+                        "legs": [
+                            {
+                                "symbol": x["symbol"],
+                                "quantity": -int(x["quantity"]),
+                                "effect": "close",
+                            }
+                            for x in legs
+                        ],
+                    }
+                    for legs in groups
+                    if legs
+                ]
             chain = chain_mod.chain_rows(
                 await self.source.option_chain(
                     u["symbol"],
