@@ -95,3 +95,53 @@ def test_call_ratio_debit_is_refused():
     # Long 105 call 2.10, two short 110 calls 1.00: a 0.10 debit.
     legs, why = setups.build("call_ratio", chain(), S, nearest_delta, _mid)
     assert legs is None and "0.10 debit, not a credit" in why
+
+
+def test_calendar_signal_is_low_iv_and_a_grind():
+    down = closes([100 * 0.998**i for i in range(21)])
+    up = closes([100 * 1.002**i for i in range(21)])
+    key, why = setups.calendar_signal(18, down, S)
+    assert key == "put_calendar" and "IV rank 18" in why and "grinding lower" in why
+    assert setups.calendar_signal(18, up, S)[0] == "call_calendar"
+    assert setups.calendar_signal(30, down, S) is None  # IV rank over the calendar maximum
+    flat = closes([100.0] * 21)
+    assert setups.calendar_signal(18, flat, S) is None  # no direction, no calendar
+    assert setups.calendar_signal(18, down, {**S, "setup_put_calendar": False}) is None
+
+
+def test_back_month_is_the_next_monthly_three_to_nine_weeks_out():
+    front = {"date": "2026-12-18", "dte": 37, "monthly": True}
+    exps = [
+        front,
+        {"date": "2026-12-24", "dte": 43, "monthly": False},
+        {"date": "2027-01-15", "dte": 65, "monthly": True},
+        {"date": "2027-02-19", "dte": 100, "monthly": True},
+    ]
+    assert setups.back_month(exps, front)["date"] == "2027-01-15"
+    assert setups.back_month(exps[:2], front) is None
+
+
+def test_calendar_sells_the_front_and_buys_the_back_for_a_debit():
+    front = chain()
+
+    def later(r, extra):
+        p, c = r["put"], r["call"]
+        return row(
+            r["strike"],
+            put=(p["delta"], p["mark"] + extra) if p else None,
+            call=(c["delta"], c["mark"] + extra) if c else None,
+        )
+
+    s = {**S, "calendar_delta": 0.30}
+    back = [later(r, 1.10) for r in front]
+    legs, label = setups.build_calendar("put_calendar", front, back, s, nearest_delta, _mid)
+    # Sell the front 95 put (0.30 delta, 2.00), buy the back 95 put (3.10): a 1.10 debit.
+    assert [x["quantity"] for x in legs] == [-1, 1]
+    assert legs[0]["symbol"] == legs[1]["symbol"] == "XP95"  # same strike, own expiration
+    assert "Put calendar 95P: debit 1.10" in label
+    legs, label = setups.build_calendar("call_calendar", front, back, s, nearest_delta, _mid)
+    assert "Call calendar 105C: debit 1.10" in label
+    # Back cheaper than front: not a debit, no calendar.
+    cheap = [later(r, -0.30) for r in front]
+    legs, why = setups.build_calendar("put_calendar", front, cheap, s, nearest_delta, _mid)
+    assert legs is None and "would not be a debit" in why

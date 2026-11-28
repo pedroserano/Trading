@@ -15,6 +15,15 @@ these, it opens that instead (each has its own switch in the scanner's settings)
 - Call front ratio (1x2): the price grinding slowly higher; the same with calls, for a credit:
   no risk to the downside.
 
+- Put calendar / call calendar (low IV): when IV rank is too low to sell premium, the scanner
+  can buy time instead. Sell the front month (the 30-45 DTE expiration) and buy the next
+  monthly at the same strike, for a debit: the front decays faster, and a pop in IV lifts the
+  back month you own. A put calendar when the price is grinding lower, a call calendar when
+  it is grinding higher, the strike at calendar_delta in the direction of the move. Only
+  when IV rank is at most calendar_max_ivr and the back month's IV is not more than
+  calendar_max_term points over the front's (no paying up for the back month). Defined risk:
+  the most it can lose is the debit.
+
 A grind: over the last 20 sessions the price moved at least grind_move one way, no single day
 was over grind_max_day times the average day's move (no shocks), and realized volatility is
 under implied (the market is calm about it).
@@ -31,9 +40,19 @@ SETUP_NAMES = {
     "reverse_lizard": "Reverse jade lizard",
     "put_ratio": "Put front ratio",
     "call_ratio": "Call front ratio",
+    "put_calendar": "Put calendar",
+    "call_calendar": "Call calendar",
 }
 # tilt as the scanner uses it: "down" (the price fell: a bullish lean), "up" (bearish).
-SETUP_TILT = {"lizard": "down", "reverse_lizard": "up", "put_ratio": "down", "call_ratio": "up"}
+SETUP_TILT = {
+    "lizard": "down",
+    "reverse_lizard": "up",
+    "put_ratio": "down",
+    "call_ratio": "up",
+    # A calendar is a view on where the price goes: a put calendar bearish, a call bullish.
+    "put_calendar": "up",
+    "call_calendar": "down",
+}
 
 SETUP_DEFAULTS = {
     "setup_lizard": True,
@@ -47,8 +66,20 @@ SETUP_DEFAULTS = {
     "ratio_short_delta": 0.18,
     "grind_move": 0.03,  # 20-session move, at least
     "grind_max_day": 2.5,  # no day over this many times the average day
+    "setup_put_calendar": True,
+    "setup_call_calendar": True,
+    "calendar_max_ivr": 25,  # IV rank at most: premium too cheap to sell, worth buying
+    "calendar_delta": 0.40,  # the strike, on the front month, in the direction of the move
+    "calendar_max_term": 2.0,  # back month's IV over the front's, at most (vol points)
 }
-SWITCHES = ("setup_lizard", "setup_reverse_lizard", "setup_put_ratio", "setup_call_ratio")
+SWITCHES = (
+    "setup_lizard",
+    "setup_reverse_lizard",
+    "setup_put_ratio",
+    "setup_call_ratio",
+    "setup_put_calendar",
+    "setup_call_calendar",
+)
 GRIND_SESSIONS = 20
 
 
@@ -207,4 +238,59 @@ def build(key: str, rows: list[dict], s: dict, nearest_delta, mid) -> tuple[list
     return legs, (
         f"{SETUP_NAMES[key]} {lg['strike']:g}/{sh['strike']:g}{letter} 1x2: "
         f"credit {credit:.2f}, no {risk} risk"
+    )
+
+
+def calendar_signal(ivr: float, closes: list, s: dict) -> tuple[str, str] | None:
+    """(setup key, why) when IV rank is low enough to buy time and the price is grinding one
+    way, else None. Realized against implied volatility is not asked: with IV this low it
+    is often under realized, and the trade buys volatility rather than selling it."""
+    if ivr > s["calendar_max_ivr"]:
+        return None
+    gr = grind(closes, None, None, s)
+    if gr is None:
+        return None
+    key = "put_calendar" if gr["direction"] == "down" else "call_calendar"
+    if not s.get(f"setup_{key}"):
+        return None
+    return key, (
+        f"IV rank {ivr:.0f}, too low to sell premium; grinding "
+        f"{'lower' if gr['direction'] == 'down' else 'higher'}: {gr['move']:+.1%} over "
+        f"{GRIND_SESSIONS} sessions"
+    )
+
+
+def back_month(exps: list[dict], front: dict) -> dict | None:
+    """The calendar's long leg: the first monthly 3 to 9 weeks after the front month."""
+    later = [e for e in exps if e["monthly"] and front["dte"] + 21 <= e["dte"] <= front["dte"] + 63]
+    return min(later, key=lambda e: e["dte"]) if later else None
+
+
+def build_calendar(
+    key: str, front_rows: list[dict], back_rows: list[dict], s: dict, nearest_delta, mid
+) -> tuple[list | None, str]:
+    """Sell the front month and buy the back month at one strike, for a debit."""
+    side = "put" if key == "put_calendar" else "call"
+    fr = nearest_delta(front_rows, side, s["calendar_delta"])
+    if not fr:
+        return None, "no front-month strike near the target delta"
+    br = next(
+        (r for r in back_rows if r["strike"] == fr["strike"] and (r.get(side) or {}).get("symbol")),
+        None,
+    )
+    if br is None:
+        return None, f"no back-month {fr['strike']:g} {side}"
+    pf, pb = mid(fr[side]), mid(br[side])
+    if pf is None or pb is None:
+        return None, "no prices for the calendar's strikes"
+    debit = pb - pf
+    if debit <= 0:
+        return None, f"{SETUP_NAMES[key]} at {fr['strike']:g} would not be a debit"
+    letter = "P" if side == "put" else "C"
+    legs = [
+        {"symbol": fr[side]["symbol"], "quantity": -1, "effect": "open"},
+        {"symbol": br[side]["symbol"], "quantity": 1, "effect": "open"},
+    ]
+    return legs, (
+        f"{SETUP_NAMES[key]} {fr['strike']:g}{letter}: debit {debit:.2f}, the most it can lose"
     )

@@ -264,6 +264,16 @@ FIELDS = [
     ("ratio_short_delta", "Front ratios: the two shorts at", 0.05, 0.4, "delta", "Δ"),
     ("grind_move", "Grind: a 20-session move of at least", 0.5, 30, "percent", "%"),
     ("grind_max_day", "Grind: no day over", 1, 10, "float", "× the average day"),
+    ("calendar_max_ivr", "Calendars: IV rank at most", 0, 50, "int", "IVR"),
+    ("calendar_delta", "Calendars: the strike at", 0.1, 0.5, "delta", "Δ"),
+    (
+        "calendar_max_term",
+        "Calendars: back month's IV over the front's, at most",
+        -10,
+        20,
+        "float",
+        "vol pts",
+    ),
 ]
 FUNDS = {"ETF", "ETN", "COLLECTIVE_INVESTMENT", "INDEX", "MUTUAL_FUND"}
 
@@ -566,6 +576,16 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "no risk to the upside.",
                 "⟦?setup_call_ratio⟧ Call front ratio (1×2): grinding slowly higher. The same "
                 "with calls, for a credit: no risk to the downside.",
+                "When IV rank is too low to sell (⟦calendar_max_ivr⟧ or less) and the price "
+                "is grinding one way, buy time instead: sell the 30-45 DTE month and buy the "
+                "next monthly at the same strike, at ⟦calendar_delta⟧ delta in the direction "
+                "of the move, for a debit. The front decays faster and a pop in IV lifts the "
+                "month you own. ⟦?setup_put_calendar⟧ A put calendar grinding lower; "
+                "⟦?setup_call_calendar⟧ a call calendar grinding higher. Not when the back "
+                "month's IV is over ⟦calendar_max_term⟧ points above the front's, or a report "
+                "falls before the back month. Closed at the calendar profit target "
+                "(⟦rules:profit_target_calendar⟧ of the debit) and at the front month's "
+                "⟦rules:manage_dte⟧ DTE, never rolled.",
             ],
         ),
         (
@@ -597,6 +617,11 @@ def rules_values(rules) -> dict[str, tuple[str, str]]:
             "r-max_underlying_bp",
         ),
         "max_notional": (f"{round(rules.max_notional * 100, 2):g}%", "r-max_notional"),
+        "profit_target_calendar": (
+            f"{round(rules.profit_target_calendar * 100, 2):g}%",
+            "r-profit_target_calendar",
+        ),
+        "manage_dte": (f"{rules.manage_dte}", "r-manage_dte"),
     }
 
 
@@ -1138,6 +1163,9 @@ class Scanner:
                     and not defined_only
                     and not careful
                 )
+                cal = vol.get("calendar")
+                if cal:
+                    strangle = False  # a debit, defined risk
                 ext = await self._extreme(sym, quotes, s)
                 drop = drop_signal((ext or {}).get("direction"), ivr, vol["skew"], s)
                 ext_dir = (
@@ -1180,6 +1208,8 @@ class Scanner:
                             tilt, source = setups.SETUP_TILT[picked[0]], "setup"
                         else:
                             setup_note = s_label
+                if cal:
+                    tilt, source = setups.SETUP_TILT[cal["key"]], "calendar"
                 leaned = source in ("band", "bias")
                 # An earnings play is a quarter size and only for spare capital (The Unlucky
                 # Investor's Guide to Options Trading: binary events "exceptionally small").
@@ -1194,7 +1224,11 @@ class Scanner:
                 attempts = [True, False] if strangle else [False]
                 legs = pv = None
                 for undefined in attempts:
-                    if setup and undefined:
+                    if cal:
+                        legs, label = setups.build_calendar(
+                            cal["key"], rows, cal["back_rows"], s, nearest_delta, _mid
+                        )
+                    elif setup and undefined:
                         legs, label = setup[2], setup[3]
                     elif tilt and source in ("extreme", "fade", "setup"):
                         # A sharp move: one side only, outside the
@@ -1222,7 +1256,9 @@ class Scanner:
                         "account": account,
                         "intent": "open",
                         "duration": "DAY",
-                        "profit_target": rules.profit_target,
+                        "profit_target": rules.profit_target_calendar
+                        if cal
+                        else rules.profit_target,
                         "legs": [{**x, "quantity": x["quantity"] * n} for x in legs],
                     }
                     try:
@@ -1268,7 +1304,8 @@ class Scanner:
                     skipped.append({"symbol": sym, "reason": "; ".join(problems)})
                     continue
                 pop = (pv.get("entry") or {}).get("pop")
-                if pop is not None and pop < s["min_pop"]:
+                # A calendar's chance of profit is not a credit trade's: not held to min_pop.
+                if pop is not None and pop < s["min_pop"] and not cal:
                     skipped.append(
                         {
                             "symbol": sym,
@@ -1285,7 +1322,9 @@ class Scanner:
                         "dte": exp["dte"],
                         "label": label,
                         "title": label,
-                        "strategy": setups.SETUP_NAMES[setup[0]]
+                        "strategy": setups.SETUP_NAMES[cal["key"]]
+                        if cal
+                        else setups.SETUP_NAMES[setup[0]]
                         if setup and strangle
                         else label.split(" ")[0] + " " + label.split(" ")[1]
                         if label.startswith(
@@ -1338,7 +1377,11 @@ class Scanner:
                     volatility += f"; VIX {vix:.0f}: defined risk only"
                 candidates[-1]["sector"] = sector
                 candidates[-1]["volatility"] = volatility
-                if setup and strangle:
+                if cal:
+                    candidates[-1]["setup"] = cal["key"]
+                    candidates[-1]["title"] = label.split(": ")[0]
+                    candidates[-1]["label"] = f"{label}. Why: {cal['why']}"
+                elif setup and strangle:
                     candidates[-1]["setup"] = setup[0]
                     # The trade on its own line; its credit and why it fits below.
                     candidates[-1]["title"] = label.split(": ")[0]
@@ -1685,6 +1728,13 @@ class Scanner:
             if fade
             else s,
         )
+        # IV rank too low to sell, and the price grinding one way: buy time instead (a
+        # calendar), when switched on.
+        calendar = None
+        if why and not fade and ivr < s["min_ivr"]:
+            calendar = setups.calendar_signal(ivr, closes, s)
+            if calendar:
+                why = None
         if why:
             return why
         kind = {q.get("assetMainType"), q.get("assetSubType"), q.get("assetType")}
@@ -1748,6 +1798,36 @@ class Scanner:
         if isinstance(chain, str):
             return chain
         rows, spot = chain["rows"], chain["underlying_price"]
+        cal = None
+        if calendar:
+            back = setups.back_month(exps, exp)
+            if back is None:
+                return f"{calendar[1]}, but no monthly 3 to 9 weeks after {exp['date']}"
+            if report and report <= back["date"]:
+                return (
+                    f"{calendar[1]}, but earnings {report} fall before the {back['date']} "
+                    "back month"
+                )
+            back_chain = await self._chain(sym, back, s)
+            if isinstance(back_chain, str):
+                return f"back month {back['date']}: {back_chain}"
+            f_iv, b_iv = chain.get("atm_iv"), back_chain.get("atm_iv")
+            if f_iv is not None and b_iv is not None and b_iv - f_iv > s["calendar_max_term"]:
+                return (
+                    f"{calendar[1]}, but the back month's IV {b_iv:.1f}% is "
+                    f"{b_iv - f_iv:.1f} points over the front's {f_iv:.1f}%: paying up for it"
+                )
+            term = (
+                f"; IV {f_iv:.1f}% front, {b_iv:.1f}% back ({back['date']})"
+                if f_iv is not None and b_iv is not None
+                else f"; back month {back['date']}"
+            )
+            cal = {
+                "key": calendar[0],
+                "why": calendar[1] + term,
+                "back": back,
+                "back_rows": back_chain["rows"],
+            }
         today_ = self.clock().astimezone(ET).date()
         iv_hist = []
         try:
@@ -1789,6 +1869,7 @@ class Scanner:
                 "caution": caution,
                 "fade": fade,
                 "closes": closes,
+                "calendar": cal,
             },
         )
 
