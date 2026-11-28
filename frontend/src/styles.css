@@ -1016,7 +1016,7 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .quote-filters input[type=search] { flex: 1 1 160px; min-width: 0; }
 .quote-list { list-style: none; padding: 0; margin: 0 0 16px; }
 .quote-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
-.quote-list .quote-by .link { margin-left: auto; font-size: 12px; }
+.quote-list .quote-by .link { margin-left: auto; font-size: 12px; background: none; border: 0; padding: 0; cursor: pointer; }
 .danger-text { color: var(--bad); }
 .quote-add { display: grid; gap: 8px; }
 .quote-add h3 { margin: 4px 0 0; font-size: 15px; }

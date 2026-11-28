@@ -636,7 +636,7 @@ export default function OrderTicket({
                   <tr key={l.symbol}>
                     <td className={`l instr ${l.instruction.startsWith("SELL") ? "neg" : "pos"}`}>
                       {l.instruction.startsWith("SELL") ? "Sell" : "Buy"} {l.quantity}
-                      <span className="sub"> to {l.instruction.endsWith("CLOSE") ? "close" : "open"}</span>
+                      <span className="sub"> to {l.instruction.endsWith("CLOSE") || l.instruction === "SELL" || l.instruction === "BUY_TO_COVER" ? "close" : "open"}</span>
                     </td>
                     <td className="l">
                       {l.put_call ? `${shortDate(l.expiration)} ${strike(l.strike)} ${l.put_call === "P" ? "Put" : "Call"}` : `${l.symbol} shares`}
