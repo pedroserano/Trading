@@ -265,7 +265,6 @@ FIELDS = [
     ("grind_move", "Grind: a 20-session move of at least", 0.5, 30, "percent", "%"),
     ("grind_max_day", "Grind: no day over", 1, 10, "float", "× the average day"),
     ("calendar_max_ivr", "Calendars: IV rank at most", 0, 50, "int", "IVR"),
-    ("calendar_delta", "Calendars: the strike at", 0.1, 0.5, "delta", "Δ"),
     (
         "calendar_max_term",
         "Calendars: back month's IV over the front's, at most",
@@ -582,9 +581,7 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "IV lifts the month you own, and it earns most with the price at the strike. "
                 "⟦?setup_calendar⟧ At the money, puts or calls whichever costs less, when the "
                 "price is range-bound (under the grind's move, no day over its biggest). "
-                "Grinding one way, at ⟦calendar_delta⟧ delta in the direction of the move: "
-                "⟦?setup_put_calendar⟧ a put calendar grinding lower; "
-                "⟦?setup_call_calendar⟧ a call calendar grinding higher. Not when the back "
+                "Not when the back "
                 "month's IV is over ⟦calendar_max_term⟧ points above the front's, or a report "
                 "falls before the back month. Closed at the calendar profit target "
                 "(⟦rules:profit_target_calendar⟧ of the debit) and at the front month's "
@@ -1236,7 +1233,7 @@ class Scanner:
                 for undefined in attempts:
                     if cal:
                         legs, label = setups.build_calendar(
-                            cal["key"], rows, cal["back_rows"], s, nearest_delta, _mid, vol["spot"]
+                            rows, cal["back_rows"], vol["spot"], _mid
                         )
                     elif setup and undefined:
                         legs, label = setup[2], setup[3]
