@@ -41,6 +41,14 @@ SETUP_NAMES = {
     "put_ratio": "Put front ratio",
     "call_ratio": "Call front ratio",
     "calendar": "Calendar",
+    "straddle": "Straddle",
+    "iron_fly": "Iron fly",
+    "big_lizard": "Big lizard",
+    "put_bwb": "Put broken-wing butterfly",
+    "call_bwb": "Call broken-wing butterfly",
+    "csp": "Cash-secured put",
+    "covered_call": "Covered call",
+    "pmcc": "Poor man's covered call",
 }
 # tilt as the scanner uses it: "down" (the price fell: a bullish lean), "up" (bearish).
 SETUP_TILT = {
@@ -49,6 +57,14 @@ SETUP_TILT = {
     "put_ratio": "down",
     "call_ratio": "up",
     "calendar": None,  # at the money: neutral
+    "straddle": None,
+    "iron_fly": None,
+    "big_lizard": "down",  # risk only below: bullish
+    "put_bwb": "down",
+    "call_bwb": "up",
+    "csp": "down",
+    "covered_call": "up",
+    "pmcc": "down",
 }
 
 SETUP_DEFAULTS = {
@@ -64,11 +80,30 @@ SETUP_DEFAULTS = {
     "grind_move": 0.03,  # 20-session move, at least
     "grind_max_day": 2.5,  # no day over this many times the average day
     "setup_calendar": True,  # at the money, the price going nowhere (tastylive's base case)
+    # Very high IV: the at-the-money straddle (iron fly when defined risk), or a big lizard
+    # leaning bullish, in place of the strangle.
+    "setup_straddle": True,
+    "setup_big_lizard": True,
+    "straddle_ivr": 70,
+    # One side, defined risk: a broken-wing butterfly for a credit before the vertical.
+    "setup_bwb": True,
+    # The wheel: puts on stocks ticked Would own on the Watchlist, calls on shares held.
+    "setup_csp": True,
+    "setup_covered_call": True,
+    "wheel_delta": 0.30,
+    # Low IV leaning bullish: a poor man's covered call.
+    "setup_pmcc": True,
     # IV rank at most: premium too cheap to sell, worth buying (tastylive: under about 35).
     "calendar_max_ivr": 35,
     "calendar_max_term": 2.0,  # back month's IV over the front's, at most (vol points)
 }
 SWITCHES = (
+    "setup_straddle",
+    "setup_big_lizard",
+    "setup_bwb",
+    "setup_csp",
+    "setup_covered_call",
+    "setup_pmcc",
     "setup_lizard",
     "setup_reverse_lizard",
     "setup_put_ratio",
@@ -305,3 +340,291 @@ def build_calendar(
         {"symbol": br[side]["symbol"], "quantity": 1, "effect": "open"},
     ]
     return legs, f"Calendar {fr['strike']:g}{letter}: debit {debit:.2f}, the most it can lose"
+
+
+# High IV, at the money; the wheel; broken wings; low-IV diagonals --------------------------
+
+
+def _atm(rows: list[dict], spot: float, both: bool = True) -> dict | None:
+    """The row at the strike nearest the price (with both a put and a call when both)."""
+    ok = (
+        [
+            r
+            for r in rows
+            if (r.get("put") or {}).get("symbol") and (r.get("call") or {}).get("symbol")
+        ]
+        if both
+        else rows
+    )
+    return min(ok, key=lambda r: abs(r["strike"] - spot)) if ok and spot else None
+
+
+def _leg(r: dict, side: str, q: int) -> dict:
+    return {"symbol": r[side]["symbol"], "quantity": q, "effect": "open"}
+
+
+def build_straddle(rows: list[dict], spot: float | None, mid) -> tuple[list | None, str]:
+    """Sell the put and the call at the strike nearest the price (tastylive in high IV: the
+    most premium, managed at 25%)."""
+    k = _atm(rows, spot)
+    if k is None:
+        return None, "no at-the-money strike with both a put and a call"
+    pm, cm = mid(k["put"]), mid(k["call"])
+    if pm is None or cm is None:
+        return None, "no prices at the money"
+    return [_leg(k, "put", -1), _leg(k, "call", -1)], (
+        f"Straddle {k['strike']:g}: credit {pm + cm:.2f}"
+    )
+
+
+def build_iron_fly(rows: list[dict], spot: float | None, mid) -> tuple[list | None, str]:
+    """The straddle with wings bought at its breakevens (the strike nearest the credit away
+    on each side): the same profit zone, the loss capped (defined risk)."""
+    legs, label = build_straddle(rows, spot, mid)
+    if legs is None:
+        return None, label
+    k = _atm(rows, spot)
+    credit = mid(k["put"]) + mid(k["call"])
+    by = {r["strike"]: r for r in rows}
+    puts = [x for x in by if x < k["strike"] and (by[x].get("put") or {}).get("symbol")]
+    calls = [x for x in by if x > k["strike"] and (by[x].get("call") or {}).get("symbol")]
+    if not puts or not calls:
+        return None, "no wings for an iron fly"
+    lp = min(puts, key=lambda x: abs(x - (k["strike"] - credit)))
+    lc = min(calls, key=lambda x: abs(x - (k["strike"] + credit)))
+    prices = [mid(by[lp]["put"]), mid(by[lc]["call"])]
+    if any(p is None for p in prices):
+        return None, "no prices for the iron fly's wings"
+    net = credit - sum(prices)
+    if net <= 0:
+        return None, "the iron fly would not be a credit"
+    return [_leg(by[lp], "put", 1), *legs, _leg(by[lc], "call", 1)], (
+        f"Iron fly {lp:g}/{k['strike']:g}/{lc:g}: credit {net:.2f}"
+    )
+
+
+def build_big_lizard(rows: list[dict], spot: float | None, mid) -> tuple[list | None, str]:
+    """tastylive's big lizard: the at-the-money straddle plus the furthest call that still
+    leaves a credit over the call spread's width, so the upside has no risk."""
+    k = _atm(rows, spot)
+    if k is None:
+        return None, "no at-the-money strike with both a put and a call"
+    pm, cm = mid(k["put"]), mid(k["call"])
+    if pm is None or cm is None:
+        return None, "no prices at the money"
+    best = None
+    for r in rows:
+        if r["strike"] <= k["strike"] or not (r.get("call") or {}).get("symbol"):
+            continue
+        lm = mid(r["call"])
+        if lm is None:
+            continue
+        credit, width = pm + cm - lm, r["strike"] - k["strike"]
+        if credit > width and (best is None or r["strike"] > best[0]["strike"]):
+            best = (r, credit)
+    if best is None:
+        return None, "no call leaves a credit over the call spread's width"
+    r, credit = best
+    return [_leg(k, "put", -1), _leg(k, "call", -1), _leg(r, "call", 1)], (
+        f"Big lizard {k['strike']:g}/{r['strike']:g}C: credit {credit:.2f}"
+    )
+
+
+def build_bwb(
+    rows: list[dict], side: str, delta: float, nearest_delta, mid
+) -> tuple[list | None, str]:
+    """A broken-wing butterfly for a credit (tastylive), no risk on the side it leans to:
+    two short at the delta, the near wing one strike closer to the money, the far wing the
+    narrowest wider width that still pays a credit (the least risk on the far side)."""
+    pc = "put" if side == "put" else "call"
+    short = nearest_delta(rows, pc, delta)
+    if not short:
+        return None, f"no {pc} near {delta:.2f} delta"
+    k = short["strike"]
+    sign = 1 if pc == "put" else -1  # the near wing is above a put's short, below a call's
+    ok = sorted(r["strike"] for r in rows if (r.get(pc) or {}).get("symbol"))
+    near = [x for x in ok if (x - k) * sign > 0]
+    if not near:
+        return None, "no near wing"
+    n = min(near, key=lambda x: abs(x - k))
+    w = abs(n - k)
+    by = {r["strike"]: r for r in rows}
+    sm, nm = mid(short[pc]), mid(by[n][pc])
+    if sm is None or nm is None:
+        return None, "no prices for the butterfly"
+    for f in sorted((x for x in ok if (k - x) * sign > w), key=lambda x: abs(x - k)):
+        fm = mid(by[f][pc])
+        if fm is None:
+            continue
+        credit = 2 * sm - nm - fm
+        if credit > 0:
+            name = "Put" if pc == "put" else "Call"
+            lo, hi = sorted((n, f))
+            return [_leg(by[n], pc, 1), _leg(short, pc, -2), _leg(by[f], pc, 1)], (
+                f"{name} broken-wing butterfly {lo:g}/{k:g}/{hi:g}: credit {credit:.2f}"
+            )
+    return None, "no broken wing pays a credit"
+
+
+def build_short_put(rows: list[dict], delta: float, nearest_delta, mid) -> tuple[list | None, str]:
+    """A cash-secured put at the delta (the wheel's first half)."""
+    r = nearest_delta(rows, "put", delta)
+    if not r or mid(r["put"]) is None:
+        return None, f"no put near {delta:.2f} delta"
+    return [_leg(r, "put", -1)], f"Cash-secured put {r['strike']:g}: credit {mid(r['put']):.2f}"
+
+
+def build_covered_call(
+    rows: list[dict], delta: float, basis: float | None, nearest_delta, mid
+) -> tuple[list | None, str]:
+    """A call against 100 shares at the delta, and never under what the shares cost (so an
+    assignment does not lock in a loss on them)."""
+    r = nearest_delta(rows, "call", delta)
+    if not r:
+        return None, f"no call near {delta:.2f} delta"
+    if basis is not None and r["strike"] < basis:
+        above = [x for x in rows if (x.get("call") or {}).get("symbol") and x["strike"] >= basis]
+        if not above:
+            return None, f"no call at or over the shares' cost {basis:.2f}"
+        r = min(above, key=lambda x: x["strike"])
+    m = mid(r["call"])
+    if m is None or m <= 0:
+        return None, f"no bid for the {r['strike']:g} call"
+    return [_leg(r, "call", -1)], f"Covered call {r['strike']:g}: credit {m:.2f}"
+
+
+def build_pmcc(
+    front_rows: list[dict], back_rows: list[dict], nearest_delta, mid
+) -> tuple[list | None, str]:
+    """A poor man's covered call (tastylive's study): buy a 70-delta call in the back month
+    and sell a 30-delta call in the front, for a debit under the strikes' width (so the
+    trade can still make money if the stock runs through the short strike)."""
+    lg = nearest_delta(back_rows, "call", 0.70)
+    sh = nearest_delta(front_rows, "call", 0.30)
+    if not lg or not sh:
+        return None, "no calls near 70 and 30 delta"
+    if sh["strike"] <= lg["strike"]:
+        return None, "the short call is not above the long"
+    lm, sm = mid(lg["call"]), mid(sh["call"])
+    if lm is None or sm is None:
+        return None, "no prices for the diagonal"
+    debit, width = lm - sm, sh["strike"] - lg["strike"]
+    if debit >= width:
+        return None, f"debit {debit:.2f} is not under the {width:g} width between the strikes"
+    return [_leg(sh, "call", -1), _leg(lg, "call", 1)], (
+        f"Poor man's covered call {lg['strike']:g}/{sh['strike']:g}C: debit {debit:.2f}"
+    )
+
+
+# Plain language: why the scanner proposes a trade --------------------------------------------
+
+# What each trade does and how it makes or loses money, in everyday words. {sym} is the
+# stock, {exp} the expiration (the front month for calendars and diagonals).
+WHAT = {
+    "Strangle": "It sells a put below the price and a call above it. It makes money if {sym} "
+    "stays between the two strikes until {exp}, and loses if the stock moves well past either.",
+    "Iron condor": "It sells a put below the price and a call above it, and buys cheaper ones "
+    "further out so the loss is capped. It makes money if {sym} stays between the short "
+    "strikes until {exp}.",
+    "Straddle": "It sells a put and a call at the current price, which collects the most "
+    "premium. It makes money if {sym} stays near that price, and loses if the stock moves "
+    "more than the credit either way.",
+    "Iron fly": "It sells a put and a call at the current price and buys cheaper ones at its "
+    "breakevens, so the loss is capped. It makes money if {sym} stays near that price.",
+    "Big lizard": "It sells a put and a call at the current price and buys a call above. The "
+    "credit is more than the call spread is wide, so there is no risk if {sym} rises; the "
+    "risk is a big drop.",
+    "Jade lizard": "It sells a put below the price and a call spread above it, for more than "
+    "the call spread is wide, so there is no risk if {sym} rises; the risk is a big drop.",
+    "Reverse jade lizard": "It sells a call above the price and a put spread below it, for "
+    "more than the put spread is wide, so there is no risk if {sym} falls; the risk is a big "
+    "rise.",
+    "Put front ratio": "It buys one put and sells two further down, for a credit. There is no "
+    "risk if {sym} rises, it makes the most near the lower strike, and it loses if the stock "
+    "falls far below it.",
+    "Call front ratio": "It buys one call and sells two further up, for a credit. There is no "
+    "risk if {sym} falls, it makes the most near the upper strike, and it loses if the stock "
+    "rises far above it.",
+    "Short put": "It sells a put below the price. It makes money if {sym} stays above the "
+    "strike until {exp}; below it, you could be assigned the shares.",
+    "Short call": "It sells a call above the price. It makes money if {sym} stays below the "
+    "strike until {exp}, and loses if the stock rises well past it.",
+    "Put spread": "It sells a put below the price and buys a cheaper one under it, so the "
+    "loss is capped. It makes money if {sym} stays above the short strike until {exp}.",
+    "Call spread": "It sells a call above the price and buys a cheaper one over it, so the "
+    "loss is capped. It makes money if {sym} stays below the short strike until {exp}.",
+    "Calendar": "It sells this month's option and buys next month's at the same strike, near "
+    "the price, for a debit. It makes the most if {sym} sits near the strike when this "
+    "month's option expires ({exp}); the most it can lose is the debit.",
+    "Cash-secured put": "It sells a put below the price on a stock you said you would own. You "
+    "keep the premium if {sym} stays above the strike; if it falls below, you buy 100 shares "
+    "per contract at the strike with cash (never margin).",
+    "Covered call": "It sells a call above the price against shares you already hold. You "
+    "keep the premium; if {sym} rises past the strike, your shares may be sold at the strike, "
+    "which is at or above what they cost.",
+    "Put broken-wing butterfly": "It is a put butterfly opened for a credit: there is no risk "
+    "if {sym} rises, it makes the most near the middle strike, and the loss is capped if it "
+    "falls far.",
+    "Call broken-wing butterfly": "It is a call butterfly opened for a credit: there is no "
+    "risk if {sym} falls, it makes the most near the middle strike, and the loss is capped if "
+    "it rises far.",
+    "Poor man's covered call": "It buys a longer-dated call deep in the money as a stand-in "
+    "for 100 shares, for much less than the shares cost, and sells a call above the price "
+    "against it. It makes money if {sym} drifts up toward the short strike; the most it can "
+    "lose is the debit.",
+}
+
+
+def explain(c: dict, target: float | None = None) -> str:
+    """Why the scanner proposes this trade, in plain words: the reason now, what the trade
+    does, any lean, and when it is closed. c: a scanner find."""
+    sym, ivr, name = c["symbol"], c.get("ivr") or 0, c.get("strategy") or ""
+    exp = c.get("expiration") or ""
+    parts = []
+    if name == "Covered call":
+        parts.append(
+            f"You hold {c.get('shares_free', 100):g} shares of {sym} with no call against them, "
+            "so selling a call earns income on them."
+        )
+    elif name in ("Calendar", "Poor man's covered call"):
+        parts.append(
+            f"{sym}'s options are cheap right now (IV rank {ivr:.0f} of 100): too cheap to "
+            "sell, so this buys time instead."
+        )
+    else:
+        level = "very expensive" if ivr >= 70 else "expensive"
+        parts.append(
+            f"{sym}'s options are {level} right now (IV rank {ivr:.0f}, where 0 is the past "
+            "year's lowest implied volatility and 100 its highest), so selling them pays well."
+        )
+    if c.get("play"):
+        parts.append(
+            "Earnings play: options are dearest just before the report, and this closes after "
+            "it, when they deflate."
+        )
+    if c.get("fade"):
+        f = c["fade"]
+        parts.append(
+            f"{sym} moved {abs(f['move']):.1%} {'down' if f['move'] < 0 else 'up'} after its "
+            "report, more than usual; this sells against the move."
+        )
+    what = WHAT.get(name)
+    if what:
+        parts.append(what.format(sym=sym, exp=exp))
+    tilt, source = c.get("tilt"), c.get("lean_source")
+    if tilt and source not in ("covered", "calendar"):
+        lean = "bullish" if tilt == "down" else "bearish"
+        if source in ("band", "bias"):
+            parts.append(f"It leans {lean} to bring your portfolio's delta where you want it.")
+        elif source == "extreme":
+            parts.append(f"It leans {lean}, against a sharp move, without betting on the turn.")
+        elif source == "would_own":
+            parts.append("You ticked Would own on the Watchlist, and your cash covers it.")
+    if name == "Poor man's covered call":
+        parts.append("It leans bullish to bring your portfolio's delta where you want it.")
+    if c.get("caution"):
+        parts.append("Smaller and defined risk because: " + "; ".join(c["caution"]) + ".")
+    if target:
+        basis = "the debit" if name == "Calendar" else "the most it can make"
+        parts.append(f"Automanage closes it at {target:.0%} of {basis}.")
+    return " ".join(parts)

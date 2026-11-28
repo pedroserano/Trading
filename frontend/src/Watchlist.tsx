@@ -147,6 +147,17 @@ export default function Watchlist() {
 
   usePolling(load, 10000);
 
+  // Would own, set by you only: shown at once, saved, then read back.
+  const toggleOwn = async (symbol: string, on: boolean) => {
+    setRows((rs) => rs && rs.map((x) => (x.symbol === symbol ? { ...x, would_own: on } : x)));
+    try {
+      await postJson("/api/watchlist/would-own", { symbol, on });
+    } catch (e) {
+      setError(String((e as Error).message));
+    }
+    load();
+  };
+
   // Editing: a ticker box and Import on top, a × on each row.
   const [ticker, setTicker] = useState("");
   const [busy, setBusy] = useState(false);
@@ -338,6 +349,9 @@ export default function Watchlist() {
               {th("float", "Float", "Shares free to trade, from Schwab, with how much of the float trades on an average day (10 days). Under 20 million shares is a low float, highlighted: it can move sharply. Funds and indexes have none. Schwab gives no short interest")}
               {th("earnings", "Earnings", "Next earnings report: date, and before the open or after the close. Sorts soonest first, by day and side of the bell; no date last")}
               <th title="Your position delta and theta in this underlying">Position</th>
+              <th title="Would own: you would be glad to own the shares. The scanner may then sell cash-secured puts on it in high IV, only when your cash and sweep pay for the shares (never margin)">
+                Own
+              </th>
               <th className="rm-col" aria-label="Remove" />
             </tr>
           </thead>
@@ -350,7 +364,7 @@ export default function Watchlist() {
               <Fragment key={r.symbol}>
               {heading ? (
                 <tr className="day-row">
-                  <td className="l" colSpan={18}>
+                  <td className="l" colSpan={19}>
                     <span>{group}</span>
                   </td>
                 </tr>
@@ -499,6 +513,15 @@ export default function Watchlist() {
                     ""
                   )}
                 </td>
+                <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    checked={!!r.would_own}
+                    aria-label={`Would own ${r.symbol}`}
+                    title={`Would own ${r.symbol}: the scanner may sell cash-secured puts on it`}
+                    onChange={(e) => toggleOwn(r.symbol, e.target.checked)}
+                  />
+                </td>
                 <td className="rm-col" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <button
                     className="link rm"
@@ -513,7 +536,7 @@ export default function Watchlist() {
               </tr>
               {editingEarn === r.symbol ? (
                 <tr className="day-row edit-row">
-                  <td className="l" colSpan={18}>
+                  <td className="l" colSpan={19}>
                     <EarningsEditor
                       row={r}
                       onDone={(changed) => {

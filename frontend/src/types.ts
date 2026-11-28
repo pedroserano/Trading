@@ -216,6 +216,7 @@ export interface WatchRow {
   earnings?: EarningsInfo | null;
   /** Your own date for this stock (set on the Watchlist), which wins over the sources. */
   earnings_mine?: boolean;
+  would_own?: boolean; // ticked Would own: the scanner may sell cash-secured puts
   /** No coming date known, but a report in the last few weeks: none assumed before `until`. */
   earnings_quiet?: { last: string; until: string } | null;
   /** A fund or index: no earnings. */

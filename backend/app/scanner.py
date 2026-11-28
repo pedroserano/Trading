@@ -20,6 +20,7 @@ import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from . import cash as cash_mod
 from . import chain as chain_mod
 from . import dividends, plain, portfolio_view, setups, targets
 from .automation import LEVELS, Action, _hm, level_of, scan_lapsed
@@ -28,9 +29,11 @@ from .earnings import sessions_until
 from .extremes import compute as compute_extreme
 from .pacing import background, count_waits, priority
 from .signals import drop_signal, one_side, shock, skew
+from .strategies import target_for
 
 log = logging.getLogger(__name__)
 ET = ZoneInfo("America/New_York")
+WOULD_OWN_KEY = "would_own_symbols"  # ticked on the Watchlist: the wheel's puts
 SETTINGS_KEY = "scanner_settings"
 STATE_KEY = "scanner"
 # Earnings plays use spare capital only: skipped when buying power in use would come within
@@ -264,6 +267,15 @@ FIELDS = [
     ("ratio_short_delta", "Front ratios: the two shorts at", 0.05, 0.4, "delta", "Δ"),
     ("grind_move", "Grind: a 20-session move of at least", 0.5, 30, "percent", "%"),
     ("grind_max_day", "Grind: no day over", 1, 10, "float", "× the average day"),
+    (
+        "straddle_ivr",
+        "Straddle (or big lizard) instead of a strangle at IV rank",
+        50,
+        100,
+        "int",
+        "IVR",
+    ),
+    ("wheel_delta", "Wheel: puts and covered calls at", 0.1, 0.5, "delta", "Δ"),
     ("calendar_max_ivr", "Calendars: IV rank at most", 0, 50, "int", "IVR"),
     (
         "calendar_max_term",
@@ -586,6 +598,28 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "falls before the back month. Closed at the calendar profit target "
                 "(⟦rules:profit_target_calendar⟧ of the debit) and at the front month's "
                 "⟦rules:manage_dte⟧ DTE, never rolled.",
+                "⟦?setup_pmcc⟧ Poor man's covered call: when IV rank is too low to sell, the "
+                "price is not range-bound, and the book leans bullish (under its delta band, "
+                "or your bullish bias), buy a 70-delta call in the next monthly and sell a "
+                "30-delta call in the front month (tastylive's study), for a debit under the "
+                "strikes' width.",
+                "Very high IV, at or over ⟦straddle_ivr⟧ IV rank, sells at the money instead "
+                "of the strangle, as tastylive does: ⟦?setup_straddle⟧ a straddle when "
+                "neutral, or an iron fly (wings at its breakevens) when defined risk is "
+                "wanted; ⟦?setup_big_lizard⟧ a big lizard when leaning bullish: the straddle "
+                "plus the furthest call that leaves a credit over the call spread's width, so "
+                "no risk above. Both closed at ⟦rules:profit_target_straddle⟧ of the credit.",
+                "⟦?setup_bwb⟧ One side, defined risk (a price extreme, a fade, or a chart "
+                "setup's spread): a broken-wing butterfly for a credit first, two short at "
+                "⟦tilt_delta⟧ delta, the near wing one strike closer to the money and the far "
+                "wing the narrowest that still pays a credit, so nothing is at risk on the "
+                "side it leans to. A vertical when no wing pays.",
+                "The wheel, at ⟦wheel_delta⟧ delta: ⟦?setup_csp⟧ a cash-secured put on a stock "
+                "ticked Would own on the Watchlist, in high IV, only when cash and sweep pay "
+                "for the shares after your other Would own puts (never margin), managed with "
+                "the Would own view; ⟦?setup_covered_call⟧ a covered call on each 100 shares "
+                "with no call against them (core shares left alone), never under what the "
+                "shares cost.",
             ],
         ),
         (
@@ -1121,7 +1155,24 @@ class Scanner:
             # bias leans until the middle of the band.
             band_out = targets.lean({**bands, "bias": "neutral"}) if bands else None
             bias_in = None if band_out else targets.lean(bands)
+            # Leaning bullish (the book under its band, or your bullish bias): in low IV, a
+            # poor man's covered call.
+            bullish = (
+                targets.lean_reason(bands)
+                if s.get("band_lean", True) and "down" in (band_out, bias_in)
+                else None
+            )
             candidates, skipped = [], []
+            # The wheel: stocks ticked Would own on the Watchlist, and the cash their open
+            # Would own puts would already take if assigned (never counted twice).
+            would_own = set(await self.store.get_setting(WOULD_OWN_KEY) or [])
+            trades = (auto.state or {}).get("trades", {})
+            committed_cash = sum(
+                cash_mod.put_cost(x)
+                for u in snap.get("underlyings", [])
+                for x in u["strategies"]
+                if trades.get(str(x.get("trade_id")), {}).get("view") == "would_own"
+            )
             symbols = await self.symbols(account)
             quotes = await self._quotes(account, symbols)
             self.progress[account] = {"done": 0, "total": len(symbols)}
@@ -1139,7 +1190,9 @@ class Scanner:
                     except Exception as e:  # a refinement, never a block
                         log.warning("Scanner expected move for %s failed: %s", sym, e)
                 if why is None:
-                    why = await self._check(account, sym, s, held, quotes, st.get("pre_em"))
+                    why = await self._check(
+                        account, sym, s, held, quotes, st.get("pre_em"), bullish=bullish
+                    )
                 if isinstance(why, str):
                     skipped.append({"symbol": sym, "reason": why})
                     continue
@@ -1217,6 +1270,42 @@ class Scanner:
                             setup_note = s_label
                 if cal:
                     tilt, source = setups.SETUP_TILT.get(cal["key"]), "calendar"
+                # Very high IV (tastylive): sell at the money. Neutral, the straddle (an iron
+                # fly when defined risk is wanted); leaning bullish, the big lizard (no risk
+                # above). In place of the strangle or iron condor, not of a chart setup.
+                atm = None
+                if (
+                    ivr >= s["straddle_ivr"]
+                    and not (cal or play or fade or setup)
+                    and source not in ("extreme", "fade")
+                ):
+                    if tilt is None and s.get("setup_straddle"):
+                        atm = "straddle"
+                    elif tilt == "down" and strangle and s.get("setup_big_lizard"):
+                        atm = "big_lizard"
+                # Built up front: one that cannot be built for its credit gives way to the
+                # usual trade, and the card says why.
+                atm_legs = {}
+                if atm == "straddle":
+                    atm_legs = {
+                        "straddle": setups.build_straddle(rows, vol["spot"], _mid),
+                        "iron_fly": setups.build_iron_fly(rows, vol["spot"], _mid),
+                    }
+                elif atm == "big_lizard":
+                    atm_legs = {"big_lizard": setups.build_big_lizard(rows, vol["spot"], _mid)}
+                for k_, (lg_, why_) in list(atm_legs.items()):
+                    if lg_ is None:
+                        setup_note = f"{setups.SETUP_NAMES[k_]}: {why_}"
+                        del atm_legs[k_]
+                # A Would own stock (ticked on the Watchlist) in high IV: the wheel's
+                # cash-secured put instead, when the cash is there.
+                csp = (
+                    sym in would_own
+                    and s.get("setup_csp")
+                    and not (cal or play or fade or careful or defined_only)
+                )
+                if csp:
+                    tilt, source, atm = "down", "would_own", None
                 leaned = source in ("band", "bias")
                 # An earnings play is a quarter size and only for spare capital (The Unlucky
                 # Investor's Guide to Options Trading: binary events "exceptionally small").
@@ -1229,12 +1318,67 @@ class Scanner:
                 # Undefined risk first when allowed; over the notional limit, the same idea as
                 # a defined-risk spread instead.
                 attempts = [True, False] if strangle else [False]
+                if csp:
+                    attempts = [True]
                 legs = pv = None
                 for undefined in attempts:
-                    if cal:
+                    used = None  # the setup key the legs came from, if any
+                    if cal and cal["key"] == "pmcc":
+                        legs, label = setups.build_pmcc(rows, cal["back_rows"], nearest_delta, _mid)
+                        used = "pmcc"
+                    elif cal:
                         legs, label = setups.build_calendar(
                             rows, cal["back_rows"], vol["spot"], _mid
                         )
+                        used = "calendar"
+                    elif csp:
+                        legs, label = setups.build_short_put(
+                            rows, s["wheel_delta"], nearest_delta, _mid
+                        )
+                        used = "csp"
+                        if legs:
+                            k = next(
+                                r["strike"]
+                                for r in rows
+                                if r["put"] and r["put"]["symbol"] == legs[0]["symbol"]
+                            )
+                            need = k * 100 * n
+                            free = cash_mod.free_cash(snap.get("account")) - committed_cash
+                            if need > free - cash_mod.FEE_BUFFER:
+                                legs, label = (
+                                    None,
+                                    (
+                                        f"Would own, but a {k:g} put needs {need:,.0f} of cash and "
+                                        f"only {max(free, 0):,.0f} of cash and sweep is free: no "
+                                        "margin"
+                                    ),
+                                )
+                            else:
+                                committed_cash += need
+                    elif (
+                        undefined
+                        and (key_ := "straddle" if atm == "straddle" else "big_lizard") in atm_legs
+                    ):
+                        (legs, label), used = atm_legs[key_], key_
+                    elif not undefined and atm == "straddle" and "iron_fly" in atm_legs:
+                        (legs, label), used = atm_legs["iron_fly"], "iron_fly"
+                    elif (
+                        tilt
+                        and source in ("extreme", "fade", "setup")
+                        and not undefined
+                        and s.get("setup_bwb")
+                        and (
+                            bwb := setups.build_bwb(
+                                rows,
+                                "put" if tilt == "down" else "call",
+                                s["tilt_delta"],
+                                nearest_delta,
+                                _mid,
+                            )
+                        )[0]
+                    ):
+                        legs, label = bwb
+                        used = "put_bwb" if tilt == "down" else "call_bwb"
                     elif setup and undefined:
                         legs, label = setup[2], setup[3]
                     elif tilt and source in ("extreme", "fade", "setup"):
@@ -1263,8 +1407,10 @@ class Scanner:
                         "account": account,
                         "intent": "open",
                         "duration": "DAY",
-                        "profit_target": rules.profit_target_calendar
-                        if cal
+                        "profit_target": target_for(
+                            setups.SETUP_NAMES[used], rules, pmcc=used == "pmcc"
+                        )
+                        if used
                         else rules.profit_target,
                         "legs": [{**x, "quantity": x["quantity"] * n} for x in legs],
                     }
@@ -1329,8 +1475,8 @@ class Scanner:
                         "dte": exp["dte"],
                         "label": label,
                         "title": label,
-                        "strategy": setups.SETUP_NAMES[cal["key"]]
-                        if cal
+                        "strategy": setups.SETUP_NAMES[used]
+                        if used
                         else setups.SETUP_NAMES[setup[0]]
                         if setup and strangle
                         else label.split(" ")[0] + " " + label.split(" ")[1]
@@ -1353,7 +1499,7 @@ class Scanner:
                         "caution": vol["caution"],
                         "skew": vol["skew"],
                         # The view the trade is managed with once open (its rolls lean this way).
-                        "view": targets.TILT_VIEW[tilt],
+                        "view": "would_own" if used == "csp" else targets.TILT_VIEW[tilt],
                         "band_lean": leaned,
                         "delta_push": push,
                         "iv30": vol["iv30"],
@@ -1397,6 +1543,10 @@ class Scanner:
                     lean = "bullish" if tilt == "down" else "bearish"
                     if leaned:
                         why_lean = targets.lean_reason(bands)
+                    elif source == "would_own":
+                        why_lean = "you ticked Would own on the Watchlist, and the cash covers it"
+                    elif source == "setup":
+                        why_lean = setup[1] if setup else "the chart"
                     elif source == "fade":
                         why_lean = "against the post-earnings move"
                     else:
@@ -1404,6 +1554,14 @@ class Scanner:
                     candidates[-1]["label"] = f"{label}, tilted {lean}: {why_lean}"
                 # A setup that fit the chart but not its credit: said on the card, apart.
                 candidates[-1]["setup_note"] = setup_note
+                if used and not candidates[-1].get("setup"):
+                    candidates[-1]["setup"] = used
+                    candidates[-1]["title"] = label.split(": ")[0]
+                if used in ("straddle", "iron_fly", "big_lizard"):
+                    candidates[-1]["label"] += (
+                        f". Why: IV rank {ivr:.0f}, at or over {s['straddle_ivr']}: at the money "
+                        "collects the most"
+                    )
                 if push:
                     candidates[-1]["label"] += f". Warning: {push}"
                 div = dividends.info(quotes.get(sym), now.date(), sym)
@@ -1439,6 +1597,8 @@ class Scanner:
                 if vol["skew"] is not None:
                     candidates[-1]["volatility"] += f" · skew {vol['skew']:.1f}"
                 candidates[-1]["label"] += f" ({candidates[-1]['volatility']})"
+            if s.get("setup_covered_call"):
+                await self._covered_calls(account, s, snap, rules, candidates, skipped)
             # Underlyings that move with ones already holding much of the buying power are
             # noted and placed last (The Unlucky Investor's Guide: diversify underlyings).
             big = big_underlyings(portfolio_view.bp_by_underlying(snap), net_liq)
@@ -1449,6 +1609,8 @@ class Scanner:
                     c["label"] += " · moves with " + ", ".join(
                         f"{u} ({r:.2f})" for u, r, _ in with_
                     )
+            for c in candidates:
+                c["plain"] = setups.explain(c, (c.get("body") or {}).get("profit_target"))
             acted = []
             if act and level != "off":
                 # Trades that keep delta in its band first, then those leaning (back toward the
@@ -1584,6 +1746,107 @@ class Scanner:
             iv = ((self.portfolios["live"].snapshot or {}).get("market") or {}).get("vix")
         return iv
 
+    async def _covered_calls(self, account, s, snap, rules, candidates, skipped) -> None:
+        """The wheel's second half: a call on each 100 shares held with no call against
+        them (core shares left alone), at the wheel delta and never under what the shares
+        cost."""
+        auto = self.automations[account]
+        today = self.clock().astimezone(ET).date()
+        for u in snap.get("underlyings", []):
+            sym = u["symbol"]
+            stock = [
+                leg
+                for x in u["strategies"]
+                if x.get("name") == "Stock"
+                for leg in x["legs"]
+                if leg["kind"] == "EQUITY" and leg["quantity"] > 0
+            ]
+            shares = sum(leg["quantity"] for leg in stock)
+            core = ((u.get("core") or {}).get("shares")) or 0
+            lots = int((shares - core) // 100)
+            if lots < 1:
+                continue
+            basis = sum(leg["quantity"] * leg["avg_price"] for leg in stock) / shares
+            exp = pick_expiration(
+                await self._expirations(sym, today, s),
+                s,
+                portfolio_view.crowded_expirations(snap),
+            )
+            if exp is None:
+                skipped.append({"symbol": sym, "reason": "covered call: no expiration in range"})
+                continue
+            chain = await self._chain(sym, exp, s)
+            if isinstance(chain, str):
+                skipped.append({"symbol": sym, "reason": f"covered call: {chain}"})
+                continue
+            legs, label = setups.build_covered_call(
+                chain["rows"], s["wheel_delta"], basis, nearest_delta, _mid
+            )
+            if legs is None:
+                skipped.append({"symbol": sym, "reason": f"covered call: {label}"})
+                continue
+            n = lots
+            if account in self.brokers:
+                n = min(n, (await self.brokers[account].config())["max_contracts"])
+            body = {
+                "account": account,
+                "intent": "open",
+                "duration": "DAY",
+                "profit_target": target_for("Covered call", rules),
+                "legs": [{**x, "quantity": x["quantity"] * n} for x in legs],
+            }
+            try:
+                pv = await auto.submit({**body, "limit_net": None}, False)
+            except ValueError as e:
+                skipped.append({"symbol": sym, "reason": f"covered call: preview failed: {e}"})
+                continue
+            problems = list(pv["errors"]) + list(pv.get("live_blocks") or [])
+            if problems:
+                skipped.append({"symbol": sym, "reason": "covered call: " + "; ".join(problems)})
+                continue
+            ivr = await self._ivr(account, sym)
+            free = lots * 100
+            candidates.append(
+                {
+                    "symbol": sym,
+                    "ivr": round(ivr or 0, 1),
+                    "expiration": exp["date"],
+                    "dte": exp["dte"],
+                    "title": label.split(": ")[0],
+                    "label": (
+                        f"{label}. Why: {free:g} of your {shares:g} shares have no call "
+                        f"against them"
+                        + (f" ({core:g} core shares left alone)" if core else "")
+                        + f"; the strike is at or over their {basis:.2f} cost"
+                    ),
+                    "strategy": "Covered call",
+                    "mid": pv["prices"]["mid"],
+                    "bp": pv.get("bp_effect") or 0.0,
+                    "pop": (pv.get("entry") or {}).get("pop"),
+                    "body": body,
+                    "extreme": None,
+                    "tilt": None,
+                    "lean_source": "covered",
+                    "drop_signal": False,
+                    "play": None,
+                    "fade": None,
+                    "caution": [],
+                    "skew": None,
+                    "view": "neutral",
+                    "band_lean": False,
+                    "delta_push": None,
+                    "iv30": None,
+                    "hv": None,
+                    "score": _score(ivr or 0, pv["prices"]["mid"], n, None, None),
+                    "sector": self._sector(sym),
+                    "volatility": f"IV rank {ivr:.0f}" if ivr is not None else "IV rank unknown",
+                    "setup": "covered_call",
+                    "setup_note": None,
+                    "basis": round(basis, 2),
+                    "shares_free": free,
+                }
+            )
+
     async def _chain(self, sym: str, exp: dict, s: dict) -> dict | str:
         """The chain at one expiration when it is liquid enough to trade, else the reason."""
         d = date.fromisoformat(exp["date"])
@@ -1690,7 +1953,7 @@ class Scanner:
             },
         )
 
-    async def _check(self, account, sym, s, held, quotes, pre_em=None):
+    async def _check(self, account, sym, s, held, quotes, pre_em=None, bullish=None):
         """(IV rank, expiration, chain rows) when the underlying qualifies, else the reason.
         pre_em: the moves recorded before reports, for the post-earnings fade."""
         if held.get(sym, 0) >= s["max_per_underlying"]:
@@ -1740,6 +2003,11 @@ class Scanner:
         calendar = None
         if why and not fade and ivr < s["min_ivr"]:
             calendar = setups.calendar_signal(ivr, closes, s)
+            if calendar is None and bullish and s.get("setup_pmcc"):
+                calendar = (
+                    "pmcc",
+                    f"IV rank {ivr:.0f}, too low to sell premium; leaning bullish: {bullish}",
+                )
             if calendar:
                 why = None
         if why:
@@ -1908,7 +2176,8 @@ class Scanner:
                         "kind": "open",
                         "underlying": c["symbol"],
                         "strategy": c["strategy"],
-                        "reason": f"New trade. {reason}",
+                        "reason": f"New trade. {c.get('plain') or reason}",
+                        "detail": reason,
                         "bodies": [c["body"]],
                         "status": "pending",
                         "created_at": time.time(),
@@ -1922,7 +2191,7 @@ class Scanner:
                 await auto._notify(
                     f"prop:{key}",
                     f"Scanner: {title}",
-                    f"Proposed: {reason}. Open the app to review.",
+                    f"{c.get('plain') or reason} Open the app to review.",
                 )
                 await auto._save()
                 return f"propose {c['symbol']}"
@@ -1931,7 +2200,7 @@ class Scanner:
             done: list[str] = []
             wide = await auto._place_all(
                 f"new:{c['symbol']}",
-                Action("scan", "open", reason),
+                Action("scan", "open", c.get("plain") or reason),
                 [c["body"]],
                 await auto.settings(),
                 done,

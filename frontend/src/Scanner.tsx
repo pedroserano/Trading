@@ -20,6 +20,8 @@ type Candidate = {
   /** The trade alone ("Iron condor 660/665/765/770") and the reasons after it. */
   title?: string;
   detail?: string;
+  /** Why it is proposed, in plain words. */
+  plain?: string;
   body?: ProposalBody;
   /** The proposal waiting on Positions for this find, if one was made. */
   proposal_id?: string | null;
@@ -293,8 +295,9 @@ export default function Scanner() {
                     <span className="find-status">{status}</span>
                   ) : null}
                 </div>
+                {c.plain ? <div className="find-plain">{c.plain}</div> : null}
                 {c.title && c.detail ? (
-                  <div className="find-detail">{c.detail}</div>
+                  <div className="find-detail dim-text">{c.detail}</div>
                 ) : null}
                 {c.setup_note ? (
                   <div className="find-detail dim-text">Considered: {c.setup_note}; the usual trade instead.</div>

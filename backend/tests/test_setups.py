@@ -150,3 +150,57 @@ def test_calendar_sells_the_front_and_buys_the_back_at_the_money_for_a_debit():
     assert legs is None and "no debit" in why
     legs, why = setups.build_calendar(front, back, None, _mid)
     assert legs is None and "no price" in why
+
+
+def test_straddle_iron_fly_and_big_lizard_sell_the_money():
+    legs, label = setups.build_straddle(chain(), 101.0, _mid)
+    assert [x["symbol"] for x in legs] == [
+        "XP100",
+        "XC100",
+    ] and label == "Straddle 100: credit 7.20"
+    # Wings at the breakevens (100 ± 7.20): the 95 put and 106 call, 2.00 + 1.80.
+    legs, label = setups.build_iron_fly(chain(), 101.0, _mid)
+    assert [x["symbol"] for x in legs] == ["XP95", "XP100", "XC100", "XC106"]
+    assert [x["quantity"] for x in legs] == [1, -1, -1, 1]
+    assert label == "Iron fly 95/100/106: credit 3.40"
+    # The furthest call leaving a credit over the width: 105 (7.20 - 2.10 = 5.10 > 5);
+    # 106 leaves 5.40, under its 6.
+    legs, label = setups.build_big_lizard(chain(), 101.0, _mid)
+    assert [x["symbol"] for x in legs] == ["XP100", "XC100", "XC105"]
+    assert label == "Big lizard 100/105C: credit 5.10"
+    assert setups.build_straddle(chain(), None, _mid)[0] is None
+
+
+def test_broken_wing_butterfly_is_a_credit_with_the_narrowest_far_wing():
+    puts = [
+        row(80, put=(-0.04, 0.20)),
+        row(85, put=(-0.08, 0.40)),
+        row(90, put=(-0.15, 0.80)),
+        row(95, put=(-0.30, 2.00)),
+        row(100, put=(-0.50, 3.60)),
+    ]
+    legs, label = setups.build_bwb(puts, "put", 0.30, nearest_delta, _mid)
+    # +1 100, -2 95, +1 far: 85 pays 4.00 - 3.60 - 0.40 = 0, so 80: 0.20.
+    assert [(x["symbol"], x["quantity"]) for x in legs] == [("XP100", 1), ("XP95", -2), ("XP80", 1)]
+    assert label == "Put broken-wing butterfly 80/95/100: credit 0.20"
+    assert setups.build_bwb(puts[1:], "put", 0.30, nearest_delta, _mid)[0] is None
+
+
+def test_the_wheel_and_the_poor_mans_covered_call():
+    legs, label = setups.build_short_put(chain(), 0.30, nearest_delta, _mid)
+    assert legs == [{"symbol": "XP95", "quantity": -1, "effect": "open"}]
+    assert label == "Cash-secured put 95: credit 2.00"
+    assert setups.build_covered_call(chain(), 0.30, None, nearest_delta, _mid)[1] == (
+        "Covered call 105: credit 2.10"
+    )
+    # Never under what the shares cost: 107 moves it to the 110 call.
+    assert setups.build_covered_call(chain(), 0.30, 107.0, nearest_delta, _mid)[1] == (
+        "Covered call 110: credit 1.00"
+    )
+    back = [row(90, call=(0.72, 13.0)), row(95, call=(0.65, 9.5))]
+    legs, label = setups.build_pmcc(chain(), back, nearest_delta, _mid)
+    assert [(x["symbol"], x["quantity"]) for x in legs] == [("XC105", -1), ("XC90", 1)]
+    assert label == "Poor man's covered call 90/105C: debit 10.90"
+    dear = [row(90, call=(0.72, 18.0))]
+    legs, why = setups.build_pmcc(chain(), dear, nearest_delta, _mid)
+    assert legs is None and "not under the 15 width" in why

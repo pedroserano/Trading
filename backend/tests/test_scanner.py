@@ -225,6 +225,23 @@ async def test_scan_proposes_a_strangle_and_says_why_others_were_skipped():
     assert "earnings" in reasons["AAPL"] and "IV rank 10" in reasons["XLE"]
     (p,) = (await auto.view())["proposals"]
     assert p["rule"] == "scan" and p["automanage"] is True
+    # Why, in plain words, first; the figures after. The phone notification says the same.
+    sent = []
+
+    class Phone:
+        enabled = True
+
+        async def send(self, title, message, url):
+            sent.append(message)
+
+    auto.notifier = Phone()
+    auto.state["notified"].clear()
+    auto.state["proposals"].clear()
+    await scanner.scan("sim")
+    assert sent and sent[0].startswith("SPY's options are expensive right now")
+    (p,) = (await auto.view())["proposals"]
+    assert p["reason"].startswith("New trade. SPY's options are expensive right now (IV rank 60")
+    assert "stays between the two strikes" in p["reason"] and "IV rank 60:" in p["detail"]
     # Scanning again the same day does not propose it twice.
     assert (await scanner.scan("sim"))["acted"] == []
     # Accepting places it; the fill switches automanage on for the new trade.
@@ -526,7 +543,12 @@ async def test_contrarian_bias_sells_against_price_extremes():
 @pytest.mark.anyio
 async def test_a_report_inside_the_trade_can_mean_defined_risk_and_half_size():
     scanner, _, _ = harness(
-        {"earnings_inside": "defined", "min_ic_credit": 0.15, "max_bp_share": 0.1}
+        {
+            "earnings_inside": "defined",
+            "min_ic_credit": 0.15,
+            "max_bp_share": 0.1,
+            "setup_straddle": False,
+        }
     )
     scanner.earnings = Earnings({"AAPL": "2026-12-03"})  # before the Dec 18 expiration
     r = await scanner.scan("sim", act=False)
@@ -599,7 +621,7 @@ async def test_dismissing_a_find_dismisses_its_proposal_and_survives_a_rescan():
 
 @pytest.mark.anyio
 async def test_a_low_float_means_defined_risk_at_half_size():
-    scanner, _, _ = harness({"min_ic_credit": 0.15, "max_bp_share": 0.1})
+    scanner, _, _ = harness({"min_ic_credit": 0.15, "max_bp_share": 0.1, "setup_straddle": False})
     scanner.earnings = Earnings({"AAPL": "2027-01-28"})
     asked = []
 
@@ -746,7 +768,14 @@ async def test_post_earnings_fade_sells_against_the_move_when_on():
         scanner.earnings = EarningsAt({"AAPL": "2027-02-01"}, last={"AAPL": "2026-11-10"})
         return scanner
 
-    off = setup({"min_ic_credit": 0.15, "extreme_tilt": False, "shock_day_ratio": 1000})
+    off = setup(
+        {
+            "min_ic_credit": 0.15,
+            "extreme_tilt": False,
+            "shock_day_ratio": 1000,
+            "setup_straddle": False,
+        }
+    )
     c = next(x for x in (await off.scan("sim", act=False))["candidates"] if x["symbol"] == "AAPL")
     assert c["fade"] is None and c["strategy"] == "Strangle"
 
@@ -1038,3 +1067,176 @@ async def test_a_setup_that_builds_replaces_the_trade(monkeypatch):
     detail = sc._detail(c)
     assert "no upside risk" in detail and "near its lows" in detail
     assert c["view"] == "bullish" and len(c["body"]["legs"]) == 3
+
+
+# High IV at the money, the wheel, broken wings, low-IV diagonals ----------------------------
+
+
+def _spy(r):
+    return next(c for c in r["candidates"] if c["symbol"] == "SPY")
+
+
+@pytest.mark.anyio
+async def test_very_high_iv_sells_a_straddle_or_an_iron_fly(monkeypatch):
+    scanner, _, _ = harness({"min_ic_credit": 0.1}, ivr=80.0)
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Straddle" and c["title"] == "Straddle 590"
+    syms = [x["symbol"] for x in c["body"]["legs"]]
+    assert syms == ["SPY   261218P00590000", "SPY   261218C00590000"]
+    assert c["body"]["profit_target"] == 0.25  # tastylive: straddles at 25%
+    assert "very expensive" in c["plain"] and "stays near that price" in c["plain"]
+    # Defined risk only (undefined needs IV rank 90 here): the iron fly, wings at the
+    # breakevens (590 ± 14).
+    fly, _, _ = harness({"min_ic_credit": 0.1, "undefined_ivr": 90}, ivr=80.0)
+    c = _spy(await fly.scan("sim", act=False))
+    assert c["strategy"] == "Iron fly" and c["title"] == "Iron fly 570/590/610"
+    # Under the straddle's IV rank: the strangle, as before.
+    low, _, _ = harness(ivr=60.0)
+    assert _spy(await low.scan("sim", act=False))["strategy"] == "Strangle"
+
+
+@pytest.mark.anyio
+async def test_very_high_iv_leaning_bullish_is_a_big_lizard(monkeypatch):
+    scanner, _, _ = harness(ivr=80.0)
+    snap = scanner.portfolios["sim"].snapshot
+    snap["bands"] = {
+        "bias": "neutral",
+        "delta": {"value": -0.09, "min": -0.05, "max": 0.05, "state": "below"},
+        "theta": {},
+    }
+    # No call here leaves a credit over its width: the usual trade, and the card says why.
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Strangle" and "Big lizard: no call" in c["setup_note"]
+    # A 592 call at 6.00: 14.00 - 6.00 = 8.00 over its 2 width.
+    monkeypatch.setitem(BOOK, 592, (0.55, 9.0, 0.45, 6.0))
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Big lizard" and c["title"] == "Big lizard 590/592C"
+    assert "no risk if SPY rises" in c["plain"]
+
+
+@pytest.mark.anyio
+async def test_would_own_sells_a_cash_secured_put_only_with_the_cash():
+    scanner, _, _ = harness()
+    await scanner.store.set_setting(sc.WOULD_OWN_KEY, ["SPY"])
+    r = await scanner.scan("sim", act=False)
+    skip = next(x for x in r["skipped"] if x["symbol"] == "SPY")
+    assert "Would own, but a 570 put needs 57,000 of cash" in skip["reason"]
+    scanner.portfolios["sim"].snapshot["account"]["cash"] = 60_000.0
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Cash-secured put" and c["view"] == "would_own"
+    assert [x["quantity"] for x in c["body"]["legs"]] == [-1]
+    assert "you said you would own" in c["plain"] and "never margin" in c["plain"]
+
+
+@pytest.mark.anyio
+async def test_shares_with_no_call_get_a_covered_call_over_their_cost():
+    scanner, _, _ = harness()
+    snap = scanner.portfolios["sim"].snapshot
+    stock = {
+        "kind": "EQUITY",
+        "symbol": "XLE",
+        "quantity": 250,
+        "avg_price": 600.0,
+        "mark": 600.0,
+        "put_call": None,
+        "strike": None,
+    }
+    snap["underlyings"] = [
+        {
+            "symbol": "XLE",
+            "price": 600.0,
+            "core": {"shares": 50},
+            "strategies": [
+                {
+                    "name": "Stock",
+                    "trade_id": None,
+                    "legs": [stock],
+                    "numbers": {},
+                    "flags": [],
+                    "defined_risk": False,
+                }
+            ],
+        }
+    ]
+    r = await scanner.scan("sim", act=False)
+    c = next(x for x in r["candidates"] if x["strategy"] == "Covered call")
+    # 250 shares less 50 core: two calls, at 610 (30 delta is 590, under the 600 cost).
+    assert c["symbol"] == "XLE" and c["title"] == "Covered call 610"
+    assert [x["quantity"] for x in c["body"]["legs"]] == [-2]
+    assert "200 shares of XLE with no call" in c["plain"]
+    off, _, _ = harness({"setup_covered_call": False})
+    off.portfolios["sim"].snapshot["underlyings"] = snap["underlyings"]
+    r = await off.scan("sim", act=False)
+    assert not any(x["strategy"] == "Covered call" for x in r["candidates"])
+
+
+@pytest.mark.anyio
+async def test_low_iv_leaning_bullish_buys_a_poor_mans_covered_call():
+    scanner, _, _ = harness(ivr=20.0)
+    back = date(2027, 1, 15)
+    src = scanner.source
+
+    class WithBackMonth:
+        async def quotes(self, symbols):
+            return await src.quotes(symbols)
+
+        async def expirations(self, symbol):
+            out = await src.expirations(symbol)
+            out["expirationList"].append(
+                {"expirationDate": back.isoformat(), "expirationType": "M"}
+            )
+            return out
+
+        async def option_chain(self, symbol, start, end, strike_count=None):
+            c = chain(start)
+            if start == back:
+                for side in ("putExpDateMap", "callExpDateMap"):
+                    for strikes in c[side].values():
+                        for (x,) in strikes.values():
+                            x.update(mark=x["mark"] + 1.5, bid=x["bid"] + 1.5, ask=x["ask"] + 1.5)
+            return c
+
+    class Rising:  # trending up: not range-bound, so no calendar
+        async def cached(self, symbol):
+            return [(date(2026, 10, 1) + timedelta(days=i), 560 * 1.002**i) for i in range(30)]
+
+    scanner.source, scanner.history = WithBackMonth(), Rising()
+    snap = scanner.portfolios["sim"].snapshot
+    snap["bands"] = {
+        "bias": "neutral",
+        "delta": {"value": -0.09, "min": -0.05, "max": 0.05, "state": "below"},
+        "theta": {},
+    }
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Poor man's covered call"
+    assert [x["symbol"] for x in c["body"]["legs"]] == [
+        "SPY   261218C00610000",  # sell the front 30-delta-ish call
+        "SPY   270115C00570000",  # buy the back 70-delta-ish call
+    ]
+    assert "stand-in for 100 shares" in c["plain"] and "cheap right now" in c["plain"]
+    # Not leaning bullish: nothing in low IV unless range-bound.
+    snap["bands"]["delta"]["state"] = "inside"
+    r = await scanner.scan("sim", act=False)
+    assert not any(x["symbol"] == "SPY" for x in r["candidates"])
+
+
+@pytest.mark.anyio
+async def test_one_side_defined_risk_is_a_broken_wing_butterfly_first(monkeypatch):
+    scanner, _, _ = harness({"undefined_ivr": 90, "extreme_tilt": True})
+    _extreme_drop(scanner)
+    # Two short 575 puts (0.25 delta), the near wing 580, the far wing the narrowest wider
+    # one that pays: 565, for 2 x 2.70 - 3.50 - 1.60 = 0.30.
+    monkeypatch.setitem(BOOK, 575, (0.20, 2.70, 0.80, 17.5))
+    monkeypatch.setitem(BOOK, 580, (0.30, 3.50, 0.70, 13.5))
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Put broken-wing butterfly", c["label"]
+    assert c["title"] == "Put broken-wing butterfly 565/575/580"
+    qs = [(x["symbol"][-8:], x["quantity"]) for x in c["body"]["legs"]]
+    assert qs == [("00580000", 1), ("00575000", -2), ("00565000", 1)]
+    assert "no risk if SPY rises" in c["plain"] and "leans bullish" in c["plain"]
+    off, _, _ = harness({"undefined_ivr": 90, "extreme_tilt": True, "setup_bwb": False})
+    _extreme_drop(off)
+    r = await off.scan("sim", act=False)
+    # Switched off: the vertical, as before (here none pays a third of its width).
+    skip = next(x for x in r["skipped"] if x["symbol"] == "SPY")
+    assert "no put spread" in skip["reason"]

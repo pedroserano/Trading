@@ -207,6 +207,11 @@ class WatchlistAddIn(BaseModel):
     mode: Literal["add", "replace"] = "add"
 
 
+class WouldOwnIn(BaseModel):
+    symbol: str
+    on: bool
+
+
 class WatchlistRemoveIn(BaseModel):
     symbol: str
 
@@ -1219,6 +1224,16 @@ def create_app(
         message = await update_watchlist(data.decode("utf-8-sig", errors="replace"), mode)
         return {"watchlist": await preferences.watchlist(), "message": message}
 
+    @app.post("/api/watchlist/would-own", dependencies=[Depends(require_login)])
+    async def api_watchlist_would_own(body: WouldOwnIn):
+        """Ticked: a stock you would be glad to own, so the scanner may sell cash-secured
+        puts on it (the wheel). Set by you only."""
+        symbol = _check_symbol(body.symbol)
+        mine = set(await store.get_setting(scan_mod.WOULD_OWN_KEY) or [])
+        mine = mine | {symbol} if body.on else mine - {symbol}
+        await store.set_setting(scan_mod.WOULD_OWN_KEY, sorted(mine))
+        return {"would_own": sorted(mine)}
+
     @app.post("/api/watchlist/remove", dependencies=[Depends(require_login)])
     async def api_watchlist_remove(body: WatchlistRemoveIn):
         current = await preferences.watchlist()
@@ -1421,8 +1436,10 @@ def create_app(
     async def api_watchlist():
         rows = await watchlist.rows()
         sc = await scanner.settings()
+        own = set(await store.get_setting(scan_mod.WOULD_OWN_KEY) or [])
         for r in rows:
             sym = r["symbol"]
+            r["would_own"] = sym in own
             r["fund"] = earnings.is_fund(sym)
             r["earnings_quiet"] = earnings.quiet_until(
                 sym, sc.get("quiet_recent_days", 0), sc.get("quiet_gap_days", 0)
