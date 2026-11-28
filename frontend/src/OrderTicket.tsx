@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getJson, postJson } from "./api";
 import PayoffChart from "./PayoffChart";
+
+const PriceChart = lazy(() => import("./PriceChart"));
 import { money, num, pct, shortDate, signed, strike } from "./format";
 import type { Chain, Expiration, OrderLeg, Preview, ProposalBody, SimOrder, StrategyView } from "./types";
 
@@ -411,6 +413,18 @@ export default function OrderTicket({
   const toCopy = copies.filter((c) => copyOn[c.account] && c.preview && c.legs && copyStops(c).length === 0);
   const liveCopies = toCopy.filter((c) => c.account !== "sim");
   const copyText = toCopy.map((c) => `${c.name} ${c.units}`).join(", ");
+  // The option legs this order opens, for the chart: strikes with their direction.
+  const proposedStrikes = useMemo(
+    () =>
+      legs
+        .filter((l) => l.effect === "open")
+        .map((l) => {
+          const o = parseOcc(l.symbol);
+          return o ? { strike: o.strike, put_call: o.pc, quantity: l.quantity } : null;
+        })
+        .filter((x): x is { strike: number; put_call: "P" | "C"; quantity: number } => x !== null),
+    [legs],
+  );
 
   const live = spec.account !== "sim";
   const liveBlocks = preview?.live_blocks ?? [];
@@ -955,6 +969,20 @@ export default function OrderTicket({
                 </button>
               )}
             </div>
+            {proposedStrikes.length ? (
+              <div className="ticket-chart">
+                <div className="sub">The stock with this order's strikes drawn on it: how far the price must move to reach them.</div>
+                <Suspense fallback={<div className="empty">Loading chart…</div>}>
+                  <PriceChart
+                    symbol={spec.underlying}
+                    spot={preview?.spot ?? null}
+                    expiration={null}
+                    expectedMove={null}
+                    proposed={proposedStrikes}
+                  />
+                </Suspense>
+              </div>
+            ) : null}
             {preview?.payoff && preview.spot ? <PayoffChart a={preview.payoff} spot={preview.spot} /> : null}
           </>
         )}

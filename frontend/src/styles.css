@@ -1023,3 +1023,6 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .quote-add textarea { width: 100%; box-sizing: border-box; }
 .quote-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .quote-add-row input { flex: 1 1 160px; min-width: 0; }
+
+.ticket-chart { margin: 10px 0; }
+.ticket-chart .chart-box { height: 220px; }

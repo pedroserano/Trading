@@ -69,6 +69,8 @@ export default function PriceChart(props: {
   url?: string;
   /** A market rather than something you trade: no strikes, cone or earnings in the legend. */
   plain?: boolean;
+  /** Strikes of an order being looked at (the order ticket): drawn with the account's own. */
+  proposed?: { strike: number; put_call: "P" | "C"; quantity: number }[];
 }) {
   const account = useContext(AccountContext);
   const box = useRef<HTMLDivElement>(null);
@@ -78,6 +80,7 @@ export default function PriceChart(props: {
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState(183);
   const span = RANGES.find((r) => r[1] === range)?.[2] ?? null;
+  const proposedKey = JSON.stringify(props.proposed ?? []);
 
   useEffect(() => {
     let stop = false;
@@ -105,6 +108,10 @@ export default function PriceChart(props: {
     const accent = css("--accent") || "#58a6ff";
     const warn = css("--warn") || "#d29922";
     const intraday = data.candles[0].time !== undefined;
+    const strikes = [
+      ...data.strikes,
+      ...(props.proposed ?? []).map((k) => ({ ...k, expiration: null as string | null })),
+    ];
     const c = createChart(el, {
       autoSize: true,
       layout: { background: { color: "transparent" }, textColor: text, fontSize: 11 },
@@ -128,7 +135,7 @@ export default function PriceChart(props: {
       // 1D and 5D: the session's bars, the strikes; no cone or earnings flag.
       s.setData(data.candles.map((b) => ({ time: b.time as Time, open: b.open, high: b.high, low: b.low, close: b.close })));
       const seenI = new Set<string>();
-      for (const k of data.strikes) {
+      for (const k of strikes) {
         const key = `${k.strike}${k.put_call}${Math.sign(k.quantity)}`;
         if (seenI.has(key)) continue;
         seenI.add(key);
@@ -172,7 +179,7 @@ export default function PriceChart(props: {
 
     // Strikes of the account's options here: shorts solid, longs dashed.
     const seen = new Set<string>();
-    for (const k of data.strikes) {
+    for (const k of strikes) {
       const key = `${k.strike}${k.put_call}${Math.sign(k.quantity)}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -240,7 +247,7 @@ export default function PriceChart(props: {
     };
     // The live price is applied below without rebuilding.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, props.expiration, props.expectedMove, range]);
+  }, [data, props.expiration, props.expectedMove, range, proposedKey]);
 
   // Follow the live price on the last bar.
   useEffect(() => {
