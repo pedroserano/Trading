@@ -129,6 +129,16 @@ export default function Settings({ section }: { section: string | null }) {
         t.form.requestSubmit();
         return;
       }
+      // A ranked list (the scanner's trade order): picking a trade already placed elsewhere
+      // swaps the two, so each trade stays in the list once.
+      const m = t instanceof HTMLSelectElement ? /^(.*)_(\d+)$/.exec(t.name) : null;
+      if (e.type === "change" && m && t instanceof HTMLSelectElement && t.closest(".inl-order")) {
+        const places = Array.from(t.form.querySelectorAll<HTMLSelectElement>(`select[name^="${m[1]}_"]`));
+        const used = new Set(places.map((x) => x.value));
+        const missing = Array.from(t.options).map((o) => o.value).find((v) => !used.has(v));
+        const twin = places.find((x) => x !== t && x.value === t.value);
+        if (twin && missing) twin.value = missing;
+      }
       markChanged(t.closest("form") ?? el);
       if (t.form.method.toLowerCase() === "post" && t.form.querySelector("[data-default]")) {
         t.form.dataset.dirty = "1";

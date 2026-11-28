@@ -23,7 +23,7 @@ TOKEN = re.compile(r"⟦([^⟧]+)⟧")
 
 @dataclass
 class Field:
-    kind: str  # "int", "float", "percent", "delta", "time", "select", "check"
+    kind: str  # "int", "float", "percent", "delta", "time", "select", "check", "order"
     value: object
     default: object = None
     lo: float | None = None
@@ -41,6 +41,9 @@ class Group:
 
 
 def fmt(f: Field, v) -> str:
+    if f.kind == "order":
+        names = dict(f.options)
+        return ", then ".join(names.get(k, str(k)) for k in v)
     if f.kind == "check":
         return "on" if v else "off"
     if f.kind == "select":
@@ -89,6 +92,23 @@ def _input(name: str, f: Field, prefix: str) -> str:
             f'<input {ident}class="inl inl-check" type="checkbox" name="{name}"{on} '
             f'data-default="{d}" aria-label="{_attr(name)}"{title}>'
         )
+    if f.kind == "order":
+        # A ranked list: one choice per place, "1st [..] 2nd [..]"; saved as name_1, name_2...
+        places = []
+        defaults = list(f.default or f.value)
+        for i, current in enumerate(f.value, 1):
+            opts = "".join(
+                f'<option value="{_attr(k)}"{" selected" if k == current else ""}>'
+                f"{escape(label)}</option>"
+                for k, label in f.options
+            )
+            places.append(
+                f'<span class="inl-order"><span class="inl-place">{i}.</span> '
+                f'<select id="{_attr(f"{prefix}-{name}_{i}")}" class="inl" name="{name}_{i}" '
+                f'data-default="{_attr(defaults[i - 1])}" '
+                f'aria-label="{_attr(f"{name} {i}")}"{title}>{opts}</select></span>'
+            )
+        return "".join(places)
     if f.kind == "select":
         opts = "".join(
             f'<option value="{_attr(k)}"{" selected" if k == f.value else ""}>{escape(label)}'

@@ -209,7 +209,7 @@ class WatchlistAddIn(BaseModel):
 
 class WouldOwnIn(BaseModel):
     symbol: str
-    on: bool
+    shares: int | None = None  # the most you would own; none (or 0): not Would own
 
 
 class WatchlistRemoveIn(BaseModel):
@@ -1226,13 +1226,19 @@ def create_app(
 
     @app.post("/api/watchlist/would-own", dependencies=[Depends(require_login)])
     async def api_watchlist_would_own(body: WouldOwnIn):
-        """Ticked: a stock you would be glad to own, so the scanner may sell cash-secured
-        puts on it (the wheel). Set by you only."""
+        """The most shares of a stock you would be glad to own, so the scanner may sell
+        cash-secured puts on it (the wheel) until shares held and puts that could be
+        assigned reach it. Set by you only; none or 0 clears it."""
         symbol = _check_symbol(body.symbol)
-        mine = set(await store.get_setting(scan_mod.WOULD_OWN_KEY) or [])
-        mine = mine | {symbol} if body.on else mine - {symbol}
-        await store.set_setting(scan_mod.WOULD_OWN_KEY, sorted(mine))
-        return {"would_own": sorted(mine)}
+        if body.shares and (body.shares < 100 or body.shares % 100):
+            raise HTTPException(status_code=400, detail="Would own: a multiple of 100 shares")
+        mine = scan_mod.own_limits(await store.get_setting(scan_mod.WOULD_OWN_KEY))
+        if body.shares:
+            mine[symbol] = body.shares
+        else:
+            mine.pop(symbol, None)
+        await store.set_setting(scan_mod.WOULD_OWN_KEY, dict(sorted(mine.items())))
+        return {"would_own": mine}
 
     @app.post("/api/watchlist/remove", dependencies=[Depends(require_login)])
     async def api_watchlist_remove(body: WatchlistRemoveIn):
@@ -1436,10 +1442,10 @@ def create_app(
     async def api_watchlist():
         rows = await watchlist.rows()
         sc = await scanner.settings()
-        own = set(await store.get_setting(scan_mod.WOULD_OWN_KEY) or [])
+        own = scan_mod.own_limits(await store.get_setting(scan_mod.WOULD_OWN_KEY))
         for r in rows:
             sym = r["symbol"]
-            r["would_own"] = sym in own
+            r["would_own"] = own.get(sym)
             r["fund"] = earnings.is_fund(sym)
             r["earnings_quiet"] = earnings.quiet_until(
                 sym, sc.get("quiet_recent_days", 0), sc.get("quiet_gap_days", 0)

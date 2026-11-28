@@ -147,11 +147,10 @@ export default function Watchlist() {
 
   usePolling(load, 10000);
 
-  // Would own, set by you only: shown at once, saved, then read back.
-  const toggleOwn = async (symbol: string, on: boolean) => {
-    setRows((rs) => rs && rs.map((x) => (x.symbol === symbol ? { ...x, would_own: on } : x)));
+  // Would own up to N shares, set by you only: saved, then read back (a refusal is shown).
+  const setOwn = async (symbol: string, shares: number) => {
     try {
-      await postJson("/api/watchlist/would-own", { symbol, on });
+      await postJson("/api/watchlist/would-own", { symbol, shares });
     } catch (e) {
       setError(String((e as Error).message));
     }
@@ -349,7 +348,7 @@ export default function Watchlist() {
               {th("float", "Float", "Shares free to trade, from Schwab, with how much of the float trades on an average day (10 days). Under 20 million shares is a low float, highlighted: it can move sharply. Funds and indexes have none. Schwab gives no short interest")}
               {th("earnings", "Earnings", "Next earnings report: date, and before the open or after the close. Sorts soonest first, by day and side of the bell; no date last")}
               <th title="Your position delta and theta in this underlying">Position</th>
-              <th title="Would own: you would be glad to own the shares. The scanner may then sell cash-secured puts on it in high IV, only when your cash and sweep pay for the shares (never margin)">
+              <th title="Would own: the most shares you would be glad to own (whole lots of 100). The scanner may sell cash-secured puts on it in high IV until shares held plus puts that could be assigned reach this, and only when your cash and sweep pay for them (never margin). Empty: none">
                 Own
               </th>
               <th className="rm-col" aria-label="Remove" />
@@ -515,11 +514,24 @@ export default function Watchlist() {
                 </td>
                 <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <input
-                    type="checkbox"
-                    checked={!!r.would_own}
-                    aria-label={`Would own ${r.symbol}`}
-                    title={`Would own ${r.symbol}: the scanner may sell cash-secured puts on it`}
-                    onChange={(e) => toggleOwn(r.symbol, e.target.checked)}
+                    key={`${r.symbol}:${r.would_own ?? ""}`}
+                    className="own-input"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    step={100}
+                    placeholder="–"
+                    defaultValue={r.would_own ?? ""}
+                    aria-label={`Would own up to how many ${r.symbol} shares`}
+                    title={`Would own up to this many ${r.symbol} shares (lots of 100); empty for none`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    }}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      const n = v === "" ? 0 : Number(v);
+                      if (n !== (r.would_own ?? 0)) setOwn(r.symbol, n);
+                    }}
                   />
                 </td>
                 <td className="rm-col" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>

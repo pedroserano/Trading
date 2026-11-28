@@ -1266,15 +1266,14 @@ def test_all_accounts_answer_on_every_combined_page(client):
     assert client.get("/api/automation?account=all").status_code == 404
 
 
-def test_would_own_is_a_checkbox_on_the_watchlist(client):
-    out = client.post("/api/watchlist/would-own", json={"symbol": "spy", "on": True}).json()
-    assert out["would_own"] == ["SPY"]
+def test_would_own_is_a_share_limit_on_the_watchlist(client):
+    post = lambda body: client.post("/api/watchlist/would-own", json=body)  # noqa: E731
+    assert post({"symbol": "spy", "shares": 300}).json()["would_own"] == {"SPY": 300}
     rows = client.get("/api/watchlist").json()["rows"]
-    assert all(r["would_own"] == (r["symbol"] == "SPY") for r in rows)
-    out = client.post("/api/watchlist/would-own", json={"symbol": "SPY", "on": False}).json()
-    assert out["would_own"] == []
-    bad = client.post("/api/watchlist/would-own", json={"symbol": "no way", "on": True})
-    assert bad.status_code == 400
+    assert all(r["would_own"] == (300 if r["symbol"] == "SPY" else None) for r in rows)
+    assert post({"symbol": "SPY", "shares": 250}).status_code == 400  # whole lots only
+    assert post({"symbol": "SPY", "shares": 0}).json()["would_own"] == {}
+    assert post({"symbol": "no way", "shares": 100}).status_code == 400
 
 
 def test_one_automation_switch_per_account(client):

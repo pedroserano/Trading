@@ -1117,10 +1117,11 @@ async def test_very_high_iv_leaning_bullish_is_a_big_lizard(monkeypatch):
 @pytest.mark.anyio
 async def test_would_own_sells_a_cash_secured_put_only_with_the_cash():
     scanner, _, _ = harness()
-    await scanner.store.set_setting(sc.WOULD_OWN_KEY, ["SPY"])
-    r = await scanner.scan("sim", act=False)
-    skip = next(x for x in r["skipped"] if x["symbol"] == "SPY")
-    assert "Would own, but a 570 put needs 57,000 of cash" in skip["reason"]
+    await scanner.store.set_setting(sc.WOULD_OWN_KEY, {"SPY": 100})
+    # Without the cash: the next trade in your order, and the card says why.
+    c = _spy(await scanner.scan("sim", act=False))
+    assert c["strategy"] == "Strangle"
+    assert "Would own, but a 570 put needs 57,000 of cash" in c["setup_note"]
     scanner.portfolios["sim"].snapshot["account"]["cash"] = 60_000.0
     c = _spy(await scanner.scan("sim", act=False))
     assert c["strategy"] == "Cash-secured put" and c["view"] == "would_own"
@@ -1240,3 +1241,86 @@ async def test_one_side_defined_risk_is_a_broken_wing_butterfly_first(monkeypatc
     # Switched off: the vertical, as before (here none pays a third of its width).
     skip = next(x for x in r["skipped"] if x["symbol"] == "SPY")
     assert "no put spread" in skip["reason"]
+
+
+def _hold_spy(scanner, shares, put_contracts=0):
+    snap = scanner.portfolios["sim"].snapshot
+    stock = {
+        "kind": "EQUITY",
+        "symbol": "SPY",
+        "quantity": shares,
+        "avg_price": 580.0,
+        "mark": 590.0,
+        "put_call": None,
+        "strike": None,
+    }
+    sts = [
+        {
+            "name": "Stock",
+            "trade_id": None,
+            "legs": [stock],
+            "numbers": {},
+            "flags": [],
+            "defined_risk": False,
+        }
+    ]
+    if put_contracts:
+        put = {
+            "kind": "OPTION",
+            "symbol": "SPY   261218P00560000",
+            "quantity": -put_contracts,
+            "avg_price": 1.0,
+            "mark": 1.2,
+            "put_call": "P",
+            "strike": 560.0,
+            "expiration": "2026-11-20",
+        }
+        sts.append(
+            {
+                "name": "Short put",
+                "trade_id": None,
+                "legs": [put],
+                "numbers": {"expiration": "2026-11-20"},
+                "flags": [],
+                "defined_risk": False,
+            }
+        )
+    snap["underlyings"] = [{"symbol": "SPY", "price": 590.0, "strategies": sts}]
+    snap["account"]["cash"] = 500_000.0
+
+
+@pytest.mark.anyio
+async def test_one_trade_per_stock_in_your_order_and_puts_sized_to_your_share_limit():
+    # 100 SPY held, Would own up to 400: one find for SPY, the first in your order.
+    scanner, _, _ = harness({"contracts": 3})
+    await scanner.store.set_setting(sc.WOULD_OWN_KEY, {"SPY": 400})
+    _hold_spy(scanner, 100)
+    r = await scanner.scan("sim", act=False)
+    spy = [c for c in r["candidates"] if c["symbol"] == "SPY"]
+    assert len(spy) == 1 and spy[0]["strategy"] == "Covered call"
+    # Puts first: sized to the limit, 400 less the 100 held, so 3 contracts.
+    scanner2, _, _ = harness({"contracts": 5, "setup_order": ["csp"]})
+    await scanner2.store.set_setting(sc.WOULD_OWN_KEY, {"SPY": 400})
+    _hold_spy(scanner2, 100)
+    c = _spy(await scanner2.scan("sim", act=False))
+    assert c["strategy"] == "Cash-secured put"
+    assert [x["quantity"] for x in c["body"]["legs"]] == [-3]
+    # A short put that could be assigned counts too: 400 - 100 - 200 leaves 1 contract.
+    _hold_spy(scanner2, 100, put_contracts=2)
+    c = _spy(await scanner2.scan("sim", act=False))
+    assert c["strategy"] == "Cash-secured put" and c["body"]["legs"][0]["quantity"] == -1
+    # At the limit: no put; the next in your order instead.
+    _hold_spy(scanner2, 400)
+    c = _spy(await scanner2.scan("sim", act=False))
+    assert c["strategy"] != "Cash-secured put"
+
+
+def test_the_trade_order_is_saved_from_settings_each_trade_once():
+    out = sc.parse_form({"setup_order_1": "standard", "setup_order_2": "csp"}, None)
+    assert out["setup_order"][:2] == ["standard", "csp"] and len(out["setup_order"]) == 6
+    with pytest.raises(ValueError, match="each trade once"):
+        sc.parse_form({"setup_order_1": "csp", "setup_order_2": "csp"}, None)
+    fields = sc.scan_fields(sc.merged({}))
+    html = str(sc.plain.as_html("⟦setup_order⟧", fields, None, "s"))
+    assert html.count("<select") == 6 and 'name="setup_order_1"' in html
+    assert sc.plain.as_text("⟦setup_order⟧", fields).startswith("Covered call on shares you hold")

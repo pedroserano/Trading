@@ -85,6 +85,16 @@ SETUP_DEFAULTS = {
     "setup_straddle": True,
     "setup_big_lizard": True,
     "straddle_ivr": 70,
+    "fly_wing_delta": 0.16,
+    # Which to try first where more than one trade fits: your preference (Settings).
+    "setup_order": [
+        "covered_call",
+        "csp",
+        "chart_setup",
+        "straddle",
+        "big_lizard",
+        "standard",
+    ],  # tastylive's dynamic iron fly: wings at about 1 standard deviation
     # One side, defined risk: a broken-wing butterfly for a credit before the vertical.
     "setup_bwb": True,
     # The wheel: puts on stocks ticked Would own on the Watchlist, calls on shares held.
@@ -377,29 +387,29 @@ def build_straddle(rows: list[dict], spot: float | None, mid) -> tuple[list | No
     )
 
 
-def build_iron_fly(rows: list[dict], spot: float | None, mid) -> tuple[list | None, str]:
-    """The straddle with wings bought at its breakevens (the strike nearest the credit away
-    on each side): the same profit zone, the loss capped (defined risk)."""
+def build_iron_fly(
+    rows: list[dict], spot: float | None, mid, nearest_delta, wing_delta: float = 0.16
+) -> tuple[list | None, str]:
+    """tastylive's dynamic iron fly: the at-the-money straddle with its wings bought at the
+    strikes nearest wing_delta (16: about one standard deviation, and it follows the skew),
+    so the loss is capped (defined risk)."""
     legs, label = build_straddle(rows, spot, mid)
     if legs is None:
         return None, label
     k = _atm(rows, spot)
     credit = mid(k["put"]) + mid(k["call"])
-    by = {r["strike"]: r for r in rows}
-    puts = [x for x in by if x < k["strike"] and (by[x].get("put") or {}).get("symbol")]
-    calls = [x for x in by if x > k["strike"] and (by[x].get("call") or {}).get("symbol")]
-    if not puts or not calls:
-        return None, "no wings for an iron fly"
-    lp = min(puts, key=lambda x: abs(x - (k["strike"] - credit)))
-    lc = min(calls, key=lambda x: abs(x - (k["strike"] + credit)))
-    prices = [mid(by[lp]["put"]), mid(by[lc]["call"])]
+    lp = nearest_delta([r for r in rows if r["strike"] < k["strike"]], "put", wing_delta)
+    lc = nearest_delta([r for r in rows if r["strike"] > k["strike"]], "call", wing_delta)
+    if not lp or not lc:
+        return None, f"no wings near {wing_delta:.2f} delta"
+    prices = [mid(lp["put"]), mid(lc["call"])]
     if any(p is None for p in prices):
         return None, "no prices for the iron fly's wings"
     net = credit - sum(prices)
     if net <= 0:
         return None, "the iron fly would not be a credit"
-    return [_leg(by[lp], "put", 1), *legs, _leg(by[lc], "call", 1)], (
-        f"Iron fly {lp:g}/{k['strike']:g}/{lc:g}: credit {net:.2f}"
+    return [_leg(lp, "put", 1), *legs, _leg(lc, "call", 1)], (
+        f"Iron fly {lp['strike']:g}/{k['strike']:g}/{lc['strike']:g}: credit {net:.2f}"
     )
 
 
@@ -619,7 +629,7 @@ def explain(c: dict, target: float | None = None) -> str:
         elif source == "extreme":
             parts.append(f"It leans {lean}, against a sharp move, without betting on the turn.")
         elif source == "would_own":
-            parts.append("You ticked Would own on the Watchlist, and your cash covers it.")
+            parts.append("You set Would own for it on the Watchlist, and your cash covers it.")
     if name == "Poor man's covered call":
         parts.append("It leans bullish to bring your portfolio's delta where you want it.")
     if c.get("caution"):
@@ -628,3 +638,73 @@ def explain(c: dict, target: float | None = None) -> str:
         basis = "the debit" if name == "Calendar" else "the most it can make"
         parts.append(f"Automanage closes it at {target:.0%} of {basis}.")
     return " ".join(parts)
+
+
+# Planning: which trades fit one underlying, in the order to try them ------------------------
+
+# Where more than one trade fits, which to try first is a preference, not a tastylive rule:
+# yours, set in Settings. "standard" is the strangle or iron condor (leaning as the book or a
+# price extreme says) in high IV, or the calendar or poor man's covered call in low IV.
+CHOICES = {
+    "covered_call": "Covered call on shares you hold",
+    "csp": "Cash-secured put on a Would own stock",
+    "chart_setup": "Chart setup (jade lizard, front ratio)",
+    "straddle": "Straddle or iron fly (very high IV)",
+    "big_lizard": "Big lizard (very high IV, leaning bullish)",
+    "standard": "Strangle or iron condor",
+}
+DEFAULT_ORDER = ["covered_call", "csp", "chart_setup", "straddle", "big_lizard", "standard"]
+
+
+def order_of(saved) -> list[str]:
+    """A saved order made whole: known choices once each, any missing in their default
+    place at the end."""
+    out = [k for k in dict.fromkeys(saved or []) if k in CHOICES]
+    return out + [k for k in DEFAULT_ORDER if k not in out]
+
+
+def plan(f: dict, s: dict) -> list[str]:
+    """The trades that fit one underlying, in the order to try them (the first that builds
+    and passes the checks is proposed). f: the facts gathered once for it.
+
+    Events come first and alone, as tastylive's mechanics: an earnings play, a post-earnings
+    fade. The rest follow your order. In low IV the standard trade is the calendar (range-
+    bound) or the poor man's covered call (leaning bullish); nothing that sells premium."""
+    if f.get("play"):
+        return ["earnings_play"]
+    high, fade, ivr = f["high"], f.get("fade"), f["ivr"]
+    very = high and not fade and ivr >= s["straddle_ivr"]
+    out = []
+    for k in order_of(s.get("setup_order")):
+        if k == "covered_call":
+            ok = s.get("setup_covered_call") and f.get("lots", 0) >= 1
+        elif k == "csp":
+            ok = (
+                s.get("setup_csp")
+                and high
+                and not fade
+                and f.get("own_room", 0) >= 100
+                and not (f.get("careful") or f.get("defined_only"))
+            )
+        elif k == "chart_setup":
+            ok = high and not fade and f.get("setup") is not None
+        elif k == "straddle":
+            ok = s.get("setup_straddle") and very and f.get("tilt") is None
+        elif k == "big_lizard":
+            ok = (
+                s.get("setup_big_lizard")
+                and very
+                and f.get("tilt") == "down"
+                and f.get("source") in ("band", "bias")
+                and f.get("strangle")
+            )
+        else:  # standard
+            if fade and high:
+                k, ok = "fade", True
+            elif high:
+                ok = True
+            else:
+                k, ok = f.get("cal"), f.get("cal") is not None
+        if ok:
+            out.append(k)
+    return out

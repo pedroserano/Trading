@@ -526,6 +526,7 @@ ul.findings { list-style: none; padding: 0; margin: 0; }
 .find-figs { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .find-status { color: var(--dim); }
 .find-detail { font-size: 12px; color: var(--dim); margin-top: 4px; line-height: 1.4; }
+.own-input { width: 7ch; padding: 2px 4px; font: inherit; text-align: right; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 4px; }
 .find-plain { font-size: 13px; margin-top: 6px; line-height: 1.45; }
 
 /* Earnings flag */
@@ -729,6 +730,9 @@ td > .view-select { margin-left: 0; }
   border: 1px solid var(--line); border-radius: 5px; padding: 1px 4px; margin: 0 2px;
   vertical-align: baseline; text-align: right; }
 .settings-page select.inl { text-align: left; padding-right: 2px; }
+.settings-page .inl-order { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.settings-page .inl-order select.inl { flex: 1; min-width: 0; }
+.settings-page .inl-place { width: 2ch; color: var(--dim); }
 .settings-page .inl-time { width: auto; text-align: left; }
 .settings-page .inl.is-changed { border-color: var(--accent); }
 .settings-page .inl-check { width: 15px; height: 15px; margin: 0 6px 0 0; vertical-align: -2px;

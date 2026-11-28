@@ -158,11 +158,16 @@ def test_straddle_iron_fly_and_big_lizard_sell_the_money():
         "XP100",
         "XC100",
     ] and label == "Straddle 100: credit 7.20"
-    # Wings at the breakevens (100 ± 7.20): the 95 put and 106 call, 2.00 + 1.80.
-    legs, label = setups.build_iron_fly(chain(), 101.0, _mid)
-    assert [x["symbol"] for x in legs] == ["XP95", "XP100", "XC100", "XC106"]
+    # Wings at 16 delta (tastylive's dynamic iron fly): the 90 put (0.18) and the 110 call
+    # (0.18), 1.10 + 1.00.
+    legs, label = setups.build_iron_fly(chain(), 101.0, _mid, nearest_delta)
+    assert [x["symbol"] for x in legs] == ["XP90", "XP100", "XC100", "XC110"]
     assert [x["quantity"] for x in legs] == [1, -1, -1, 1]
-    assert label == "Iron fly 95/100/106: credit 3.40"
+    assert label == "Iron fly 90/100/110: credit 5.10"
+    # The 10-delta wings tastylive's study preferred: 85 and 115.
+    assert setups.build_iron_fly(chain(), 101.0, _mid, nearest_delta, 0.10)[1] == (
+        "Iron fly 85/100/115: credit 6.10"
+    )
     # The furthest call leaving a credit over the width: 105 (7.20 - 2.10 = 5.10 > 5);
     # 106 leaves 5.40, under its 6.
     legs, label = setups.build_big_lizard(chain(), 101.0, _mid)
@@ -204,3 +209,37 @@ def test_the_wheel_and_the_poor_mans_covered_call():
     dear = [row(90, call=(0.72, 18.0))]
     legs, why = setups.build_pmcc(chain(), dear, nearest_delta, _mid)
     assert legs is None and "not under the 15 width" in why
+
+
+def test_plan_lists_what_fits_in_your_order_events_first():
+    f = {
+        "ivr": 80,
+        "high": True,
+        "cal": None,
+        "play": None,
+        "fade": None,
+        "setup": ("lizard", "why", [], "label"),
+        "tilt": None,
+        "source": None,
+        "strangle": True,
+        "careful": False,
+        "defined_only": False,
+        "lots": 1,
+        "own_room": 200,
+    }
+    assert setups.plan(f, S) == ["covered_call", "csp", "chart_setup", "straddle", "standard"]
+    mine = {**S, "setup_order": ["standard", "straddle"]}  # the rest follow in default order
+    assert setups.plan(f, mine) == ["standard", "straddle", "covered_call", "csp", "chart_setup"]
+    # Events come first and alone; low IV puts the calendar in the strangle's place.
+    assert setups.plan({**f, "play": "earnings:2026-12-01"}, S) == ["earnings_play"]
+    assert setups.plan({**f, "fade": {"direction": "up"}}, S) == ["covered_call", "fade"]
+    low = {**f, "high": False, "cal": "calendar", "setup": None, "ivr": 15}
+    assert setups.plan(low, S) == ["covered_call", "calendar"]
+    # No room under the Would own limit, or defined risk only: no cash-secured put.
+    assert "csp" not in setups.plan({**f, "own_room": 0}, S)
+    assert "csp" not in setups.plan({**f, "defined_only": True}, S)
+    # Leaning bullish in very high IV: the big lizard, not the straddle.
+    lean = {**f, "tilt": "down", "source": "band", "setup": None}
+    assert setups.plan(lean, S) == ["covered_call", "csp", "big_lizard", "standard"]
+    assert setups.order_of(["standard", "bogus", "standard"])[0] == "standard"
+    assert len(setups.order_of(["standard"])) == len(setups.CHOICES)
