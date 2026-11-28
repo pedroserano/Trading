@@ -164,7 +164,7 @@ class OrderIn(BaseModel):
     # Schwab's four-leg limit is checked with a clear message in validate_shape.
     legs: list[OrderLegIn] = Field(min_length=1, max_length=8)
     limit_net: float | None = None
-    duration: Literal["DAY", "GTC"] = "DAY"
+    duration: Literal["DAY", "GTC", "GTC_EXT"] = "DAY"
     profit_target: float | None = Field(None, ge=0.05, le=0.95)
     # Opening orders: switch automanage on for the new trade once it fills.
     automanage: bool = False

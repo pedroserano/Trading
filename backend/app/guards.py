@@ -75,6 +75,9 @@ def check(
 ) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
+    # Shares good till cancelled (with or without extended hours) may rest away from the
+    # market, and need no regular-session quote.
+    resting_shares = t.stock and t.duration in ("GTC", "GTC_EXT")
 
     for leg in t.legs:
         if not leg.equity and abs(leg.quantity) > limits.max_contracts:
@@ -87,7 +90,10 @@ def check(
         if leg.expiration and leg.expiration < today:
             errors.append(f"{leg.symbol.strip()} has expired")
         if leg.bid is None or leg.ask is None:
-            errors.append(f"No live quote for {leg.symbol.strip()}")
+            if resting_shares:
+                warnings.append(f"No quote for {leg.symbol.strip()} right now")
+            else:
+                errors.append(f"No live quote for {leg.symbol.strip()}")
 
     if t.limit_net is None:
         errors.append("Set a limit price")
@@ -100,9 +106,17 @@ def check(
                 f"{_fmt(lo)}; check for a typo"
             )
         elif t.limit_net > hi + tol:
-            errors.append(
-                f"Limit {_fmt(t.limit_net)} is beyond the far side {_fmt(hi)} and would not fill"
-            )
+            if resting_shares:
+                # A GTC share order is meant to wait for its price.
+                warnings.append(
+                    f"Limit {_fmt(t.limit_net)} is past the market ({_fmt(hi)}): it rests "
+                    f"until {t.legs[0].symbol.strip()} reaches {abs(t.limit_net):.2f}"
+                )
+            else:
+                errors.append(
+                    f"Limit {_fmt(t.limit_net)} is beyond the far side {_fmt(hi)} and would "
+                    "not fill"
+                )
 
     # Closing legs must close something that is held, in the right direction and size.
     if held is not None:

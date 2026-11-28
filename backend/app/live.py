@@ -120,7 +120,11 @@ def normalize(order: dict, tracked: dict | None = None) -> dict:
         "legs": legs,
         "units": units,
         "limit_net": limit,
-        "duration": "GTC" if order.get("duration") == "GOOD_TILL_CANCEL" else "DAY",
+        "duration": (
+            ("GTC_EXT" if order.get("session") == "SEAMLESS" else "GTC")
+            if order.get("duration") == "GOOD_TILL_CANCEL"
+            else "DAY"
+        ),
         "created_at": _ts(order.get("enteredTime")),
         "filled_at": _ts(order.get("closeTime")) if status == "FILLED" else None,
         "fill_net": fill if status == "FILLED" else None,

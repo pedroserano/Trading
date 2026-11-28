@@ -1302,3 +1302,38 @@ def test_ticket_warns_when_the_underlying_moves_with_a_big_holding(client, monke
     warn = client.post("/api/orders/preview", json=body).json()["warnings"]
     assert "SPY" in seen
     assert any(w.startswith("SPY has moved with QQQ (0.90, 20% of net liq)") for w in warn)
+
+
+def test_shares_close_gtc_with_extended_hours_and_a_resting_limit():
+    def shares(limit, duration):
+        t = Ticket(
+            legs=[TicketLeg.parse("SPY", -100, "close")],
+            intent="close",
+            duration=duration,
+            limit_net=limit,
+        )
+        validate_shape(t)
+        apply_quotes(t, {"SPY": q(589.90, 590.10)})
+        return t, prices(t)
+
+    t, p = shares(600.0, "GTC_EXT")
+    body = schwab_order(t)
+    assert body["session"] == "SEAMLESS" and body["duration"] == "GOOD_TILL_CANCEL"
+    assert body["orderLegCollection"][0]["instruction"] == "SELL"
+    # A resting GTC sell above the market: a note, not a stop.
+    errors, warnings = guards.check(t, p, TODAY, limits=guards.Limits())
+    assert errors == [] and any("rests until SPY reaches 600.00" in w for w in warnings)
+    # Day still says it would not fill.
+    t, p = shares(600.0, "DAY")
+    assert "beyond the far side" in guards.check(t, p, TODAY, limits=guards.Limits())[0][0]
+    assert schwab_order(t)["session"] == "NORMAL"
+    # EXTO is for shares only.
+    with pytest.raises(TicketError, match="shares only"):
+        validate_shape(
+            Ticket(
+                legs=[TicketLeg.parse(sym("P", 575), -1, "close")],
+                intent="close",
+                duration="GTC_EXT",
+                limit_net=-1.0,
+            )
+        )

@@ -84,7 +84,7 @@ class TicketLeg:
 class Ticket:
     legs: list[TicketLeg]
     intent: str = "open"  # open, close, roll, adjust
-    duration: str = "DAY"  # DAY or GTC
+    duration: str = "DAY"  # DAY, GTC, or GTC_EXT (shares: GTC with extended hours, EXTO)
     limit_net: float | None = None
     trade_id: int | str | None = None
     profit_target: float | None = None  # e.g. 0.5: GTC close at 50% of max profit on fill
@@ -133,8 +133,10 @@ def validate_shape(t: Ticket) -> None:
         raise TicketError("The same contract appears twice")
     if len({leg.underlying for leg in t.legs}) != 1:
         raise TicketError("All legs must be on one underlying")
-    if t.duration not in ("DAY", "GTC"):
-        raise TicketError("Duration must be DAY or GTC")
+    if t.duration not in ("DAY", "GTC", "GTC_EXT"):
+        raise TicketError("Duration must be DAY, GTC or GTC_EXT")
+    if t.duration == "GTC_EXT" and not t.stock:
+        raise TicketError("GTC with extended hours (EXTO) is for shares only")
 
 
 def apply_quotes(t: Ticket, quotes: dict) -> None:
@@ -343,8 +345,9 @@ def schwab_order(t: Ticket) -> dict:
         order_type = "NET_ZERO"
     body = {
         "orderType": order_type,
-        "session": "NORMAL",
-        "duration": "GOOD_TILL_CANCEL" if t.duration == "GTC" else "DAY",
+        # EXTO: good till cancelled, working in the extended sessions too (shares only).
+        "session": "SEAMLESS" if t.duration == "GTC_EXT" else "NORMAL",
+        "duration": "GOOD_TILL_CANCEL" if t.duration in ("GTC", "GTC_EXT") else "DAY",
         "orderStrategyType": "SINGLE",
         "complexOrderStrategyType": complex_type(t),
         "orderLegCollection": [

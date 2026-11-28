@@ -99,7 +99,11 @@ def ticket_from_schwab(order: dict) -> tuple[Ticket | None, str | None]:
         limit = price
     else:  # single leg: selling takes in a credit
         limit = price if legs[0].quantity < 0 else -price
-    duration = "GTC" if order.get("duration") == "GOOD_TILL_CANCEL" else "DAY"
+    duration = (
+        ("GTC_EXT" if order.get("session") == "SEAMLESS" and any(x.equity for x in legs) else "GTC")
+        if order.get("duration") == "GOOD_TILL_CANCEL"
+        else "DAY"
+    )
     t = Ticket(legs=legs, intent=intent, duration=duration, limit_net=limit)
     try:
         validate_shape(t)

@@ -24,7 +24,7 @@ export interface TicketSpec {
   replaces?: number | string;
   /** Start from this limit and duration (a working order's) instead of the mid and Day. */
   limit?: number;
-  duration?: "DAY" | "GTC";
+  duration?: "DAY" | "GTC" | "GTC_EXT";
   /** Called when the ticket closes, with the order if one was placed. */
   onClosed?: (placed?: SimOrder) => void;
 }
@@ -190,7 +190,9 @@ export default function OrderTicket({
 }) {
   const [legs, setLegs] = useState<OrderLeg[]>(spec.legs);
   const [limit, setLimit] = useState<number | null>(spec.limit ?? null);
-  const [duration, setDuration] = useState<"DAY" | "GTC">(spec.duration ?? "DAY");
+  const [duration, setDuration] = useState<"DAY" | "GTC" | "GTC_EXT">(spec.duration ?? "DAY");
+  // Shares only: good till cancelled with the extended sessions too (Schwab's EXTO).
+  const sharesOnly = legs.length > 0 && legs.every((l) => !/\d{6}[CP]\d{8}$/.test(l.symbol.replace(/\s+/g, "")));
   // "Automanage on fill": the default comes from Settings, Automation. The Profit target rule
   // then closes the trade at its target (50%, 25% for straddles), at the level set there.
   const [manage, setManage] = useState(false);
@@ -691,6 +693,11 @@ export default function OrderTicket({
               <label>
                 <input type="radio" checked={duration === "GTC"} onChange={() => setDuration("GTC")} /> GTC
               </label>
+              {sharesOnly || duration === "GTC_EXT" ? (
+                <label title="Good till cancelled, and working before and after the regular session too (EXTO). A limit away from the market rests until it is reached.">
+                  <input type="radio" checked={duration === "GTC_EXT"} onChange={() => setDuration("GTC_EXT")} /> GTC + extended hours (EXTO)
+                </label>
+              ) : null}
               {spec.intent === "open" ? (
                 <label
                   title={
@@ -884,6 +891,13 @@ export default function OrderTicket({
               </details>
             ) : null}
 
+            {spec.replaces !== undefined || (confirming && toCopy.length) ? (
+              <p className="ticket-replacing">
+                {spec.replaces !== undefined ? `Replacing order #${spec.replaces}` : null}
+                {spec.replaces !== undefined && confirming && toCopy.length ? " · " : null}
+                {confirming && toCopy.length ? `Copies: ${copyText}` : null}
+              </p>
+            ) : null}
             <div className="ticket-actions">
               <button type="button" onClick={() => onClose()}>
                 {spec.replaces !== undefined ? "Close" : "Cancel"}
@@ -897,7 +911,7 @@ export default function OrderTicket({
                   title="Cancel the working order; the window closes"
                 >
                   {cancelConfirm
-                    ? `Cancel #${spec.replaces}${live ? " at Schwab" : ""}?`
+                    ? `Cancel it${live ? " at Schwab" : ""}?`
                     : "Cancel order"}
                 </button>
               ) : null}
@@ -912,11 +926,11 @@ export default function OrderTicket({
                   {busy
                     ? "Checking…"
                     : confirming
-                      ? `Place, and send copies to Schwab: ${copyText}`
+                      ? "Place, and send copies"
                       : toCopy.length
-                        ? `Place simulated order + ${toCopy.length} ${toCopy.length === 1 ? "copy" : "copies"}`
+                        ? `Place + ${toCopy.length} ${toCopy.length === 1 ? "copy" : "copies"}`
                         : spec.replaces !== undefined
-                          ? `Replace order #${spec.replaces}`
+                          ? "Replace order"
                           : "Place simulated order"}
                 </button>
               ) : liveBlocks.length ? (
@@ -932,11 +946,11 @@ export default function OrderTicket({
                   {busy
                     ? "Sending…"
                     : confirming
-                      ? `${spec.replaces !== undefined ? `Replace #${spec.replaces} at Schwab` : "Send to Schwab"}: ${netLabel(limit)}${toCopy.length ? ` · copies: ${copyText}` : ""}`
+                      ? `${spec.replaces !== undefined ? "Replace at Schwab" : "Send to Schwab"}: ${netLabel(limit)}`
                       : toCopy.length
-                        ? `Place live order + ${toCopy.length} ${toCopy.length === 1 ? "copy" : "copies"}`
+                        ? `Place live + ${toCopy.length} ${toCopy.length === 1 ? "copy" : "copies"}`
                         : spec.replaces !== undefined
-                          ? `Replace order #${spec.replaces}`
+                          ? "Replace order"
                           : "Place live order"}
                 </button>
               )}

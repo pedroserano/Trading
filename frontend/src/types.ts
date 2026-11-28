@@ -324,7 +324,7 @@ export interface Preview {
   multiplier?: number;
   prices: { natural: number | null; mid: number | null; far: number | null };
   limit_net: number | null;
-  duration: "DAY" | "GTC";
+  duration: "DAY" | "GTC" | "GTC_EXT";
   legs: {
     symbol: string;
     instruction: string;
@@ -376,7 +376,7 @@ export interface SimOrder {
   legs: OrderLeg[];
   units: number;
   limit_net: number;
-  duration: "DAY" | "GTC";
+  duration: "DAY" | "GTC" | "GTC_EXT";
   fill_net: number | null;
   filled_at: number | null;
   reason: string | null;

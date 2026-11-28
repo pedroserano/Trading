@@ -80,7 +80,7 @@ function WorkingCompact({
             </button>
           </div>
           <div className="work-legs">
-            {legsLine(o.legs)} · {o.duration}
+            {legsLine(o.legs)} · {o.duration === "GTC_EXT" ? "GTC EXTO" : o.duration}
           </div>
         </li>
       ))}
@@ -362,7 +362,7 @@ function OrderTable({
               <td className="l">{o.id}</td>
               <td className="l">
                 <span className="sym-inline">{o.underlying}</span>
-                {[o.intent, o.strategy, o.duration].filter(Boolean).join(" · ")}
+                {[o.intent, o.strategy, o.duration === "GTC_EXT" ? "GTC EXTO" : o.duration].filter(Boolean).join(" · ")}
                 {o.account_name ? <span className="acct-tag">{o.account_name}</span> : null}
                 {o.placed_by_key ? (
                   <span className="badge ai" title="Placed through the app's API with this key (Settings, Connection, AI access)">
