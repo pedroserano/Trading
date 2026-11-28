@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import chain as chain_mod
-from . import dividends, plain, portfolio_view, targets
+from . import dividends, plain, portfolio_view, setups, targets
 from .automation import LEVELS, Action, _hm, level_of, scan_lapsed
 from .correlation import Correlations, big_underlyings
 from .earnings import sessions_until
@@ -118,6 +118,9 @@ DEFAULTS = {
     "fade_day_ratio": 3.0,  # times the usual day's move, when no expected move was recorded
     "max_bp_day": 0.10,  # buying power the scanner may add in one day, share of net liq
     "scan_every": 0,  # minutes between scans after the scan time (0: once a day)
+    # Setups (setups.py): a jade lizard, reverse jade lizard or front ratio in place of the
+    # strangle when the price action and skew fit. Each has its own switch.
+    **setups.SETUP_DEFAULTS,
 }
 # Presets for Settings: the settings that decide how much and how boldly the scanner sells.
 # Applying one sets these and leaves the rest (levels, time, contracts, filters) as they are;
@@ -255,6 +258,12 @@ FIELDS = [
     ("move_sigma", "Price extreme: move vs expected, at least", 0.5, 5, "float", "σ"),
     ("day_ratio", "Price extreme: today's move, at least", 1, 10, "float", "× average"),
     ("tilt_delta", "At an extreme, the favoured side's short strike at", 0.1, 0.5, "delta", "Δ"),
+    ("lizard_delta", "Jade lizards: the short strikes at", 0.1, 0.5, "delta", "Δ"),
+    ("lizard_max_skew", "Jade lizard: put skew at most (calls rich)", -20, 20, "float", "vol pts"),
+    ("ratio_long_delta", "Front ratios: the long at", 0.15, 0.6, "delta", "Δ"),
+    ("ratio_short_delta", "Front ratios: the two shorts at", 0.05, 0.4, "delta", "Δ"),
+    ("grind_move", "Grind: a 20-session move of at least", 0.5, 30, "percent", "%"),
+    ("grind_max_day", "Grind: no day over", 1, 10, "float", "× the average day"),
 ]
 FUNDS = {"ETF", "ETN", "COLLECTIVE_INVESTMENT", "INDEX", "MUTUAL_FUND"}
 
@@ -315,6 +324,8 @@ def parse_form(
         out["avoid_through_earnings"] = form.get("avoid_through_earnings") in ("on", "true", "1")
         out["earnings_play"] = form.get("earnings_play") in ("on", "true", "1")
         out["fade"] = form.get("fade") in ("on", "true", "1")
+        for key in setups.SWITCHES:
+            out[key] = form.get(key) in ("on", "true", "1")
     if form.get("earnings_play_risk") in ("defined", "undefined"):
         out["earnings_play_risk"] = form["earnings_play_risk"]
     if form.get("earnings_inside") in ("skip", "defined"):
@@ -391,6 +402,7 @@ def scan_fields(
         "avoid_through_earnings",
         "earnings_play",
         "fade",
+        *setups.SWITCHES,
     ):
         out[key] = plain.Field("check", s[key], d[key])
     return out
@@ -440,8 +452,10 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "Once a day at ⟦scan_time⟧ ET, then again every ⟦scan_every⟧ minutes until "
                 "the close (0: once a day), and whenever you tap Scan now.",
                 "Simulated account: SPY and your ⟦link:watchlist|watchlist⟧. " + live_line,
-                "It opens strangles, iron condors, and one-sided puts or calls (or their "
-                "spreads). Ratios, jade lizards and the rest are yours to open by hand.",
+                "It opens strangles, iron condors, one-sided puts or calls (or their "
+                "spreads), and, when the chart fits, jade lizards, reverse jade lizards and "
+                "front ratios (step 6b). Butterflies, calendars and the rest are yours to open "
+                "by hand.",
             ],
         ),
         (
@@ -530,6 +544,28 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "Leaning for the portfolio or your bias: the favoured side sold closer, at "
                 "⟦tilt_delta⟧ delta.",
                 "Probability of profit at least ⟦min_pop⟧%.",
+            ],
+        ),
+        (
+            "6b. Setups: the trade that fits the chart (tastylive)",
+            [
+                "Where a strangle would be allowed (IV rank ⟦undefined_ivr⟧ or more, no reason "
+                "for defined risk only), these replace it when they fit, and say why on the "
+                "card. When one cannot be built for its credit, the usual trade opens instead.",
+                "⟦?setup_lizard⟧ Jade lizard, bullish: near its lows (a price extreme, down) "
+                "with calls rich, put skew at most ⟦lizard_max_skew⟧ points. A short put and a "
+                "short call spread at ⟦lizard_delta⟧ delta, for more than the spread is wide: "
+                "no risk to the upside.",
+                "⟦?setup_reverse_lizard⟧ Reverse jade lizard, bearish: near its highs with "
+                "puts dear, put skew ⟦steep_skew⟧ points or more. A short call and a short put "
+                "spread, for more than the spread is wide: no risk to the downside.",
+                "⟦?setup_put_ratio⟧ Put front ratio (1×2): grinding slowly lower (a "
+                "20-session move of ⟦grind_move⟧% or more, no day over ⟦grind_max_day⟧× the "
+                "average, realized volatility under implied) with steep put skew. One long put "
+                "at ⟦ratio_long_delta⟧ delta, two short at ⟦ratio_short_delta⟧, for a credit: "
+                "no risk to the upside.",
+                "⟦?setup_call_ratio⟧ Call front ratio (1×2): grinding slowly higher. The same "
+                "with calls, for a credit: no risk to the downside.",
             ],
         ),
         (
@@ -1130,6 +1166,20 @@ class Scanner:
                     tilt, source = bias_in, "bias"
                 else:
                     tilt, source = None, None
+                # A setup that fits the chart replaces the strangle (setups.py).
+                setup, setup_note = None, None
+                if strangle and not play and not fade:
+                    gr = setups.grind(vol.get("closes") or [], vol["iv30"], vol["hv"], s)
+                    picked = setups.classify(ext, gr, vol["skew"], s)
+                    if picked and not (
+                        band_out and lean_on and setups.SETUP_TILT[picked[0]] != band_out
+                    ):
+                        s_legs, s_label = setups.build(picked[0], rows, s, nearest_delta, _mid)
+                        if s_legs:
+                            setup = (picked[0], picked[1], s_legs, s_label)
+                            tilt, source = setups.SETUP_TILT[picked[0]], "setup"
+                        else:
+                            setup_note = s_label
                 leaned = source in ("band", "bias")
                 # An earnings play is a quarter size and only for spare capital (The Unlucky
                 # Investor's Guide to Options Trading: binary events "exceptionally small").
@@ -1144,7 +1194,9 @@ class Scanner:
                 attempts = [True, False] if strangle else [False]
                 legs = pv = None
                 for undefined in attempts:
-                    if tilt and source in ("extreme", "fade"):
+                    if setup and undefined:
+                        legs, label = setup[2], setup[3]
+                    elif tilt and source in ("extreme", "fade", "setup"):
                         # A sharp move: one side only, outside the
                         # expected move, so the trade does not depend on calling the turn.
                         legs, label = one_side(
@@ -1233,7 +1285,9 @@ class Scanner:
                         "dte": exp["dte"],
                         "label": label,
                         "title": label,
-                        "strategy": label.split(" ")[0] + " " + label.split(" ")[1]
+                        "strategy": setups.SETUP_NAMES[setup[0]]
+                        if setup and strangle
+                        else label.split(" ")[0] + " " + label.split(" ")[1]
                         if label.startswith(
                             ("Short put", "Short call", "Put spread", "Call spread")
                         )
@@ -1284,7 +1338,12 @@ class Scanner:
                     volatility += f"; VIX {vix:.0f}: defined risk only"
                 candidates[-1]["sector"] = sector
                 candidates[-1]["volatility"] = volatility
-                if tilt:
+                if setup and strangle:
+                    candidates[-1]["setup"] = setup[0]
+                    # The trade on its own line; its credit and why it fits below.
+                    candidates[-1]["title"] = label.split(": ")[0]
+                    candidates[-1]["label"] = f"{label}. Why: {setup[1]}"
+                elif tilt:
                     lean = "bullish" if tilt == "down" else "bearish"
                     if leaned:
                         why_lean = targets.lean_reason(bands)
@@ -1293,6 +1352,8 @@ class Scanner:
                     else:
                         why_lean = "against the move: " + "; ".join(ext["reasons"])
                     candidates[-1]["label"] = f"{label}, tilted {lean}: {why_lean}"
+                # A setup that fit the chart but not its credit: said on the card, apart.
+                candidates[-1]["setup_note"] = setup_note
                 if push:
                     candidates[-1]["label"] += f". Warning: {push}"
                 div = dividends.info(quotes.get(sym), now.date(), sym)
@@ -1727,6 +1788,7 @@ class Scanner:
                 "skew": skew(rows),
                 "caution": caution,
                 "fade": fade,
+                "closes": closes,
             },
         )
 

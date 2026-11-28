@@ -1,0 +1,210 @@
+"""Scanner setups: the trade that fits the price action and the skew, tastylive style.
+
+The scanner opens a strangle or an iron condor by default. When the picture fits one of
+these, it opens that instead (each has its own switch in the scanner's settings):
+
+- Jade lizard (bullish): the price near its lows (a price extreme, down), IV rank high, and
+  calls priced rich against puts (flat or call skew), so a short put plus a short call
+  spread takes in more than the spread is wide: no risk to the upside.
+- Reverse jade lizard (bearish): the price near its highs (extreme, up), puts dear (steep put
+  skew); a short call plus a short put spread for more than the spread's width: no risk to
+  the downside.
+- Put front ratio (1x2): the price grinding slowly lower, put skew steep; one long put and
+  two further out of the money, for a credit: no risk to the upside, and the most is made at
+  the short strike, where a slow grind carries it.
+- Call front ratio (1x2): the price grinding slowly higher; the same with calls, for a credit:
+  no risk to the downside.
+
+A grind: over the last 20 sessions the price moved at least grind_move one way, no single day
+was over grind_max_day times the average day's move (no shocks), and realized volatility is
+under implied (the market is calm about it).
+
+Every setup is undefined risk on one side, so it needs what a strangle needs (IV rank at
+least undefined_ivr and no reason for defined risk only). A setup that cannot be built for its
+credit condition falls back to the usual trade, with the reason in the scan's notes.
+"""
+
+import math
+
+SETUP_NAMES = {
+    "lizard": "Jade lizard",
+    "reverse_lizard": "Reverse jade lizard",
+    "put_ratio": "Put front ratio",
+    "call_ratio": "Call front ratio",
+}
+# tilt as the scanner uses it: "down" (the price fell: a bullish lean), "up" (bearish).
+SETUP_TILT = {"lizard": "down", "reverse_lizard": "up", "put_ratio": "down", "call_ratio": "up"}
+
+SETUP_DEFAULTS = {
+    "setup_lizard": True,
+    "setup_reverse_lizard": True,
+    "setup_put_ratio": True,
+    "setup_call_ratio": True,
+    "lizard_delta": 0.30,  # the short put (jade lizard) or short call (reverse) and the
+    # short strike of the spread
+    "lizard_max_skew": 2.0,  # put less call IV at 25 delta, at most: calls rich enough
+    "ratio_long_delta": 0.30,
+    "ratio_short_delta": 0.18,
+    "grind_move": 0.03,  # 20-session move, at least
+    "grind_max_day": 2.5,  # no day over this many times the average day
+}
+SWITCHES = ("setup_lizard", "setup_reverse_lizard", "setup_put_ratio", "setup_call_ratio")
+GRIND_SESSIONS = 20
+
+
+def grind(closes: list, iv30: float | None, hv: float | None, s: dict) -> dict | None:
+    """A slow, steady move over the last 20 sessions: {direction, move, biggest_day} or None.
+    closes: (date, close) pairs, oldest first."""
+    values = [c for _, c in closes if c and c > 0][-(GRIND_SESSIONS + 1) :]
+    if len(values) < GRIND_SESSIONS + 1:
+        return None
+    move = values[-1] / values[0] - 1
+    if abs(move) < s["grind_move"]:
+        return None
+    rets = [math.log(b / a) for a, b in zip(values, values[1:], strict=False)]
+    avg = sum(abs(r) for r in rets) / len(rets)
+    biggest = max(abs(r) for r in rets)
+    if avg <= 0 or biggest > s["grind_max_day"] * avg:
+        return None
+    if iv30 is not None and hv is not None and hv >= iv30:
+        return None
+    return {
+        "direction": "up" if move > 0 else "down",
+        "move": round(move, 4),
+        "biggest_day": round(biggest / avg, 2),
+    }
+
+
+def classify(
+    ext: dict | None, gr: dict | None, sk: float | None, s: dict
+) -> tuple[str, str] | None:
+    """(setup key, why) for the first setup that fits and is switched on, else None. A price
+    extreme comes first (a lizard against the move), then a grind (a ratio with it)."""
+    direction = (ext or {}).get("direction")
+    reasons = "; ".join((ext or {}).get("reasons") or [])
+    if direction == "down" and s.get("setup_lizard") and sk is not None:
+        if sk <= s["lizard_max_skew"]:
+            return "lizard", (
+                f"near its lows ({reasons}), calls rich: put skew {sk:+.1f} at 25Δ"
+                if reasons
+                else f"near its lows, calls rich: put skew {sk:+.1f} at 25Δ"
+            )
+    if direction == "up" and s.get("setup_reverse_lizard") and sk is not None:
+        if sk >= s["steep_skew"]:
+            return "reverse_lizard", (
+                f"near its highs ({reasons}), puts dear: put skew {sk:+.1f} at 25Δ"
+                if reasons
+                else f"near its highs, puts dear: put skew {sk:+.1f} at 25Δ"
+            )
+    if gr and not direction:
+        steady = (
+            f"grinding {'higher' if gr['direction'] == 'up' else 'lower'}: "
+            f"{gr['move']:+.1%} over {GRIND_SESSIONS} sessions, no day over "
+            f"{gr['biggest_day']:g}× the average"
+        )
+        if gr["direction"] == "down" and s.get("setup_put_ratio"):
+            if sk is None or sk >= s["steep_skew"]:
+                return "put_ratio", steady + (f", put skew {sk:+.1f}" if sk is not None else "")
+        if gr["direction"] == "up" and s.get("setup_call_ratio"):
+            return "call_ratio", steady
+    return None
+
+
+def build(key: str, rows: list[dict], s: dict, nearest_delta, mid) -> tuple[list | None, str]:
+    """Legs for one unit of the setup, or None and why it cannot be built for its credit
+    condition. nearest_delta and mid are the scanner's own helpers."""
+    if key in ("lizard", "reverse_lizard"):
+        d = s["lizard_delta"]
+        sp = nearest_delta(rows, "put", d)
+        sc = nearest_delta(rows, "call", d)
+        if not sp or not sc or sp["strike"] >= sc["strike"]:
+            return None, "no strikes near the target delta"
+        if key == "lizard":
+            wings = sorted(
+                (
+                    r
+                    for r in rows
+                    if r["strike"] > sc["strike"] and (r.get("call") or {}).get("symbol")
+                ),
+                key=lambda r: r["strike"],
+            )
+            naked, short, side = sp["put"], sc["call"], "call"
+        else:
+            wings = sorted(
+                (
+                    r
+                    for r in rows
+                    if r["strike"] < sp["strike"] and (r.get("put") or {}).get("symbol")
+                ),
+                key=lambda r: -r["strike"],
+            )
+            naked, short, side = sc["call"], sp["put"], "put"
+        base = [mid(naked), mid(short)]
+        if any(p is None for p in base):
+            return None, "no prices for the short strikes"
+        short_strike = sc["strike"] if key == "lizard" else sp["strike"]
+        best = None
+        # The widest wing that still leaves the credit above the width: the most protection
+        # for no risk on that side. Narrow first, keep the last that fits.
+        for w in wings:
+            lp = mid(w[side])
+            if lp is None:
+                continue
+            width = abs(w["strike"] - short_strike)
+            credit = base[0] + base[1] - lp
+            if credit > width:
+                best = (w, width, credit)
+        if best is None:
+            w = wings[0] if wings else None
+            if w is None or mid(w[side]) is None:
+                return None, "no wing to buy"
+            width = abs(w["strike"] - short_strike)
+            credit = base[0] + base[1] - mid(w[side])
+            return None, (
+                f"{SETUP_NAMES[key]}: credit {credit:.2f} is under the {width:g} spread's width, "
+                f"so it would carry {'upside' if key == 'lizard' else 'downside'} risk"
+            )
+        w, width, credit = best
+        if key == "lizard":
+            legs = [
+                {"symbol": sp["put"]["symbol"], "quantity": -1, "effect": "open"},
+                {"symbol": sc["call"]["symbol"], "quantity": -1, "effect": "open"},
+                {"symbol": w["call"]["symbol"], "quantity": 1, "effect": "open"},
+            ]
+            label = f"Jade lizard {sp['strike']:g}P / {sc['strike']:g}-{w['strike']:g}C"
+        else:
+            legs = [
+                {"symbol": w["put"]["symbol"], "quantity": 1, "effect": "open"},
+                {"symbol": sp["put"]["symbol"], "quantity": -1, "effect": "open"},
+                {"symbol": sc["call"]["symbol"], "quantity": -1, "effect": "open"},
+            ]
+            label = f"Reverse jade lizard {w['strike']:g}-{sp['strike']:g}P / {sc['strike']:g}C"
+        risk = "upside" if key == "lizard" else "downside"
+        return legs, f"{label}: credit {credit:.2f} > {width:g} width, no {risk} risk"
+    side = "put" if key == "put_ratio" else "call"
+    lg = nearest_delta(rows, side, s["ratio_long_delta"])
+    sh = nearest_delta(rows, side, s["ratio_short_delta"])
+    if not lg or not sh:
+        return None, "no strikes near the target delta"
+    further = sh["strike"] < lg["strike"] if side == "put" else sh["strike"] > lg["strike"]
+    if not further:
+        return None, "the short strike is not further out than the long"
+    pl, ps = mid(lg[side]), mid(sh[side])
+    if pl is None or ps is None:
+        return None, "no prices for the ratio's strikes"
+    credit = 2 * ps - pl
+    letter = "P" if side == "put" else "C"
+    if credit <= 0:
+        return None, (
+            f"{SETUP_NAMES[key]}: {lg['strike']:g}/{sh['strike']:g}{letter} 1x2 is a "
+            f"{-credit:.2f} debit, not a credit"
+        )
+    legs = [
+        {"symbol": lg[side]["symbol"], "quantity": 1, "effect": "open"},
+        {"symbol": sh[side]["symbol"], "quantity": -2, "effect": "open"},
+    ]
+    risk = "upside" if side == "put" else "downside"
+    return legs, (
+        f"{SETUP_NAMES[key]} {lg['strike']:g}/{sh['strike']:g}{letter} 1x2: "
+        f"credit {credit:.2f}, no {risk} risk"
+    )

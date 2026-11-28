@@ -363,6 +363,21 @@ async def test_a_price_extreme_tilts_the_trade_and_ranks_first():
     assert c["tilt"] is None and c["label"].startswith("Strangle 570/610 (IV rank")
 
 
+@pytest.mark.anyio
+async def test_a_setup_that_fits_the_chart_but_not_its_credit_falls_back_and_says_so():
+    scanner, _, _ = harness({"shock_day_ratio": 1000})
+    scanner.history = History([600 - i * 0.05 for i in range(250)])
+    scanner.source = QuoteSource({"SPY": "ETF", "XLE": "ETF"}, 585.0, -2.5)
+    (c,) = (await scanner.scan("sim", act=False))["candidates"]
+    # Near its lows with flat skew: a jade lizard fits, but the fake chain's 5-wide call
+    # spread pays less than its width, so the usual bullish trade opens instead.
+    assert "Jade lizard" in c["setup_note"] and "under the 5 spread's width" in c["setup_note"]
+    assert c["tilt"] == "down" and not c.get("setup")
+    scanner.store.settings[sc.SETTINGS_KEY] = {"setup_lizard": False, "shock_day_ratio": 1000}
+    (c,) = (await scanner.scan("sim", act=False))["candidates"]
+    assert c["setup_note"] is None
+
+
 def test_scanner_map_follows_the_settings():
     from app import scanner as scan_mod
 
@@ -943,3 +958,27 @@ async def test_finds_and_their_proposals_are_cleared_once_the_date_changes():
     await auto.tick()
     assert [p["status"] for p in (await auto.load())["proposals"]] == ["expired"]
     assert (await auto.view())["proposals"] == []
+
+
+@pytest.mark.anyio
+async def test_a_setup_that_builds_replaces_the_trade(monkeypatch):
+    from app import setups
+    from app.options import option_symbol
+
+    def lizard(key, rows_, s, nd, mid):
+        return [
+            {"symbol": option_symbol("SPY", EXP, "P", 570), "quantity": -1, "effect": "open"},
+            {"symbol": option_symbol("SPY", EXP, "C", 610), "quantity": -1, "effect": "open"},
+            {"symbol": option_symbol("SPY", EXP, "C", 615), "quantity": 1, "effect": "open"},
+        ], "Jade lizard 570P / 610-615C: credit 5.10 > 5 width, no upside risk"
+
+    monkeypatch.setattr(setups, "build", lizard)
+    scanner, _, _ = harness({"shock_day_ratio": 1000})
+    scanner.history = History([600 - i * 0.05 for i in range(250)])
+    scanner.source = QuoteSource({"SPY": "ETF", "XLE": "ETF"}, 585.0, -2.5)
+    (c,) = (await scanner.scan("sim", act=False))["candidates"]
+    assert c["setup"] == "lizard" and c["strategy"] == "Jade lizard"
+    assert c["title"] == "Jade lizard 570P / 610-615C"
+    detail = sc._detail(c)
+    assert "no upside risk" in detail and "near its lows" in detail
+    assert c["view"] == "bullish" and len(c["body"]["legs"]) == 3

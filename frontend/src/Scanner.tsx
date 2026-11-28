@@ -25,6 +25,10 @@ type Candidate = {
   proposal_id?: string | null;
   view?: string | null;
   play?: string | null;
+  /** The setup this trade is (jade lizard, a front ratio), when the chart fit one. */
+  setup?: string | null;
+  /** A setup the chart fit but that could not be built for its credit. */
+  setup_note?: string | null;
 };
 
 function dur(s: number): string {
@@ -291,6 +295,9 @@ export default function Scanner() {
                 </div>
                 {c.title && c.detail ? (
                   <div className="find-detail">{c.detail}</div>
+                ) : null}
+                {c.setup_note ? (
+                  <div className="find-detail dim-text">Considered: {c.setup_note}; the usual trade instead.</div>
                 ) : null}
               </li>
             );
