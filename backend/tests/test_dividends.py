@@ -71,7 +71,7 @@ def test_at_risk_only_in_the_money_short_calls_with_little_time_value():
 
 def test_automanage_rule_acts_on_the_flag():
     s = merged_settings({})
-    assert s["levels"]["dividend"] == "notify"
+    assert s["levels"]["dividend"] == "propose"
     st = strat(flags=["dividend"])
     st["flags"][0]["act_by"] = "2026-12-17"
     acts = decide(st, 600, Rules(), s, ALL)

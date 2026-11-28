@@ -198,15 +198,16 @@
     </div>
   <details class="advanced" id="auto-rules">
   <summary><b>Each rule's level and numbers</b></summary>
-  <p class="dim small">The header's Auto switch sits above these: Off stops every rule, Propose
-    lets none go past Propose, On runs each at the level set here.</p>
+  <p class="dim small">The header's switch sits above these: Off stops every rule, Propose only
+    lets none go past Propose, As set runs each at the level set here. "What runs by itself
+    now" above shows the result.</p>
   <form method="post" action="/automation/settings" class="plain-form">
     <input type="hidden" name="_form" value="automation">
     {% call group("How automanage looks after a trade") %}
       <p class="dim small">For every trade with Automanage ticked on Positions. Change any
         number, choice or box right in the text; underlined values are set on another tab and
-        open it. Levels: Off does nothing, Notify sends a message, Propose waits for your tap,
-        Auto places the order.</p>
+        open it. Levels: Off does nothing, Propose sends a message and waits for your
+        tap, Auto places the order.</p>
       <p class="steps-toggle"><button type="button" class="link steps-all">Open every step</button></p>
       {% for title, lines in auto_steps_html %}
       <details class="step"{% if loop.first %} open{% endif %}>
@@ -226,7 +227,7 @@
       <table class="rmap-levels">
         <tr><th>Rule</th>{% for a in rmap.accounts %}<th>{{ a }}</th>{% endfor %}</tr>
         {% for key, name, lvs in rmap.levels %}
-        <tr class="{{ 'off' if rmap.level_of[key] == 'off' else '' }}"><td>{{ name }}{% if key == 'tested' and rmap.itm_muted %} <span class="warn-note">· in-the-money rolls only notify at Notify</span>{% endif %}</td>{% for lv in lvs %}<td>{{ lv|capitalize }}</td>{% endfor %}</tr>
+        <tr class="{{ 'off' if rmap.level_of[key] == 'off' else '' }}"><td>{{ name }}</td>{% for lv in lvs %}<td>{{ lv|capitalize }}</td>{% endfor %}</tr>
         {% endfor %}
       </table>
       <p class="dim small rmap-swipe">Swipe the table sideways for every rule.</p>

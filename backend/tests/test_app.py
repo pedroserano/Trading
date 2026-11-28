@@ -606,13 +606,13 @@ def test_the_env_alone_decides_schwab_orders_and_each_account_has_its_own_levels
         # Each account's own levels: Schwab at Auto leaves the simulated level alone.
         c.post(
             "/automation/settings",
-            data={"_form": "automation", "level_profit": "notify", "live_level_profit": "auto"},
+            data={"_form": "automation", "level_profit": "off", "live_level_profit": "auto"},
         )
         assert c.get("/api/automation?account=live").json()["settings"]["levels"]["profit"] == (
             "auto"
         )
         assert c.get("/api/automation?account=sim").json()["settings"]["levels"]["profit"] == (
-            "notify"
+            "off"
         )
     store = MemoryStore()
     allowed = settings.model_copy(update={"live_trading": True})
@@ -722,8 +722,13 @@ def test_what_runs_by_itself_counts_rules_on_auto_and_links_to_them(settings):
     with make_client(settings, FakeSchwab(connected=True)) as c:
         login(c)
         page = c.get("/connect").text
-        assert '1 rule on Auto (see <a href="#/settings/auto-rules">automation</a>)' in page
-        assert "rules at Auto" not in page
+        # The simulated account: one rule at Auto, the rest at Propose.
+        assert (
+            'rules running: 1 auto · 9 propose (see <a href="#/settings/auto-rules">'
+            "automation</a>)" in page
+        )
+        # Schwab without LIVE_AUTO: everything runs at Propose, and the page says why.
+        assert "rules running: All propose" in page
 
 
 def test_the_header_auto_switch_on_schwab_follows_the_env_only(settings):

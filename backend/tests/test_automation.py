@@ -819,9 +819,8 @@ def test_rules_map_follows_the_settings():
     rows = {row[0]: row for row in m2["trades"]}
     assert rows["Ratio 1×2"][1] == "20% of width + credit"
     assert "furthest strike" in rows["Short put / call"][4]
-    assert m2["itm_muted"]  # rolls set up, but the Tested level only notifies
     m3 = auto.rules_map(Rules(), {**on, "levels": {**on["levels"], "tested": "propose"}})
-    assert not m3["itm_muted"] and m3["level_of"]["tested"] == "propose"
+    assert m3["level_of"]["tested"] == "propose"
 
 
 @pytest.mark.anyio
@@ -982,12 +981,13 @@ def test_each_account_runs_its_own_levels_and_old_settings_carry_over():
     # Propose; the simulated account keeps the saved levels.
     s = auto.merged_settings({"levels": {"profit": "auto", "dte": "notify"}})
     assert s["levels"]["profit"] == "auto" and s["levels_live"]["profit"] == "propose"
-    assert s["levels_live"]["dte"] == "notify"
+    # Notify is gone: saved as Notify, it runs at Propose (which also sends the message).
+    assert s["levels_live"]["dte"] == "propose" and s["levels"]["dte"] == "propose"
     s["levels_live"]["profit"] = "auto"
     assert auto.as_run(s, live_auto=False)["levels_live"]["profit"] == "propose"
     assert auto.as_run(s, live_auto=True)["levels_live"]["profit"] == "auto"
     h = Harness([], QUOTES)
-    assert h.svc.levels(s)["dte"] == "notify"
+    assert h.svc.levels(s)["dte"] == "propose"
     h.svc.account, h.svc.max_level = "live", "auto"
     assert h.svc.levels(s)["profit"] == "auto"
     s["levels"]["profit"] = "off"
@@ -1332,3 +1332,33 @@ async def test_roll_with_no_expiration_in_the_window_closes_instead():
     )
     assert body["intent"] == "close"
     assert [x["effect"] for x in body["legs"]] == ["close"]
+
+
+def test_effective_levels_say_what_runs_and_why():
+    own = {"profit": "auto", "dte": "propose", "loss": "off"}
+    as_set = auto.effective_levels(own, "auto", "auto", "sim")
+    assert {r: e["runs"] for r, e in as_set.items()} == own
+    assert auto.effective_summary(as_set) == "1 auto · 1 propose"
+    held = auto.effective_levels(own, "propose", "auto", "sim")
+    assert held["profit"] == {
+        "set": "auto",
+        "runs": "propose",
+        "why": "the header switch is Propose only",
+    }
+    assert auto.effective_summary(held) == "2 propose"
+    live = auto.effective_levels(own, "auto", "propose", "live")
+    assert "LIVE_AUTO" in live["profit"]["why"]
+    off = auto.effective_levels(own, "off", "auto", "sim")
+    assert auto.effective_summary(off) == "Off" and off["loss"]["why"] is None
+    assert auto.effective_summary(
+        auto.effective_levels({"a": "propose"}, "auto", "auto", "sim")
+    ) == ("All propose")
+
+
+def test_saved_notify_levels_become_propose():
+    s = auto.merged_settings(
+        {"levels": {"tested": "notify"}, "levels_by_account": {"x": {"loss": "notify"}}}
+    )
+    assert s["levels"]["tested"] == "propose"
+    assert s["levels_by_account"]["x"]["loss"] == "propose"
+    assert "notify" not in auto.LEVELS

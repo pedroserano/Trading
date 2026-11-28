@@ -931,11 +931,10 @@ def test_each_schwab_account_has_its_own_levels_scanner_level_and_limits(client)
     assert 'id="l-symbols-live-5678"' in page and "Save Individual limits" in page
     client.post(
         "/automation/settings",
-        data={"_form": "automation", "acct_live-5678_level_dte": "notify"},
+        data={"_form": "automation", "acct_live-5678_level_dte": "off"},
     )
     assert (
-        client.get("/api/automation?account=live-5678").json()["settings"]["levels"]["dte"]
-        == "notify"
+        client.get("/api/automation?account=live-5678").json()["settings"]["levels"]["dte"] == "off"
     )
     assert client.get("/api/automation?account=live").json()["settings"]["levels"]["dte"] == (
         "propose"
@@ -946,8 +945,8 @@ def test_each_schwab_account_has_its_own_levels_scanner_level_and_limits(client)
         client.get("/api/automation?account=live-5678").json()["settings"]["levels"]["profit"]
         == "propose"
     )
-    client.post("/scanner/settings", data={"level_acct_live-5678": "notify"})
-    assert client.get("/api/scanner?account=live-5678").json()["level"] == "notify"
+    client.post("/scanner/settings", data={"level_acct_live-5678": "propose"})
+    assert client.get("/api/scanner?account=live-5678").json()["level"] == "propose"
     assert client.get("/api/scanner?account=live").json()["level"] == "off"
     client.post("/live/settings", data={"account": "live-5678", "symbols": "QQQ IWM"})
     page = client.get("/connect").text

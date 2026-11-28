@@ -7,9 +7,9 @@ condor collecting at least a third of its width otherwise, in the monthly expira
 single stocks without a known earnings date (the earnings buffer), underlyings already
 traded, and trades that would take too much buying power.
 
-What it finds goes through the same levels as automanage: Notify, Propose (waits for a tap)
-or Auto (simulated account only; live stops at Propose). Every order uses the same ticket,
-guards and preview as a manual one.
+What it finds goes through the same levels as automanage: Propose (a message, and the order
+waits for a tap) or Auto (simulated account only; live stops at Propose). Every order uses
+the same ticket, guards and preview as a manual one.
 """
 
 import asyncio
@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from . import chain as chain_mod
 from . import dividends, plain, portfolio_view, targets
-from .automation import LEVELS, Action, _hm, scan_lapsed
+from .automation import LEVELS, Action, _hm, level_of, scan_lapsed
 from .correlation import Correlations, big_underlyings
 from .earnings import sessions_until
 from .extremes import compute as compute_extreme
@@ -270,6 +270,12 @@ def account_level(s: dict, account: str) -> str:
 def merged(saved: dict | None) -> dict:
     s = copy.deepcopy(DEFAULTS)
     s.update({k: v for k, v in (saved or {}).items() if k in DEFAULTS})
+    # Notify became Propose (automation.level_of).
+    for k in ("level_sim", "level_live"):
+        s[k] = level_of(s[k]) or DEFAULTS[k]
+    s["level_by_account"] = {
+        a: level_of(v) for a, v in (s.get("level_by_account") or {}).items() if level_of(v)
+    }
     return s
 
 
@@ -327,7 +333,7 @@ def parse_form(
     return out
 
 
-LEVEL_LABELS = {"off": "Off", "notify": "Notify", "propose": "Propose", "auto": "Auto"}
+LEVEL_LABELS = {"off": "Off", "propose": "Propose", "auto": "Auto"}
 EARNINGS_INSIDE = [("skip", "skip the stock"), ("defined", "allow only a defined-risk spread")]
 PLAY_RISK = [("defined", "an iron condor"), ("undefined", "a strangle")]
 
@@ -420,7 +426,7 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
         (
             "1. Which accounts, and what it does with a trade",
             [
-                "⟦levels:scan⟧. Notify sends a message, Propose waits for your tap, Auto "
+                "⟦levels:scan⟧. Propose sends a message and waits for your tap, Auto "
                 "places the order (a Schwab account only with LIVE_AUTO=true in .env).",
                 "⟦?automanage_new⟧ Switch automanage on for each new trade once it fills, "
                 "managed with the view it was opened with.",
@@ -1742,12 +1748,6 @@ class Scanner:
                 f"IV rank {c['ivr']:.0f}: {c['label']}, {c['expiration']} ({c['dte']} DTE), "
                 f"about {abs(c['mid'] or 0):.2f} credit"
             )
-            if level == "notify":
-                if await auto._notify(key, f"Scanner: {title}", reason):
-                    auto._log(None, "scan", f"Found: {title}: {reason}")
-                    await auto._save()
-                    return f"notify {c['symbol']}"
-                return None
             if level == "propose":
                 st["proposals"].append(
                     {

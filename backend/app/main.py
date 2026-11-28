@@ -41,6 +41,7 @@ from . import (
     signals,
     targets,
 )
+from . import automation as auto_mod
 from . import cash as cash_mod
 from . import chain as chain_mod
 from . import chains as chains_mod
@@ -2305,7 +2306,17 @@ def create_app(
     async def api_automation(account: Acct = "sim", log: bool = True):
         """log=0 leaves out the recent actions: the app's own poll never shows them."""
         known(account)
-        return await automations[account].view(log=log)
+        v = await automations[account].view(log=log)
+        scan_s = scan_mod.merged(await store.get_setting(scan_mod.SETTINGS_KEY))
+        auto = automations[account]
+        v["effective"]["scan"] = auto_mod.effective_levels(
+            {"scan": scan_mod.account_level(scan_s, account)},
+            "off" if v["paused"] else (auto.state or {}).get("mode", "auto"),
+            auto.max_level,
+            account,
+        )["scan"]
+        v["effective_summary"] = auto_mod.effective_summary(v["effective"])
+        return v
 
     async def allowed_symbols() -> dict:
         """Each Schwab account's allowed underlyings (None: any), by its name."""
@@ -2371,13 +2382,16 @@ def create_app(
                     )
             n = sum(1 for t in v["trades"].values() if t.get("enabled"))
             parts.append(f"automanage on {n} trade{'' if n == 1 else 's'}")
-            k = sum(1 for lv in v["settings"]["levels"].values() if lv == "auto")
+            eff = v["effective"]
+            lowered = sorted({e["why"] for e in eff.values() if e["why"]})
             parts.append(
                 Markup(  # noqa: S704 - only numbers and fixed words
-                    f"{k} rule{'' if k == 1 else 's'} on Auto "
+                    f"rules running: {auto_mod.effective_summary(eff)} "
                     '(see <a href="#/settings/auto-rules">automation</a>)'
                 )
             )
+            if lowered:
+                parts.append("Auto rules run lower because " + "; ".join(lowered))
             parts.append(f"scanner {scanner.level(scan_s, acct).capitalize()}")
             out.append((name, parts))
         return out

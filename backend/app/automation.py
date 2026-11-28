@@ -39,7 +39,16 @@ log = logging.getLogger(__name__)
 ET = ZoneInfo("America/New_York")
 STATE_KEY = "automation"
 SETTINGS_KEY = "automation_settings"
-LEVELS = ("off", "notify", "propose", "auto")
+LEVELS = ("off", "propose", "auto")
+
+
+def level_of(v) -> str | None:
+    """A saved level as it is now: Notify (a message only) became Propose, which also sends
+    the message and has the order ready. None: not a level."""
+    v = "propose" if v == "notify" else v
+    return v if v in LEVELS else None
+
+
 RULES = {
     "profit": "Profit target",
     "quick": "Quick profit in low IV",
@@ -59,27 +68,27 @@ DEFAULT_SETTINGS = {
     "levels": {
         "profit": "auto",
         "quick": "propose",
-        "lowloss": "notify",
+        "lowloss": "propose",
         "dte": "propose",
-        "tested": "notify",
-        "loss": "notify",
+        "tested": "propose",
+        "loss": "propose",
         "expiry": "propose",
-        "earnings": "notify",
+        "earnings": "propose",
         "eplay": "propose",
-        "dividend": "notify",
+        "dividend": "propose",
     },
     # The Schwab account's own levels: Auto is offered only with LIVE_AUTO=true in .env.
     "levels_live": {
         "profit": "propose",
-        "quick": "notify",
-        "lowloss": "notify",
+        "quick": "propose",
+        "lowloss": "propose",
         "dte": "propose",
-        "tested": "notify",
-        "loss": "notify",
+        "tested": "propose",
+        "loss": "propose",
         "expiry": "propose",
-        "earnings": "notify",
+        "earnings": "propose",
         "eplay": "propose",
-        "dividend": "notify",
+        "dividend": "propose",
     },
     # Every other Schwab account's own levels, by account key; missing: a Propose-capped copy
     # of levels_live (account_levels).
@@ -238,7 +247,13 @@ def merged_settings(saved: dict | None) -> dict:
     saved = saved or {}
     for k, v in saved.items():
         if k in ("levels", "levels_live") and isinstance(v, dict):
-            s[k].update({r: lv for r, lv in v.items() if r in RULES and lv in LEVELS})
+            s[k].update({r: level_of(lv) for r, lv in v.items() if r in RULES and level_of(lv)})
+        elif k == "levels_by_account" and isinstance(v, dict):
+            s[k] = {
+                a: {r: level_of(lv) for r, lv in own.items() if r in RULES and level_of(lv)}
+                for a, own in v.items()
+                if isinstance(own, dict)
+            }
         elif k in s:
             s[k] = v
     if "levels_live" not in saved and isinstance(saved.get("levels"), dict):
@@ -247,6 +262,41 @@ def merged_settings(saved: dict | None) -> dict:
         cap = LEVELS.index("propose")
         s["levels_live"] = {r: LEVELS[min(LEVELS.index(lv), cap)] for r, lv in s["levels"].items()}
     return s
+
+
+def effective_levels(own: dict, mode: str, max_level: str, account: str) -> dict:
+    """What each rule (or the scanner) runs at right now, after the header switch and the
+    .env cap: {rule: {"set", "runs", "why"}}. why says what lowered it (None: as set). The
+    header summary, its panel and Settings all read this, so they agree."""
+    out = {}
+    for r, lv in own.items():
+        runs, why = lv, None
+        if lv != "off" and mode == "off":
+            runs, why = "off", "the header switch is Off"
+        elif lv == "auto" and mode == "propose":
+            runs, why = "propose", "the header switch is Propose only"
+        elif lv == "auto" and max_level != "auto":
+            runs = "propose"
+            why = (
+                "Schwab: no automatic orders without LIVE_AUTO=true"
+                if account != "sim"
+                else "automatic orders are not allowed"
+            )
+        out[r] = {"set": lv, "runs": runs, "why": why}
+    return out
+
+
+def effective_summary(eff: dict) -> str:
+    """One line for the header: "3 auto · 6 propose", "All propose", "Off"."""
+    counts = {lv: sum(1 for e in eff.values() if e["runs"] == lv) for lv in LEVELS}
+    on = {lv: n for lv, n in counts.items() if n and lv != "off"}
+    if not on:
+        return "Off"
+    if len(on) == 1 and not counts["off"]:
+        return f"All {next(iter(on))}"
+    return " · ".join(
+        f"{n} {lv}" for lv, n in (("auto", on.get("auto")), ("propose", on.get("propose"))) if n
+    )
 
 
 def account_levels(settings: dict, account: str) -> dict:
@@ -400,7 +450,7 @@ def rule_hints(rules, settings: dict) -> dict[str, str]:
             "shares. All set on the Rules tab. ZEBRAs are held like shares, with no target; "
             "debit verticals and long options are not tastylive trades and are left alone. "
             "Does: closes the trade. At Auto a GTC closing order rests at that price from the "
-            "start; at Propose or Notify you hear once it is reached."
+            "start; at Propose you hear once it is reached, with the order ready."
         ),
         "quick": (
             f"When: IV rank is {settings['low_ivr']} or less and a trade has made "
@@ -1250,7 +1300,7 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             )
             + bias_note
             if settings.get("roll_ic_untested", True)
-            else "Notify",
+            else "Alert only",
             "As tested",
             "— (defined risk)",
         ),
@@ -1258,23 +1308,23 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             "Iron fly",
             f"{pct(rules.profit_target_straddle)} of credit",
             defined,
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             "— (defined risk)",
         ),
         (
             "Credit vertical",
             f"{pct(rules.profit_target)} of credit",
             defined,
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             "— (defined risk)",
         ),
         (
             "Short put / call",
             f"{pct(rules.profit_target)} of credit",
             "Roll out, same strike",
-            "Notify",
+            "Alert only",
             itm(f"Roll out, {single}"),
             loss,
         ),
@@ -1282,7 +1332,7 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             "Ratio 1×2",
             f"{pct(rules.profit_target_ratio)} of width + credit",
             out_to,
-            "Notify",
+            "Alert only",
             itm("Roll the whole ratio, same strikes"),
             f"{rules.loss_multiple:g}× max profit",
         ),
@@ -1290,7 +1340,7 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             "Jade lizard",
             f"{pct(rules.profit_target)} of credit",
             out_to,
-            "Notify",
+            "Alert only",
             itm("Put down and out; call spread stays"),
             loss,
         ),
@@ -1299,7 +1349,7 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             f"{pct(rules.profit_target)} of the call's credit (closes the call; on shares or a "
             "call ZEBRA)",
             "Roll the call out, same strike; on a ZEBRA never past its expiration",
-            "Notify",
+            "Alert only",
             itm("Call up and out; the shares or ZEBRA stay"),
             "—",
         ),
@@ -1308,7 +1358,7 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             f"{pct(rules.profit_target)} of the put's credit (closes the put; on a put ZEBRA "
             "or short shares)",
             "Roll the put out, same strike; never past the ZEBRA's expiration",
-            "Notify",
+            "Alert only",
             itm("Put down and out; the ZEBRA stays"),
             "—",
         ),
@@ -1316,16 +1366,16 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             "Big lizard / reverse big lizard",
             f"{pct(rules.profit_target_straddle)} of credit",
             out_to,
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             loss,
         ),
         (
             "Reverse jade lizard",
             f"{pct(rules.profit_target)} of credit",
             out_to,
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             loss,
         ),
         (
@@ -1333,7 +1383,7 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             f"{pct(rules.profit_target)} of the call's credit (closes the call; the shares and "
             "put stay)",
             "Roll the call and put out, same strikes",
-            "Notify",
+            "Alert only",
             itm("Call up and out; the shares and put stay"),
             "— (the put is the floor)",
         ),
@@ -1341,16 +1391,16 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             "Super bull / super bear / delta buster",
             "None: tastylive gives no target",
             out_to,
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             "—",
         ),
         (
             "Back ratio (put or call)",
             "None: tastylive does not trade them",
             defined,
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             "— (defined risk)",
         ),
         (
@@ -1358,16 +1408,16 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             f"{pct(rules.profit_target_calendar)} of debit; a poor man's covered call or put "
             f"{pct(rules.profit_target)} of its estimated max profit",
             "Close (front month); at a loss, run to expiration",
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             "— (defined risk)",
         ),
         (
             "Butterfly / broken-wing butterfly",
             f"{pct(rules.profit_target_fly)} of max profit",
             "Close, never rolled; at a loss, run to expiration",
-            "Notify",
-            "Notify",
+            "Alert only",
+            "Alert only",
             "— (defined risk)",
         ),
         (
@@ -1399,7 +1449,6 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
         "roll_note": f"A roll at {rules.manage_dte} DTE {roll_note}.",
         "itm_switch": switch,
         # In-the-money rolls set up, but the Tested level only notifies.
-        "itm_muted": switch and levels.get("tested") == "notify",
         "common": [
             (
                 "expiry",
@@ -1843,6 +1892,13 @@ class AutomationService:
             # Auto where orders may not go out by themselves acts as Propose: shown so.
             "mode": "propose" if st["mode"] == "auto" and self.max_level != "auto" else st["mode"],
             "settings": {**settings, "levels": self.levels(settings)},
+            "rule_labels": RULES,
+            "effective": effective_levels(
+                account_levels(settings, self.account),
+                "off" if st["paused"] else st["mode"],
+                self.max_level,
+                self.account,
+            ),
             "max_level": self.max_level,
             # The header's Auto switch means something only where orders can go out by
             # themselves: always on the simulated account, on Schwab only with the .env.
@@ -2073,7 +2129,7 @@ class AutomationService:
     async def _handle(self, s, u, action: Action, level: str, settings, rules, done) -> None:
         tid = s["trade_id"]
         key = f"{tid}:{action.rule}:{s['numbers']['expiration']}:{s.get('rolls', 0)}"
-        if level == "notify" or action.kind == "notify":
+        if action.kind == "notify":
             if await self._notify(f"auto:{key}", f"{u['symbol']} {s['name']}", action.reason):
                 self._log(tid, action.rule, f"Notified: {action.reason}")
                 done.append(f"notify {action.rule}")

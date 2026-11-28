@@ -451,7 +451,14 @@ export interface Activity {
   stats: StatRow[];
 }
 
-export type AutoLevel = "off" | "notify" | "propose" | "auto";
+export type AutoLevel = "off" | "propose" | "auto";
+
+/** What a rule (or the scanner, "scan") runs at now, after the header switch and the .env cap. */
+export interface EffectiveLevel {
+  set: AutoLevel;
+  runs: AutoLevel;
+  why: string | null;
+}
 
 export interface AutoProposal {
   id: string;
@@ -490,6 +497,10 @@ export interface AutomationView {
   /** The account's one switch: off, propose, or auto (each rule as set). */
   mode?: "off" | "propose" | "auto";
   settings: { levels: Record<string, AutoLevel>; window_start: string; window_end: string; daily_cap: number };
+  rule_labels?: Record<string, string>;
+  effective?: Record<string, EffectiveLevel>;
+  /** "3 auto · 6 propose", "All propose" or "Off". */
+  effective_summary?: string;
   /** view: the trade's own direction for automanage's rolls; absent follows the portfolio bias. */
   trades: Record<string, { enabled: boolean; view?: "neutral" | "bullish" | "bearish" | "would_own" }>;
   proposals: AutoProposal[];

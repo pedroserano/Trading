@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { getJson, postJson } from "./api";
 import { TicketContext } from "./context";
 import { clock } from "./format";
@@ -191,7 +191,7 @@ const SHORT: Record<string, string> = {
 
 /** One line: what each level covers, from the defaults in Settings. */
 function summary(levels: Record<string, AutoLevel>): string {
-  const parts = (["auto", "propose", "notify"] as AutoLevel[])
+  const parts = (["auto", "propose"] as AutoLevel[])
     .map((lv) => {
       const rules = Object.keys(SHORT).filter((r) => levels[r] === lv);
       return rules.length ? `${lv[0].toUpperCase() + lv.slice(1)}: ${rules.map((r) => SHORT[r]).join(", ")}` : null;
@@ -256,11 +256,31 @@ export function AutoPanel({ st }: { st: StrategyView }) {
   );
 }
 
-/** The header's kill switch: pauses or resumes automation for the account on screen. */
-/** The header's automation switch for the account: Off, Propose or Auto. */
+const MODE_LABEL: Record<string, string> = { off: "Off", propose: "Propose only", auto: "As set" };
+const LEVEL_WORD: Record<AutoLevel, string> = { off: "Off", propose: "Propose", auto: "Auto" };
+
+/** The header's automation control for the account on screen: one button that says what
+ * runs right now ("Auto: 3 auto · 6 propose"), and opens a panel with the switch (Off,
+ * Propose only, As set) and every rule's level as it runs, with why when it runs lower than
+ * set. */
 export function PauseSwitch() {
   const { view, update } = useContext(AutomationContext);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
   if (!view) return null;
   const mode = view.paused ? "off" : (view.mode ?? "auto");
   const set = async (next: string) => {
@@ -273,30 +293,83 @@ export function PauseSwitch() {
       setBusy(false);
     }
   };
-  const title =
-    mode === "off"
-      ? view.paused && view.mode !== "off"
-        ? "Automation paused itself (stale prices or the daily order cap). Pick a level to resume."
-        : "Off: nothing automatic on this account."
-      : (mode === "propose"
-          ? "Propose: every rule and the scanner wait for your tap."
-          : "Auto: each rule and the scanner act at their own level (Settings, Advanced).") +
-        (view.auto_possible === false ? " On needs LIVE_TRADING=true and LIVE_AUTO=true in .env." : "") +
-        (view.blocked ? ` Holding now: ${view.blocked}.` : "");
+  const eff = view.effective ?? {};
+  const summary = view.effective_summary ?? MODE_LABEL[mode];
+  const anyAuto = Object.values(eff).some((e) => e.runs === "auto");
+  const tone = mode === "off" || summary === "Off" ? "off" : anyAuto ? "auto" : "propose";
+  const labels: Record<string, string> = { ...(view.rule_labels ?? {}), scan: "Scanner: new trades" };
+  const order = [...Object.keys(view.rule_labels ?? {}), "scan"].filter((k) => eff[k]);
+  const pausedBySelf = view.paused && view.mode !== "off";
   return (
-    <select
-      className={`pause-switch mode-${mode} ${view.blocked && mode !== "off" ? "held" : ""}`}
-      value={mode}
-      disabled={busy}
-      onChange={(e) => set(e.target.value)}
-      title={title}
-      aria-label="Automation for this account"
-    >
-      <option value="off">Auto: Off</option>
-      <option value="propose">Auto: Propose</option>
-      <option value="auto" disabled={view.auto_possible === false}>
-        Auto: On
-      </option>
-    </select>
+    <span className="auto-switch" ref={box}>
+      <button
+        type="button"
+        className={`pause-switch mode-${tone} ${view.blocked && mode !== "off" ? "held" : ""}`}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Automation for this account"
+        title="What runs by itself on this account. Tap to change."
+      >
+        Auto: {summary}
+        {view.blocked && mode !== "off" ? " · holding" : ""}
+      </button>
+      {open ? (
+        <div className="auto-pop" role="dialog" aria-label="Automation">
+          <div className="seg" role="radiogroup" aria-label="Automation switch">
+            {(["off", "propose", "auto"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                className={mode === m ? "on" : ""}
+                disabled={busy || (m === "auto" && view.auto_possible === false)}
+                onClick={() => set(m)}
+                title={
+                  m === "off"
+                    ? "Nothing automatic on this account"
+                    : m === "propose"
+                      ? "Every rule and the scanner wait for your tap, even those set to Auto"
+                      : view.auto_possible === false
+                        ? `Not offered: ${view.auto_why ?? "automatic orders are off"}`
+                        : "Each rule and the scanner at the level set in Settings"
+                }
+              >
+                {MODE_LABEL[m]}
+              </button>
+            ))}
+          </div>
+          {pausedBySelf ? (
+            <p className="warn-text small">Paused itself (stale prices or the daily order cap). Pick a setting to resume.</p>
+          ) : null}
+          {view.blocked && mode !== "off" ? <p className="warn-text small">Holding now: {view.blocked}.</p> : null}
+          {mode === "propose" ? (
+            <p className="dim small">Propose only: you get a message and the order waits for your tap.</p>
+          ) : null}
+          {mode !== "off" && view.auto_possible === false ? (
+            <p className="dim small">As set is not offered: {view.auto_why}.</p>
+          ) : null}
+          <table className="auto-levels">
+            <tbody>
+              {order.map((k) => {
+                const e = eff[k];
+                return (
+                  <tr key={k} className={`lv-${e.runs}`}>
+                    <td>{labels[k] ?? k}</td>
+                    <td className="lv">
+                      {LEVEL_WORD[e.runs]}
+                      {e.why ? <span className="dim small"> (set {LEVEL_WORD[e.set]}: {e.why})</span> : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <a href="#/settings/auto-rules" className="small" onClick={() => setOpen(false)}>
+            Change each rule's level in Settings
+          </a>
+        </div>
+      ) : null}
+    </span>
   );
 }

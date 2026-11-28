@@ -33,7 +33,7 @@ function dur(s: number): string {
 }
 
 type ScanView = {
-  level: "off" | "notify" | "propose" | "auto";
+  level: "off" | "propose" | "auto";
   settings: { scan_time: string; min_ivr: number; undefined_ivr: number };
   last: {
     at: number;
@@ -51,7 +51,6 @@ type ScanView = {
 };
 
 const DONE: Record<string, string> = {
-  notify: "Notified",
   propose: "Proposed",
   place: "Placed",
 };
@@ -126,14 +125,11 @@ export default function Scanner() {
   const what =
     view.level === "off"
       ? "off: it only shows what it finds"
-      : view.level === "notify"
-        ? "notifies you of what it finds"
-        : view.level === "propose"
-          ? "proposes what it finds on Positions, for one tap"
-          : "places what it finds";
+      : view.level === "propose"
+        ? "proposes what it finds on Positions, for one tap"
+        : "places what it finds";
   const short = {
     off: "Off",
-    notify: "Notify",
     propose: "Propose",
     auto: "Auto",
   }[view.level];
