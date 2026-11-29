@@ -135,6 +135,100 @@ the order is a preference:
 
 Events always come first: an earnings play, or a fade after the report.
 
+## Managing open trades
+
+The sections above were checked against tastylive's pages this week. The ones from here to
+*Expiration day* are as the app cites them in its own rules and Settings text, gathered in
+earlier work; their sources were not all re-checked for this guide.
+
+**Profit targets** (Settings, Rules), as a share of the most a trade can make unless noted:
+
+- **50%**: strangles, short puts and calls, verticals, iron condors, jade lizards (tastylive).
+- **25%**: straddles, iron flies, big lizards (tastylive's straddle studies).
+- **10%**: front ratios (1x2). Tony Battista: at least 10%, as their max profit needs the
+  price at the short strike in the last days.
+- **10% of the debit**: calendars, diagonals, double calendars (tastylive's calendar research
+  and SPX double calendar study).
+- **25%**: butterflies and broken-wing butterflies. tastylive: 25% to 50%, as max profit needs
+  the price at the body at expiration.
+- **50% of its estimated max profit**: the poor man's covered call (tastylive's strategy guide).
+- **50% of the call's credit**: a covered call; the shares are kept.
+
+**21 DTE** (Settings, Rules). At that many days to expiration the app rolls a trade out for
+a credit, or closes it: calendars (by the front month) and butterflies are closed, not
+rolled, and a defined-risk trade at a loss is left to run (below).
+
+**Losers.** tastylive does not stop out a defined-risk trade, as its loss is already capped.
+*The Unlucky Investor's Guide to Options Trading* (Julia Spina) goes further: a defined-risk
+loser is better left to run to expiration, as it may recover. Undefined-risk trades are closed
+at a multiple of their credit (Settings, Rules).
+
+**Tested trades.** An iron condor's untested side is rolled once the price reaches a short
+strike, as tastylive rolls at the strike breach, not at a delta. Waiting a few minutes before
+rolling, so a brief spike does not move the safe side, is the app's own rule.
+
+**Low IV.** With little premium left to collapse, tastylive takes fast winners sooner and
+redeploys. The app pairs that with cutting losses sooner in the same low IV, so smaller wins
+do not need a higher win rate to break even; that pairing is the app's reasoning.
+
+## Building the portfolio
+
+- **Buying power by VIX.** tastylive's commonly cited ceilings for the share of net liq in
+  use: 25% with VIX under 15, 30% under 20, 35% under 30, 40% under 40, 50% above (half under
+  portfolio margin, in the app).
+- **Undefined vs defined risk.** *The Unlucky Investor's Guide*: of the buying power in short
+  premium, at least 75% in undefined-risk trades and at most 25% in defined-risk ones. The
+  ticket warns above that.
+- **Spread across underlyings.** The same book calls diversifying underlyings the most
+  important defence against outlier losses: in its data, when a SPY strangle took an outlier
+  loss a QQQ strangle did too 67% of the time, while gold and bonds (GLD, TLT) rarely did. The
+  app uses a year of daily-return correlation to flag a new trade that moves with a big
+  holding, and the scanner places those last.
+- **Spread across expirations.** Positions in one cycle swing together near expiration (the
+  same book), so the scanner prefers expirations that do not already hold much of the buying
+  power (more than a third counts as crowded, the app's figure).
+- **Bias.** Neutral is tastylive's default: new trades symmetric, a tested trade rolled back
+  to neutral. Contrarian is the "pot odds" idea from Tom Sosnoff and Tony Battista: after an
+  outsized move the stock has already used much of its expected range, so sell the side
+  against the move.
+
+## Selling into sharp moves and earnings
+
+- **The drop signal** (tastylive). A sharp drop with an IV rank spike and steep put skew is
+  when puts are most expensive. Don't call the bottom: sell the put side outside the expected
+  move, so the trade works if the stock rallies, stalls or falls a little further.
+- **Unscheduled shocks.** A big move that is not a scheduled report (a CEO leaving, an
+  investigation) means part of the IV is real gap risk: defined risk and smaller size. That
+  reading is the app's, built on the drop signal.
+- **The earnings play** (tastylive, off by default). On the last session before a single
+  stock's report, sell premium outside the expected move in the first expiration after it, and
+  close it the session the report reaches the price, after the IV crush. At a quarter size and
+  only with spare buying power: *The Unlucky Investor's Guide* keeps binary events
+  "exceptionally small".
+
+## Liquidity
+
+tastylive's rule of thumb: a tight market is a penny to a nickel wide, and open interest runs
+in the thousands. The app's 1 to 5 liquidity stars score the at-the-money spread and open
+interest against that; the formula is the app's own, as tastytrade does not publish theirs.
+
+## Trades the app recognises but does not open
+
+- **ZEBRAs** (zero extrinsic back ratios, from tastylive's Liz and Jenny): stock replacements,
+  held like shares, so automanage leaves them alone until expiration day.
+- **Delta busters and super bears** (also Liz and Jenny), **super bulls** and **back
+  ratios**: recognised with their risk, but tastylive gives no profit target, so none is set.
+- **Debit verticals and long options** are not tastylive trades and are not managed.
+
+## Where IV rank comes from
+
+The app records each stock's 30-day IV daily from Schwab, but Schwab has no history, so a
+rank of its own takes a year. Until then it uses DoltHub's free options database (each day's
+IV against its 52-week range). DoltHub carries few ETFs, so for those it lacks the app uses
+the matching Cboe volatility index against its past year: VIX for SPY, VXN for QQQ, RVX for
+IWM, VXD for DIA, GVZ for GLD, OVX for USO, and others for EEM, SLV, GDX, FXI, EWZ, TLT, HYG,
+SMH and EFA. Those show a "C" marker on the Watchlist.
+
 ## Expiration day
 
 A long option that finishes $0.01 or more in the money is exercised automatically (the OCC's
@@ -152,4 +246,6 @@ so nothing is assigned or exercised by surprise.
 - tastylive, [Big lizard](https://www.tastylive.com/shows/market-measures/episodes/big-lizard-12-22-2014), [Straddles with long calls](https://www.tastylive.com/shows/market-measures/episodes/straddles-with-long-calls-05-19-2016), [Reverse big lizard performance](https://tastylive.com/shows/options-workshop/episodes/reverse-big-lizard-performance-10-16-2017)
 - tastylive, [Broken wing butterfly](https://www.tastylive.com/concepts-strategies/broken-wing-butterfly)
 - tastylive, [Poor man's covered call explained](https://tastylive.com/news-insights/poor-mans-covered-call-explained)
+- Julia Spina, *The Unlucky Investor's Guide to Options Trading* (cited for the portfolio rules, losers and earnings size)
+- Cboe, volatility indexes (VIX, VXN, RVX and others), and DoltHub's options database, for IV rank
 - tastylive, [Synthetic covered call](https://www.tastylive.com/shows/best-practices/episodes/synthetic-covered-call-09-24-2018) and [Converting a short put into a covered call](https://tastylive.com/news-insights/how-to-convert-a-short-put-into-a-covered-call)

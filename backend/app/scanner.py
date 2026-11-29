@@ -140,12 +140,15 @@ _STANDARD = {
     "defined_vix": 30.0,
     "earnings_play": False,
     "fade": False,
+    "setup_csp": True,
 }
 PRESETS = {
     "conservative": (
         "Conservative",
-        "Higher IV rank (40), iron condors only, short strikes at 12 delta, at least a 65% "
-        "chance of profit, 3% of net liq a trade and 2 new trades a day. No earnings trades.",
+        "Defined risk only (iron condors, iron flies, butterflies, calendars; covered calls "
+        "on shares you hold, no cash-secured puts). Higher IV rank (40), short strikes at 12 "
+        "delta, at least a 65% chance of profit, 3% of net liq a trade and 2 new trades a "
+        "day. No earnings trades.",
         {
             **_STANDARD,
             "min_ivr": 40,
@@ -157,6 +160,7 @@ PRESETS = {
             "max_bp_day": 0.05,
             "max_new_per_day": 2,
             "defined_vix": 25.0,
+            "setup_csp": False,
         },
     ),
     "standard": (

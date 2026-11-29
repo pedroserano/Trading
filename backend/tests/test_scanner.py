@@ -932,8 +932,10 @@ def test_presets_set_how_boldly_it_sells_and_leave_the_rest():
     c = scan_mod.merged(scan_mod.apply_preset(saved, "conservative"))
     assert scan_mod.preset_of(c) == "conservative"
     assert c["min_ivr"] == 40 and c["contracts"] == 2 and c["scan_time"] == "11:00"
+    # Defined risk only: no cash-secured puts; the other presets turn them back on.
+    assert c["setup_csp"] is False and c["undefined_ivr"] == 100
     e = scan_mod.merged(scan_mod.apply_preset(c, "earnings"))
-    assert e["earnings_play"] and e["fade"] and e["min_ivr"] == 30
+    assert e["earnings_play"] and e["fade"] and e["min_ivr"] == 30 and e["setup_csp"]
     assert scan_mod.preset_of({**e, "min_ivr": 35}) is None  # Custom
 
 
