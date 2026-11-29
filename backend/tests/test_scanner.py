@@ -1325,3 +1325,48 @@ def test_the_trade_order_is_saved_from_settings_each_trade_once():
     html = str(sc.plain.as_html("⟦setup_order⟧", fields, None, "s"))
     assert html.count("<select") == 6 and 'name="setup_order_1"' in html
     assert sc.plain.as_text("⟦setup_order⟧", fields).startswith("Covered call on shares you hold")
+
+
+def test_trades_are_grouped_by_the_volatility_bet_they_make():
+    k = sc.kind_of
+    assert k("Strangle") == k("Straddle") == k("Short put") == "short, undefined risk"
+    assert k("Iron condor") == k("Iron fly") == k("Put spread") == "short, defined risk"
+    assert k("Big lizard") == k("Put broken-wing butterfly") == "short, defined risk"
+    assert k("Calendar") == k("Diagonal") == k("Poor man's covered call") == "long volatility"
+    assert k("Covered call") is None and k("Cash-secured put") is None and k("Stock") is None
+
+
+def test_a_kind_is_crowded_past_half_of_four_or_more_open_trades():
+    assert sc.crowded_kinds(["Strangle", "Straddle", "Strangle"]) == {}  # under four
+    assert sc.crowded_kinds(["Strangle", "Straddle", "Short put", "Iron condor"]) == {
+        "short, undefined risk": (3, 4)
+    }
+    assert sc.crowded_kinds(["Strangle", "Strangle", "Iron condor", "Calendar"]) == {}  # half
+    assert sc.crowded_kinds(["Covered call"] * 5 + ["Strangle"]) == {}  # shares do not count
+
+
+@pytest.mark.anyio
+async def test_a_crowded_kind_is_noted_and_placed_last_unless_switched_off():
+    def strat(i, name):
+        return {"trade_id": i, "name": name, "numbers": {}}
+
+    held = [strat(1, "Strangle"), strat(2, "Strangle"), strat(3, "Straddle"), strat(4, "Calendar")]
+    scanner, _, _ = harness({"min_ic_credit": 0.15})
+    scanner.portfolios["sim"].snapshot["underlyings"] = [{"symbol": "ZZZ", "strategies": held}]
+    r = await scanner.scan("sim", act=False)
+    crowded = [c for c in r["candidates"] if c["crowded_kind"]]
+    assert crowded and all(c["strategy"] == "Strangle" for c in crowded)
+    assert all(
+        "3 of your 4 open trades are already short, undefined risk" in c["label"] for c in crowded
+    )
+    off, _, _ = harness({"min_ic_credit": 0.15, "mix_setups": False})
+    off.portfolios["sim"].snapshot["underlyings"] = [{"symbol": "ZZZ", "strategies": held}]
+    r = await off.scan("sim", act=False)
+    assert not any(c["crowded_kind"] for c in r["candidates"])
+
+
+def test_mixing_setups_is_a_setting_on_by_default():
+    assert sc.merged({})["mix_setups"] is True
+    form = {"_form": "scanner"}
+    assert sc.parse_form(form, sc.merged({}))["mix_setups"] is False
+    assert sc.parse_form({**form, "mix_setups": "on"}, sc.merged({}))["mix_setups"] is True

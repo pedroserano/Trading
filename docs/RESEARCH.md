@@ -184,6 +184,15 @@ do not need a higher win rate to break even; that pairing is the app's reasoning
   loss a QQQ strangle did too 67% of the time, while gold and bonds (GLD, TLT) rarely did. The
   app uses a year of daily-return correlation to flag a new trade that moves with a big
   holding, and the scanner places those last.
+- **Mix the kinds of trade.** tastylive's "strategic diversification" (Dr. Jim Schultz) layers
+  different volatility bets over diversified underlyings: short premium where IV rank is
+  high, long premium where volatility has dropped, since the two gain from opposite moves. A
+  tasty BITES segment is summarised as finding straddles and strangles highly correlated and
+  a short call spread and a short put negatively correlated (the episode itself could not be
+  read). Neither sets a limit per strategy, so the app uses a soft preference, switchable in
+  Settings: when one kind (short undefined risk, short defined risk, long volatility) holds
+  more than half of at least four open trades, a new trade of that kind goes after the
+  others and is never skipped. The grouping and the four-trade floor are the app's own.
 - **Spread across expirations.** Positions in one cycle swing together near expiration (the
   same book), so the scanner prefers expirations that do not already hold much of the buying
   power (more than a third counts as crowded, the app's figure).

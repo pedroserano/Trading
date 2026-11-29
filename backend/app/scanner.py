@@ -115,6 +115,8 @@ DEFAULTS = {
     # is sold against, one side outside the expected move, at a lower IV rank than usual.
     # Off by default.
     "fade": False,
+    # Soft preference: setups of a kind that already hold most of your open trades go last.
+    "mix_setups": True,
     "fade_sessions": 3,
     "fade_min_ivr": 20,  # never under FADE_IVR_FLOOR
     "fade_move": 1.0,  # times the expected move
@@ -356,6 +358,7 @@ def parse_form(
         out["avoid_through_earnings"] = form.get("avoid_through_earnings") in ("on", "true", "1")
         out["earnings_play"] = form.get("earnings_play") in ("on", "true", "1")
         out["fade"] = form.get("fade") in ("on", "true", "1")
+        out["mix_setups"] = form.get("mix_setups") in ("on", "true", "1")
         for key in setups.SWITCHES:
             out[key] = form.get(key) in ("on", "true", "1")
     if form.get("earnings_play_risk") in ("defined", "undefined"):
@@ -440,6 +443,7 @@ def scan_fields(
         "avoid_through_earnings",
         "earnings_play",
         "fade",
+        "mix_setups",
         *setups.SWITCHES,
     ):
         out[key] = plain.Field("check", s[key], d[key])
@@ -659,6 +663,12 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "a spread instead.",
                 "At most ⟦max_per_sector⟧ open trades per sector (0: no limit), so one wrong "
                 "read cannot sink the account.",
+                "⟦?mix_setups⟧ Mix the kinds of trade: short volatility with undefined risk, "
+                "short volatility with defined risk, and long volatility (calendars, poor man's "
+                "covered calls). When one kind holds more than half of at least "
+                "four open trades, a new trade of that kind goes after the others, "
+                "never skipped. Straddles and strangles move together, and so do trades that "
+                "all lose when volatility rises.",
                 "At most ⟦max_new_per_day⟧ new trades a day, adding at most ⟦max_bp_day⟧% of "
                 "net liq in buying power, and never past the buying-power ceiling for today's "
                 "VIX (⟦link:the ceiling|rules⟧).",
@@ -700,6 +710,32 @@ def scan_map(s: dict, live_symbols: list[str] | None, bias: str = "neutral", rul
 
 class _NoSnap:
     snapshot = None
+
+
+def kind_of(name: str) -> str | None:
+    """Which kind of volatility bet a trade is, for mixing them: "short, undefined risk",
+    "short, defined risk", "long volatility". None for trades on shares (covered calls,
+    cash-secured puts), which follow your Would own list, not a mix."""
+    n = (name or "").lower()
+    if any(w in n for w in ("calendar", "diagonal", "poor man")):
+        return "long volatility"
+    if any(w in n for w in ("covered", "cash-secured", "collar")) or n == "stock":
+        return None
+    if any(w in n for w in ("spread", "condor", "fly", "butterfly", "big lizard")):
+        return "short, defined risk"
+    return "short, undefined risk"
+
+
+MIX_MIN_OPEN = 4
+
+
+def crowded_kinds(names: list[str]) -> dict[str, tuple[int, int]]:
+    """{kind: (open trades of it, all open)} for kinds holding more than half of at least
+    MIX_MIN_OPEN trades."""
+    kinds = [k for k in (kind_of(n) for n in names) if k]
+    if len(kinds) < MIX_MIN_OPEN:
+        return {}
+    return {k: (n, len(kinds)) for k in set(kinds) if (n := kinds.count(k)) * 2 > len(kinds)}
 
 
 def pick_expiration(exps: list[dict], s: dict, crowded: set[str] | None = None) -> dict | None:
@@ -1664,6 +1700,22 @@ class Scanner:
                     c["label"] += " · moves with " + ", ".join(
                         f"{u} ({r:.2f})" for u, r, _ in with_
                     )
+            crowded = {}
+            if s.get("mix_setups"):
+                crowded = crowded_kinds(
+                    [
+                        x.get("name", "")
+                        for u in snap.get("underlyings", [])
+                        for x in u["strategies"]
+                        if x.get("trade_id") is not None
+                    ]
+                )
+            for c in candidates:
+                kind = kind_of(c.get("strategy", ""))
+                c["crowded_kind"] = kind if kind in crowded else None
+                if c["crowded_kind"]:
+                    n, total = crowded[kind]
+                    c["label"] += f" · {n} of your {total} open trades are already {kind}"
             for c in candidates:
                 c["plain"] = setups.explain(c, (c.get("body") or {}).get("profit_target"))
             acted = []
@@ -1678,6 +1730,7 @@ class Scanner:
                         not c.get("drop_signal"),
                         not c.get("tilt"),
                         bool(c.get("moves_with")),
+                        bool(c.get("crowded_kind")),
                         -c["score"],
                     ),
                 )
