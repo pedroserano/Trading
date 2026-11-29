@@ -274,3 +274,13 @@ def test_an_order_placed_from_a_proposals_ticket_settles_the_proposal(env):
     assert r.status_code == 200
     assert c.get("/api/automation?account=sim").json()["proposals"] == []
     assert "scan:sim:SPY:2026-11-18" in auto.state["acted"]
+
+
+def test_the_research_notes_are_a_guide_linked_from_settings(env):
+    c, _, _, _ = env
+    html = c.get("/guide/research").text
+    assert "Why the app trades this way" in html
+    assert "produce greater P/L but with a lower success rate" in html
+    assert 'id="lizards"' in html and 'target="_blank"' in html  # sources open a new tab
+    # Linked once each from the scanner's and automanage's step lists.
+    assert c.get("/connect?fragment=1").text.count('href="/guide/research"') == 2

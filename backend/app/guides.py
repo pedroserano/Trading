@@ -12,6 +12,7 @@ DOCS_DIRS = (_HERE.parent / "docs", _HERE.parent.parent / "docs")
 GUIDES = {
     "ai": ("AI.md", "AI access"),
     "deploy": ("DEPLOY-TRUENAS.md", "Install on TrueNAS"),
+    "research": ("RESEARCH.md", "Why the app trades this way"),
 }
 _BY_FILE = {f: name for name, (f, _) in GUIDES.items()}
 _md = MarkdownIt("commonmark", {"html": False, "linkify": False}).enable("table")

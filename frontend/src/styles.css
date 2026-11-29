@@ -847,6 +847,7 @@ td > .view-select { margin-left: 0; }
 .settings-page details.step .plain-list { margin: 0 0 10px; font-size: 14px; }
 .settings-page .steps-toggle { margin: 4px 0 2px; text-align: right; }
 .settings-page .steps-toggle .link { color: var(--accent); font-size: 13px; cursor: pointer; }
+.settings-page .steps-toggle .research-link { color: var(--accent); font-size: 13px; text-decoration: none; }
 @media (max-width: 700px) {
   .settings-page details.step > summary { font-size: 15px; padding: 12px 0; }
   .settings-page details.step .plain-list { font-size: 15px; padding-left: 14px; }

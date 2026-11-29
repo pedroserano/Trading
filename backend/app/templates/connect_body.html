@@ -208,7 +208,7 @@
         number, choice or box right in the text; underlined values are set on another tab and
         open it. Levels: Off does nothing, Propose sends a message and waits for your
         tap, Auto places the order.</p>
-      <p class="steps-toggle"><button type="button" class="link steps-all">Open every step</button></p>
+      <p class="steps-toggle"><a href="/guide/research" class="research-link">The research behind these rules</a> · <button type="button" class="link steps-all">Open every step</button></p>
       {% for title, lines in auto_steps_html %}
       <details class="step"{% if loop.first %} open{% endif %}>
         <summary class="step-title"><b>{{ title }}</b></summary>
@@ -290,7 +290,7 @@
     {% call group("How the scanner picks trades") %}
       <p class="dim small">First the accounts it runs on and at what level, then its steps in order, as it runs. Change any number, choice or box right in the
         text; underlined values are set on another tab and open it.</p>
-      <p class="steps-toggle"><button type="button" class="link steps-all">Open every step</button></p>
+      <p class="steps-toggle"><a href="/guide/research" class="research-link">The research behind these rules</a> · <button type="button" class="link steps-all">Open every step</button></p>
       {% for title, lines in scan_steps_html %}
       <details class="step"{% if loop.first %} open{% endif %}>
         <summary class="step-title"><b>{{ title }}</b></summary>

@@ -1,0 +1,155 @@
+# Why the app trades this way
+
+The research behind the scanner's setups and automanage's rules, gathered so you can check
+it. Each section says what tastylive's research found, what the app does with it, and where
+the app's numbers are its own choice rather than a study's. Every number marked as a setting
+can be changed in Settings.
+
+Most sources are tastylive episodes. Their studies are backtests, mostly on SPY, and
+tastylive reports them itself; they are not independent research. Many older episode pages
+are now archived and their full results tables are no longer online, so where a result
+could not be read, this guide says so instead of guessing.
+
+## Selling premium: strangles and straddles
+
+**Straddle vs strangle** (Market Measures, SPY 2005 to 2017, closest to 45 DTE, held to
+expiration, a 1 standard deviation strangle against a straddle): "On average, Straddles
+produce greater P/L but with a lower success rate." The straddle earns more because it
+collects more time decay, but its delta swings much further, so it carries more directional
+risk. tastylive's conclusion is about balance: knowing both lets you "structure a balanced
+portfolio of theta and delta exposure", not that one always wins.
+
+**Profit targets.** tastylive manages straddles at 25% of max profit and strangles at 50%.
+In their 45 DTE SPY straddle study, 25% gave the best success rate and daily P/L of the
+targets tested.
+
+**What the app does.** In very high IV (IV rank at least the *straddle* setting, 70 by
+default) and with no lean in your book, the scanner sells the straddle; otherwise the
+strangle. Your delta band limits the straddle's directional risk across the portfolio, and
+straddles are managed at 25%, where the study held to expiration. The 70 threshold is the
+app's choice: tastylive calls IV rank over 50 high, which is where the app already allows
+strangles.
+
+## Iron flies
+
+The iron fly is the straddle with wings bought, so the loss is capped (and it is allowed in
+an IRA).
+
+- **Wings.** tastylive's "dynamic iron fly" buys the wings at the strikes nearest 16 delta,
+  about one standard deviation, which follows the skew. A 2016 study comparing 10, 16 and 30
+  delta wings found 10 delta wings managed at 25% had the best average P/L and P/L per day.
+- **What the app does.** Wings at 10 delta by default (the *iron fly wings* setting); 16 is
+  tastylive's dynamic iron fly. Wider wings collect more but can lose more and use more
+  buying power. Managed at 25% of the credit, like the straddle.
+
+## Lizards
+
+**Jade lizard**: a short put and a short call spread, "essentially a Strangle with upside
+protection". When the credit is at least the call spread's width, a rally cannot lose money.
+tastylive likes it after a stock has sold off with high IV rank, as puts carry more premium
+than calls.
+
+- **Study, part 1** (SPY 2005 on): a put for about $1.50 and a $2 wide call spread for $0.50,
+  held to expiration against managed at 50% of max profit. Managing at 50% was best.
+- **Study, part 2**: tested taking losses at 1, 2, 3 or 4 times the credit, or holding. The
+  result could not be read from the archived page.
+- **Not in the study**: a profit comparison with the strangle. The lizard gives up some
+  credit (the call spread costs) to remove the upside risk.
+- **What the app does.** Builds it by delta, not by dollar premium: the put and call near
+  the *lizard* delta (0.30), and a wing that keeps the credit above the call spread's width.
+  Dollar amounts fit SPY's price at the time of the study but not a $30 or a $500 stock;
+  delta keeps the same distance from the price on any stock. Proposed only when the chart
+  fits (near its lows, calls rich against puts). Managed at your standard 50%, as the study
+  found best.
+
+**Big lizard**: the at-the-money straddle plus the furthest call that still leaves a credit
+over the call spread's width, so no upside risk. tastylive uses it in liquid stocks with IV
+rank over 50. Their SPY study found it profitable with a high success rate, especially
+managed at 25%. A 2017 study of the mirror version found smaller average losses than the
+straddle and a maximum loss under half the straddle's, for less credit.
+
+**What the app does.** In very high IV when leaning bullish, in place of the straddle;
+managed at 25%.
+
+## Broken-wing butterflies
+
+A butterfly whose far wing is wider than its near wing, opened for a credit so there is no
+risk on the side it leans to. tastylive always routes them for a credit and prefers high IV.
+In their backtest against at-the-money butterflies, the broken wing had a higher probability
+of profit but a lower maximum profit and a larger maximum loss.
+
+**What the app does.** For one-sided, defined-risk trades (against a sharp move, after an
+earnings move, or a chart setup's defined version): two short at the *extreme* delta (0.25),
+the near wing one strike closer to the money, and the narrowest far wing that still pays a
+credit, which keeps the far-side risk smallest. Those strike choices are the app's;
+tastylive's own strike widths could not be confirmed. A vertical when no wing pays.
+
+## Calendars and the poor man's covered call (low IV)
+
+**Calendars.** tastylive's base calendar is neutral: sell the at-the-money option near 45 DTE
+(their backtest) and buy the next monthly at the same strike, in low IV, IV rank under about
+35, with the two months' IV close together. A calendar earns most with the price at its strike.
+
+**What the app does.** When IV rank is too low to sell (at most the *calendar* setting, 35)
+and the stock is range-bound, an at-the-money calendar with puts or calls, whichever costs
+less. Not when the back month's IV is well above the front's, or a report falls before the
+back month. "Range-bound" uses the scanner's own thresholds (a 20-session move under 3%, no
+outsized day); tastylive does not define it. Directional calendars were removed: a trend as
+the trigger was not tastylive's.
+
+**Poor man's covered call.** tastylive's study bought a 70 delta call further out in time and
+sold a 30 delta call against it, a stand-in for 100 shares at a fraction of the cost.
+
+**What the app does.** In low IV when your book leans bullish: the 70/30 structure, for a
+debit under the gap between the strikes (otherwise a big rally would still lose money).
+
+## The wheel: cash-secured puts and covered calls
+
+tastylive treats a covered call and a short put at the same strike as nearly the same risk.
+In their SPY study of covered calls and the synthetic version, success rates and average P/L
+were very similar, and the short put used much less buying power, so a higher return on
+capital. tastylive also describes turning an assigned put into a covered call (the wheel).
+
+**What the app does.**
+
+- **Cash-secured puts** only on stocks with a Would own limit on the Watchlist, only when your
+  cash and sweep pay for the shares after your other Would own puts (never margin), and sized
+  so shares held plus puts that could be assigned stay within your limit.
+- **Covered calls** on each 100 shares with no call against them (core shares left alone),
+  never under what the shares cost.
+- Both at the *wheel* delta, 0.30. That figure is common in wheel guides; tastylive's own
+  could not be confirmed.
+
+## Which trade first
+
+Where more than one trade fits a stock, the scanner tries them in your order (Settings,
+Scanner). tastylive has no study ranking these for the same stock at the same moment, so
+the order is a preference:
+
+- **Straddle before strangle** fits the study above: more P/L, its directional risk held by
+  your delta band, and only when IV is very high and your book is neutral.
+- **Chart setups before strangle**: a lizard gives up a little credit to remove the rally
+  risk, in the conditions tastylive suggests it for.
+- **Covered call first**: the shares are already there, the wheel's next step; tastylive's
+  research puts covered calls and short puts close on results.
+
+Events always come first: an earnings play, or a fade after the report.
+
+## Expiration day
+
+A long option that finishes $0.01 or more in the money is exercised automatically (the OCC's
+exercise by exception), so a debit spread between its strikes would buy or short the shares.
+Automanage closes such a spread on expiration day, as it closes a short still in the money,
+so nothing is assigned or exercised by surprise.
+
+## Sources
+
+- tastylive, [Calendar spread](https://www.tastylive.com/concepts-strategies/calendar-spread) and [Calendars in low IV](https://tastylive.com/shows/market-measures/episodes/calendars-in-low-iv-03-21-2016)
+- tastylive, [Managing straddles at 25%](https://www.tastylive.com/shows/market-measures/episodes/managing-straddles-at-25-percent-10-29-2019)
+- tastylive, [Straddles vs strangles, varying IVR](https://tastylive.com/shows/market-measures/episodes/straddles-vs-strangles-varying-ivr-06-05-2018) (archived)
+- tastylive, [Setting up and managing iron flies](https://www.tastylive.com/shows/market-measures/episodes/setting-up-and-managing-iron-flies-10-05-2016) and [Dynamic iron flies](https://tastylive.com/shows/strategies-for-ira/episodes/dynamic-iron-flies-05-31-2016)
+- tastylive, [Jade lizard](https://www.tastylive.com/concepts-strategies/jade-lizard); Jade Lizards part 1 and 2, Market Measures, March 2016 (archived)
+- tastylive, [Big lizard](https://www.tastylive.com/shows/market-measures/episodes/big-lizard-12-22-2014), [Straddles with long calls](https://www.tastylive.com/shows/market-measures/episodes/straddles-with-long-calls-05-19-2016), [Reverse big lizard performance](https://tastylive.com/shows/options-workshop/episodes/reverse-big-lizard-performance-10-16-2017)
+- tastylive, [Broken wing butterfly](https://www.tastylive.com/concepts-strategies/broken-wing-butterfly)
+- tastylive, [Poor man's covered call explained](https://tastylive.com/news-insights/poor-mans-covered-call-explained)
+- tastylive, [Synthetic covered call](https://www.tastylive.com/shows/best-practices/episodes/synthetic-covered-call-09-24-2018) and [Converting a short put into a covered call](https://tastylive.com/news-insights/how-to-convert-a-short-put-into-a-covered-call)
