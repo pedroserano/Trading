@@ -81,6 +81,16 @@ export function ChainTimeline({ chain, account, onChanged }: { chain: SimTrade; 
           );
         })}
       </ol>
+      {chain.automation?.length ? (
+        <div className="ev-auto">
+          <div className="lbl">Automanage</div>
+          {chain.automation.map((a, i) => (
+            <div key={i} className="ev-note">
+              <span className="dim-text">{when(a.at)}</span> {a.text}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 }

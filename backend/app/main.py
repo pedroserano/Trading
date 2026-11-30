@@ -2852,6 +2852,20 @@ def create_app(
             activity_memo[(account, source)] = hit
         return hit[1], hit[2], hit[3]
 
+    def with_automation(account: str, trades: list[dict]) -> list[dict]:
+        """Each trade with what automanage did or could not do on it, from its log (the last
+        few lines): orders placed, and orders refused with the reason."""
+        lines: dict[str, list[dict]] = {}
+        for x in (automations[account].state or {}).get("log", []):
+            if x.get("trade_id") is not None:
+                lines.setdefault(str(x["trade_id"]), []).append(
+                    {"at": x["at"], "rule": x.get("rule"), "text": x["text"]}
+                )
+        return [
+            {**t, "automation": lines[str(t["id"])][-15:]} if str(t["id"]) in lines else t
+            for t in trades
+        ]
+
     @app.get("/api/activity", dependencies=[Depends(require_login)])
     async def api_activity(
         account: str = "live",
@@ -2878,7 +2892,7 @@ def create_app(
                     )[:200],
                 ),
                 "live": await lb.status(),
-                "trades": shown_sorted[:limit],
+                "trades": with_automation(account, shown_sorted[:limit]),
                 "trade_counts": counts,
                 "trades_shown_of": len(shown_sorted),
                 "sheet": {
@@ -2901,7 +2915,9 @@ def create_app(
             "orders": await with_key_marks(
                 "sim", sorted(st["orders"], key=lambda o: -o["id"])[:300]
             ),
-            "trades": sorted(sim_chains(st), key=lambda tr: -tr["id"])[:300],
+            "trades": with_automation(
+                "sim", sorted(sim_chains(st), key=lambda tr: -tr["id"])[:300]
+            ),
             "stats": stats(st["trades"]),
         }
 

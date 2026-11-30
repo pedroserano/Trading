@@ -1393,7 +1393,7 @@ def test_saved_notify_levels_become_propose():
 
 
 @pytest.mark.anyio
-async def test_a_refused_profit_target_is_said_once_and_shown_on_the_trade_until_it_rests():
+async def test_a_refused_profit_target_is_logged_once_for_the_trade_until_it_rests():
     h = Harness([], QUOTES)
     tid = await h.open_strangle()
     h.portfolio.snapshot["underlyings"][0]["strategies"] = [strat(tid=tid)]
@@ -1408,13 +1408,11 @@ async def test_a_refused_profit_target_is_said_once_and_shown_on_the_trade_until
     h.svc.submit = refuse
     for _ in range(3):  # tried again every pass
         await h.svc.tick()
-    problem = h.svc.state["trades"][str(tid)]["problem"]
-    assert "beyond the far side" in problem["text"]
     refusals = [x for x in h.svc.state["log"] if "refused" in x["text"]]
-    assert len(refusals) == 1  # the log is not filled by the retries
-    assert len([m for m in h.notifier.sent if "refused" in m[0]]) == 1
-    assert (await h.svc.view())["trades"][str(tid)]["problem"]["text"] == problem["text"]
-    # Once the order is accepted, the note goes.
+    assert len(refusals) == 1 and refusals[0]["trade_id"] == tid  # not one a pass
+    assert "beyond the far side" in refusals[0]["text"]
+    # Once it is accepted it rests; a later refusal would be said again.
     h.svc.submit = real
     await h.svc.tick()
-    assert "problem" not in h.svc.state["trades"][str(tid)] and len(h.working()) == 1
+    assert len(h.working()) == 1 and "refusing" in h.svc.state
+    assert str(tid) not in h.svc.state["refusing"]

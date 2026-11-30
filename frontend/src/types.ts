@@ -411,6 +411,8 @@ export interface SimTrade {
   status: "open" | "closed";
   events: TradeEvent[];
   realized_pl: number | null;
+  /** What automanage did or could not do on this trade, oldest first (the last few lines). */
+  automation?: { at: number; rule: string | null; text: string }[];
 }
 
 export interface StatRow {
@@ -504,15 +506,7 @@ export interface AutomationView {
   /** "3 auto · 6 propose", "All propose" or "Off". */
   effective_summary?: string;
   /** view: the trade's own direction for automanage's rolls; absent follows the portfolio bias. */
-  trades: Record<
-    string,
-    {
-      enabled: boolean;
-      view?: "neutral" | "bullish" | "bearish" | "would_own";
-      /** An order automanage could not place, and why; cleared once one rests or on a switch. */
-      problem?: { text: string; at: number };
-    }
-  >;
+  trades: Record<string, { enabled: boolean; view?: "neutral" | "bullish" | "bearish" | "would_own" }>;
   proposals: AutoProposal[];
   /** Empty when asked with log=0, as the app's own poll does. */
   log: AutoLogEntry[];

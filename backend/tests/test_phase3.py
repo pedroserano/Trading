@@ -841,6 +841,26 @@ def test_automanage_on_fill_from_the_ticket(client):
     assert str(order["id"]) not in auto.state["orders"]
 
 
+def test_a_trades_history_carries_what_automanage_did_or_could_not_do(client):
+    put = first_put(client)
+    body = {
+        "account": "sim",
+        "intent": "open",
+        "legs": [{"symbol": put, "quantity": -1, "effect": "open"}],
+    }
+    pv = client.post("/api/orders/preview", json=body).json()
+    client.post("/api/orders", json={**body, "limit_net": pv["limit_net"]})
+    tid = client.get("/api/activity?account=sim").json()["trades"][0]["id"]
+    assert "automation" not in client.get("/api/activity?account=sim").json()["trades"][0]
+    auto = client.app.state.automation
+    client.portal.call(auto.load)
+    auto._log(tid, "profit", "Profit target order refused: Limit 0.56 debit is beyond the far side")
+    got = client.get("/api/activity?account=sim").json()["trades"][0]["automation"]
+    assert [x["text"] for x in got] == [
+        "Profit target order refused: Limit 0.56 debit is beyond the far side"
+    ]
+
+
 def test_stock_close_ticket():
     t = Ticket(legs=[TicketLeg.parse("GLD", -400, "close")], intent="close", limit_net=354.5)
     validate_shape(t)
