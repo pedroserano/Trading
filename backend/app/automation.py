@@ -2019,54 +2019,71 @@ class AutomationService:
                     open_ids.add(str(tid))
                     if not st["trades"].get(str(tid), {}).get("enabled"):
                         continue
-                    levels = self.levels(settings)
-                    ivr = (u.get("ivr") or {}).get("rank")
-                    own_today = str(tid) in needs and s["numbers"].get("dte") == 0
-                    play = st["trades"].get(str(tid), {}).get("play")
-                    acts = decide(
-                        {**s, "play": play} if play else s,
-                        u["price"],
-                        rules,
-                        settings,
-                        levels,
-                        ivr,
-                        u.get("earnings"),
-                        now,
-                        assign_ok=own_today and str(tid) in covered,
-                    )
-                    if own_today and str(tid) not in covered:
-                        # Would own, but the cash is not there: closed as usual, and said why.
-                        acts = [
-                            Action(
-                                a.rule,
-                                a.kind,
-                                f"Would own {u['symbol']}, but {needs[str(tid)]:,.0f} is needed "
-                                f"and only {avail.get(str(tid), 0):,.0f} of cash and sweep is "
-                                "free: closed instead, no margin used",
+                    try:
+                        levels = self.levels(settings)
+                        ivr = (u.get("ivr") or {}).get("rank")
+                        own_today = str(tid) in needs and s["numbers"].get("dte") == 0
+                        play = st["trades"].get(str(tid), {}).get("play")
+                        acts = decide(
+                            {**s, "play": play} if play else s,
+                            u["price"],
+                            rules,
+                            settings,
+                            levels,
+                            ivr,
+                            u.get("earnings"),
+                            now,
+                            assign_ok=own_today and str(tid) in covered,
+                        )
+                        if own_today and str(tid) not in covered:
+                            # Would own, but the cash is not there: closed as usual, and said why.
+                            acts = [
+                                Action(
+                                    a.rule,
+                                    a.kind,
+                                    f"Would own {u['symbol']}, but "
+                                    f"{needs[str(tid)]:,.0f} is needed and only "
+                                    f"{avail.get(str(tid), 0):,.0f} of cash and sweep is "
+                                    "free: closed instead, no margin used",
+                                )
+                                if a.rule == "expiry"
+                                else a
+                                for a in acts
+                            ]
+                        t = st["trades"][str(tid)]
+                        if any(f["kind"] == "tested" for f in s["flags"]):
+                            t.setdefault("tested_since", now.timestamp())
+                        else:
+                            t.pop("tested_since", None)
+                        acts = steady_tested(
+                            acts,
+                            s,
+                            u["price"],
+                            self.trade_view(tid, rules),
+                            t.get("tested_since"),
+                            now.timestamp(),
+                            settings,
+                            rules.tested_delta,
+                        )
+                        if expiry_only:
+                            acts = [a for a in acts if a.rule == "expiry"]
+                        for action in acts:
+                            await self._handle(
+                                s, u, action, levels[action.rule], settings, rules, done
                             )
-                            if a.rule == "expiry"
-                            else a
-                            for a in acts
-                        ]
-                    t = st["trades"][str(tid)]
-                    if any(f["kind"] == "tested" for f in s["flags"]):
-                        t.setdefault("tested_since", now.timestamp())
+                    except Exception as e:
+                        # One trade failing must not stop automanage on the rest: said once on
+                        # that trade's history, and in the server log.
+                        log.exception("Automation (%s): trade %s failed", self.account, tid)
+                        if self._refusing(f"{tid}:error", True):
+                            self._log(
+                                tid,
+                                None,
+                                f"Automanage hit an error on this trade and skipped it: "
+                                f"{type(e).__name__}: {e}. The other trades go on.",
+                            )
                     else:
-                        t.pop("tested_since", None)
-                    acts = steady_tested(
-                        acts,
-                        s,
-                        u["price"],
-                        self.trade_view(tid, rules),
-                        t.get("tested_since"),
-                        now.timestamp(),
-                        settings,
-                        rules.tested_delta,
-                    )
-                    if expiry_only:
-                        acts = [a for a in acts if a.rule == "expiry"]
-                    for action in acts:
-                        await self._handle(s, u, action, levels[action.rule], settings, rules, done)
+                        self._refusing(f"{tid}:error", False)
             # Proposals for trades that have closed no longer apply (the scanner's own are
             # cleared by date, above).
             for p in st["proposals"]:

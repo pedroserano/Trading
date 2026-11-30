@@ -1416,3 +1416,27 @@ async def test_a_refused_profit_target_is_logged_once_for_the_trade_until_it_res
     await h.svc.tick()
     assert len(h.working()) == 1 and "refusing" in h.svc.state
     assert str(tid) not in h.svc.state["refusing"]
+
+
+@pytest.mark.anyio
+async def test_one_trade_failing_does_not_stop_automanage_on_the_others(monkeypatch):
+    h = Harness([], QUOTES)
+    bad = await h.open_strangle()
+    good = await h.open_strangle()
+    h.portfolio.snapshot["underlyings"][0]["strategies"] = [strat(tid=bad), strat(tid=good)]
+    await h.svc.set_trade(bad, True)
+    await h.svc.set_trade(good, True)
+    real = auto.decide
+
+    def decide_or_fail(st, *a, **k):
+        if st["trade_id"] == bad:
+            raise KeyError("greeks")
+        return real(st, *a, **k)
+
+    monkeypatch.setattr(auto, "decide", decide_or_fail)
+    assert await h.svc.tick() == ["target"]  # the other trade still got its order
+    assert [o["trade_id"] for o in h.working()] == [good]
+    await h.svc.tick()
+    errors = [x for x in h.svc.state["log"] if "hit an error" in x["text"]]
+    assert len(errors) == 1 and errors[0]["trade_id"] == bad  # said once, on its trade
+    assert "KeyError" in errors[0]["text"]

@@ -1381,3 +1381,14 @@ async def test_a_saved_30_day_just_reported_window_moves_to_80_once():
     saved["quiet_recent_days"] = 30
     await scanner.store.set_setting(sc.SETTINGS_KEY, saved)
     assert (await scanner.settings())["quiet_recent_days"] == 30
+
+
+@pytest.mark.anyio
+async def test_a_saved_45_day_window_end_moves_to_60_once():
+    scanner, _, _ = harness({"max_dte": 45})
+    assert (await scanner.settings())["max_dte"] == 60
+    saved = await scanner.store.get_setting(sc.SETTINGS_KEY)
+    saved["max_dte"] = 45
+    await scanner.store.set_setting(sc.SETTINGS_KEY, saved)
+    assert (await scanner.settings())["max_dte"] == 45
+    assert sc.DEFAULTS["max_dte"] == 60

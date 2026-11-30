@@ -3,7 +3,7 @@
 Once a day (and on Scan now) it looks at each candidate underlying and opens premium only
 when IV rank is high enough: a 16-delta strangle when IV rank is high, a 16-delta iron
 condor collecting at least a third of its width otherwise, in the monthly expiration within
-30-45 DTE (none that day: no trade; 45-70 DTE wins too rarely). It skips thin markets,
+30-60 DTE, the one nearest 45 (none that day: no trade). It skips thin markets,
 single stocks without a known earnings date (the earnings buffer), underlyings already
 traded, and trades that would take too much buying power.
 
@@ -51,7 +51,10 @@ DEFAULTS = {
     "undefined_ivr": 50,
     "target_dte": 45,
     "min_dte": 30,
-    "max_dte": 45,
+    # 60, not 45: monthlies sit 28-35 days apart, so a 30-45 window held none on about half the
+    # days, and the scan skipped for "no monthly expiration in range". The one nearest
+    # target_dte still wins.
+    "max_dte": 60,
     "monthly_only": True,
     "short_delta": 0.16,
     "ic_short_delta": 0.16,
@@ -1089,6 +1092,13 @@ class Scanner:
             saved["target_dte"] = min(max(int(saved.get("target_dte", 45)), 30), 45)
             saved["min_dte"] = min(saved["min_dte"], saved["target_dte"])
             saved["upgrades"] = [*saved.get("upgrades", []), "dte_30_45"]
+            await self.store.set_setting(SETTINGS_KEY, saved)
+        if saved and "dte_max_60" not in saved.get("upgrades", []):
+            # Saved while the window ended at 45: that held no monthly on about half the days.
+            # Once only; a value set after stays.
+            if saved.get("max_dte") == 45:
+                saved["max_dte"] = 60
+            saved["upgrades"] = [*saved.get("upgrades", []), "dte_max_60"]
             await self.store.set_setting(SETTINGS_KEY, saved)
         if saved and "calendar_35" not in saved.get("upgrades", []):
             # Saved while the default was 25: tastylive's calendars look for IV rank under
