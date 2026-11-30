@@ -574,6 +574,8 @@ def past_cover(
 
 RATIOS = ("Put ratio 1×2", "Call ratio 1×2")
 # Managed on the short option alone; the shares (and a collar's put) stay.
+# The short delta from which a flag reads "Tested" (below it, the delta itself).
+TESTED_LABEL_DELTA = 0.40
 COVERED_KINDS = ("Covered call", "Covered put", "Collar")
 # Double calendars: tastylive's SPX study found 10% of the debit did best, as for calendars.
 CALENDARS = ("Calendar", "Diagonal", "Double calendar", "Double diagonal")
@@ -942,10 +944,18 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
     ]
     if tested:
         itm = any(x.is_itm(underlying_price) for x in tested)
+        deepest = max((abs(x.delta) for x in tested if x.delta is not None), default=0.0)
         flags.append(
             {
                 "kind": "tested",
-                "label": "ITM" if itm else "Tested",
+                # "Tested" is for a short at 40 delta or more; from the rule's delta (30)
+                # up to that it shows the delta, a quieter note that still starts the
+                # automatic defence.
+                "label": "ITM"
+                if itm
+                else "Tested"
+                if deepest >= TESTED_LABEL_DELTA
+                else f"{deepest * 100:.0f}Δ",
                 "detail": "Short strike "
                 + ", ".join(f"{x.strike:g}{x.put_call}" for x in tested)
                 + (" in the money" if itm else f" at or above {rules.tested_delta:.2f} delta"),

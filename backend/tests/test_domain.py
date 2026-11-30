@@ -805,3 +805,19 @@ def test_an_inverted_strangle_and_iron_condor_say_so_with_what_they_can_make():
     (ok,) = group([opt("P", 580, -1, 5.00), opt("C", 610, -1, 5.00)])
     evaluate(ok, TODAY, 595.0, Rules())
     assert ok.numbers["inverted"] is None and ok.numbers["max_profit"] == 1000
+
+
+def test_a_flag_reads_tested_only_from_40_delta():
+    def flag(delta):
+        legs = [
+            opt("P", 575, -1, 3.40, mark=3.0, delta=-delta),
+            opt("C", 610, -1, 3.0, mark=1.0, delta=0.05),
+        ]
+        (st,) = group(legs)
+        evaluate(st, TODAY, 590.0, Rules())
+        return next((f for f in st.flags if f["kind"] == "tested"), None)
+
+    assert flag(0.25) is None
+    # From the rule's 30 delta the flag still starts the defence, but reads as the delta.
+    assert flag(0.30)["label"] == "30Δ" and flag(0.38)["label"] == "38Δ"
+    assert flag(0.40)["label"] == "Tested" and flag(0.55)["label"] == "Tested"

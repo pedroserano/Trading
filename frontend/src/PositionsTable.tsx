@@ -34,25 +34,14 @@ type Col =
 
 const GREEKS: Col[] = ["dbw", "theta", "vega", "gamma"];
 const COLS: Record<"compact" | "simple" | "detail", Col[]> = {
-  // Phones: how the trade is doing first; cost and Greeks further right (the table scrolls).
-  compact: ["name", "dte", "pl", "day", "pct", "cost", ...GREEKS],
-  simple: [
-    "name",
-    "exp",
-    "dte",
-    "cost",
-    "pl",
-    "day",
-    "pct",
-    ...GREEKS,
-    "flags",
-  ],
+  // Phones: how the trade is doing first; the Greeks, DTE and cost further right (the table
+  // scrolls). DTE and cost basis always come last.
+  compact: ["name", "pl", "day", "pct", ...GREEKS, "dte", "cost"],
+  simple: ["name", "exp", "pl", "day", "pct", ...GREEKS, "flags", "dte", "cost"],
   detail: [
     "name",
     "exp",
-    "dte",
     "qty",
-    "cost",
     "mark",
     "pl",
     "day",
@@ -61,6 +50,8 @@ const COLS: Record<"compact" | "simple" | "detail", Col[]> = {
     "shortd",
     "maxloss",
     "flags",
+    "dte",
+    "cost",
   ],
 };
 
@@ -640,8 +631,10 @@ function StrategyRows(props: {
 function LegRow({ l, cols }: { l: LegView; cols: Col[] }) {
   const lead = leadOf(cols);
   const head = cols.slice(0, lead);
+  // DTE and cost basis sit at the far right, after the figures.
+  const tail = cols.slice(lead).filter((c) => c === "dte" || c === "cost");
   const bits = [
-    head.includes("cost") ? null : `open ${num(l.avg_price, 2)}`,
+    cols.includes("cost") ? null : `open ${num(l.avg_price, 2)}`,
     head.includes("mark") ? null : `mark ${num(l.mark, 2)}`,
     l.kind === "OPTION" ? `Δ ${num(l.delta, 2)}` : null,
     l.kind === "OPTION" && l.theta !== null && l.theta !== undefined
@@ -660,10 +653,6 @@ function LegRow({ l, cols }: { l: LegView; cols: Col[] }) {
                 ? `${shortDate(l.expiration)} ${strike(l.strike)} ${l.put_call === "P" ? "Put" : "Call"}`
                 : "Shares"}
             </td>
-          ) : c === "dte" ? (
-            <td>{l.dte ?? ""}</td>
-          ) : c === "cost" ? (
-            <td>{num(l.avg_price, 2)}</td>
           ) : c === "mark" ? (
             <td>{num(l.mark, 2)}</td>
           ) : (
@@ -671,9 +660,12 @@ function LegRow({ l, cols }: { l: LegView; cols: Col[] }) {
           )}
         </Fragment>
       ))}
-      <td className="l sub leg-figs" colSpan={cols.length - lead}>
+      <td className="l sub leg-figs" colSpan={cols.length - lead - tail.length}>
         {bits.join(" · ")}
       </td>
+      {tail.map((c) =>
+        c === "dte" ? <td key={c}>{l.dte ?? ""}</td> : <td key={c}>{num(l.avg_price, 2)}</td>,
+      )}
     </tr>
   );
 }
