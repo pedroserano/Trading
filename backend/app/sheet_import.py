@@ -463,14 +463,3 @@ def window_start_from(schwab: list[Group], configured: float | None) -> float:
     if configured and first:
         return max(configured, first - 86400)
     return configured or first or datetime.now(UTC).timestamp()
-
-
-def to_jsonable(g: Group) -> dict:
-    return {
-        "key": g.key,
-        "time": g.time,
-        "kind": g.kind,
-        "fees": g.fees,
-        "meta": g.meta,
-        "fills": [vars(f) for f in g.fills],
-    }

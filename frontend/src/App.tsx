@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ALL,
   AccountContext,
@@ -9,7 +9,6 @@ import {
   type SchwabAccount,
 } from "./context";
 import { getJson } from "./api";
-import Activity from "./Activity";
 import MarketStrip from "./MarketStrip";
 import { QuoteMoment } from "./Quotes";
 import {
@@ -21,16 +20,19 @@ import {
   useAllAutomations,
   useAutomation,
 } from "./Automation";
-import Dashboard from "./Dashboard";
 import Portfolio from "./Portfolio";
 import PositionsTable from "./PositionsTable";
-import Settings from "./Settings";
 import OrderTicket, { type TicketSpec } from "./OrderTicket";
 import { clock, money, pct, signed, tone } from "./format";
 import type { Cover, SideCover, Snapshot } from "./types";
 import { useSnapshot, type Link } from "./useSnapshot";
-import Trade from "./Trade";
-import Watchlist from "./Watchlist";
+
+// Screens other than the landing one load when first opened.
+const Activity = lazy(() => import("./Activity"));
+const Dashboard = lazy(() => import("./Dashboard"));
+const Settings = lazy(() => import("./Settings"));
+const Trade = lazy(() => import("./Trade"));
+const Watchlist = lazy(() => import("./Watchlist"));
 
 type Route =
   /** Positions; risk: the Portfolio figures (allocation, Greeks, theta ladder) instead. */
@@ -205,6 +207,7 @@ export default function App() {
                 />
                 <main>
                   <Banner s={snapshot} />
+                  <Suspense fallback={<div className="dim-text">Loading…</div>}>
                   {route.page === "watchlist" ? <Watchlist /> : null}
                   {route.page === "history" ? (
                     <>
@@ -257,6 +260,7 @@ export default function App() {
                       automations={automations}
                     />
                   ) : null}
+                  </Suspense>
                 </main>
                 <QuoteMoment />
                 {toast ? (

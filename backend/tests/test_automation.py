@@ -961,9 +961,19 @@ async def test_would_own_at_expiration_uses_cash_never_margin():
     assert await h2.svc.tick() == []
 
 
+def plain_summary(rules, settings):
+    """The step list as plain text, as Settings shows it."""
+    fields = auto.auto_fields(settings, False)
+    rv = {k: v for k, (v, _) in auto.auto_rules_values(rules).items()}
+    return [
+        (title, [auto.plain.as_text(x, fields, rv) for x in lines])
+        for title, lines in auto.AUTO_STEPS
+    ]
+
+
 def test_the_plain_summary_follows_the_settings():
     s = merged_settings(None)
-    steps = dict(auto.plain_summary(Rules(), s))
+    steps = dict(plain_summary(Rules(), s))
     assert len(steps) == 6
     first = steps["1. Take profits early"][0]
     assert "at 50% of what it can make" in first and "(simulated Auto, Schwab Propose;" in first
@@ -972,7 +982,7 @@ def test_the_plain_summary_follows_the_settings():
     on = {**s, "single_roll_strike": "further"}
     assert (
         "the furthest strike that still pays"
-        in dict(auto.plain_summary(Rules(), on))["3. Defend a tested side, calmly"][7]
+        in dict(plain_summary(Rules(), on))["3. Defend a tested side, calmly"][7]
     )
 
 

@@ -1218,14 +1218,6 @@ def auto_rules_values(rules) -> dict[str, tuple[str, str]]:
     }
 
 
-def plain_summary(rules, settings: dict, live_auto: bool = False) -> list[tuple[str, list[str]]]:
-    """How automanage looks after a trade, in plain words, from the current settings (the
-    Settings page shows the same steps with the values editable in place)."""
-    fields = auto_fields(settings, live_auto)
-    rv = {k: v for k, (v, _) in auto_rules_values(rules).items()}
-    return [(title, [plain.as_text(x, fields, rv) for x in lines]) for title, lines in AUTO_STEPS]
-
-
 def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = None) -> dict:
     """Every automanage rule on one page, from the current values: the levels, a grid of
     what each rule does for each kind of trade, the rules every trade shares, and the limits

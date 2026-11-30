@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import date, datetime
 
 import pytest
@@ -1411,3 +1412,12 @@ def test_quotes_api(client):
     bad = client.post("/api/quotes", json={"author": "", "quote": "x", "category": "y"})
     assert bad.status_code == 400
     assert set(client.get("/api/quotes/moment").json()) == {"show", "reason", "quote"}
+
+
+def test_the_all_accounts_stream_opens_with_the_combined_snapshot(client):
+    with client.stream("GET", "/api/events?account=all") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        first = next(line for line in r.iter_lines() if line.startswith("data: "))
+    combined = client.get("/api/snapshot?account=all").json()
+    sent = json.loads(first[len("data: ") :])
+    assert set(sent) == set(combined)

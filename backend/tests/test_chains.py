@@ -338,3 +338,55 @@ def test_chain_api_link_split_and_activity(tmp_path):
         assert act["account"] == "live" and act["orders"] == []
         assert c.post("/api/chains/link", json={"group": "1", "chain": "nope"}).status_code == 400
         assert c.post("/api/chains/split", json={"group": "1"}).json() == {"ok": True}
+
+
+def test_history_counts_order_and_stats_follow_each_sync(tmp_path):
+    s = Settings(
+        _env_file=None,
+        app_password="p" * 12,
+        secret_key="s" * 32,
+        schwab_app_key="k",
+        schwab_app_secret="s",
+        cookie_secure=False,
+        data_dir=tmp_path,
+    )
+    app = create_app(
+        s,
+        ConnectedSchwab(),
+        store=MemoryStore(),
+        start_background=False,
+        static_dir=tmp_path / "x",
+        source=DemoDataSource(today=TODAY),
+    )
+
+    def chain(i, status, closed, source="schwab", pl=10.0):
+        return {
+            "id": str(i), "status": status, "closed_at": closed, "opened_at": 1,
+            "source": source, "strategy": "Strangle", "realized_pl": pl,
+        }  # fmt: skip
+
+    cs = app.state.accounts["chains"]["live"]
+    base = {"proposals": [], "unmatched": [], "mismatches": []}
+    with TestClient(app, follow_redirects=False) as c:
+        c.post("/login", data={"password": "p" * 12})
+        cs.result = {
+            **base,
+            "chains": [
+                chain(1, "closed", 90000),
+                chain(2, "open", None),
+                chain(3, "closed", 190000, "sheet"),
+            ],
+        }
+        act = c.get("/api/activity?account=live").json()
+        assert [t["id"] for t in act["trades"]] == ["2", "3", "1"]
+        assert act["trade_counts"] == {"all": 3, "schwab": 2, "sheet": 1}
+        assert act["stats"][0]["trades"] == 2 and act["stats"][0]["total_pl"] == 20.0
+        assert [t["id"] for t in c.get("/api/activity?account=live&limit=1").json()["trades"]] == [
+            "2"
+        ]
+        only = c.get("/api/activity?account=live&source=sheet").json()
+        assert [t["id"] for t in only["trades"]] == ["3"] and only["trades_shown_of"] == 1
+        # A sync replaces the result: the next read sees the new trades.
+        cs.result = {**base, "chains": [chain(7, "open", None, pl=-4.0)]}
+        act = c.get("/api/activity?account=live").json()
+        assert [t["id"] for t in act["trades"]] == ["7"] and act["stats"] == []

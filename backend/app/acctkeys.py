@@ -9,7 +9,3 @@ PRIMARY = "live"
 
 def key_for(base: str, account: str) -> str:
     return base if account == PRIMARY else f"{base}:{account}"
-
-
-def is_schwab(account: str) -> bool:
-    return account != "sim"

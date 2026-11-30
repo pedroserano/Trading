@@ -1380,6 +1380,20 @@ def create_app(
             return {"pending": True}
         return combined.combine(parts, portfolios[parts[0][0]].rules)
 
+    all_text_memo: list = [None, ""]  # [the snapshots it was made from, their JSON]
+
+    def all_snapshot_text() -> str:
+        """all_snapshot() as JSON, made once per change and shared by every viewer of All."""
+        snaps = tuple(portfolios[k].snapshot for k, _ in schwab_accounts() if k in portfolios)
+        seen = all_text_memo[0]
+        if (
+            seen is None
+            or len(seen) != len(snaps)
+            or any(a is not b for a, b in zip(seen, snaps, strict=True))
+        ):
+            all_text_memo[:] = [snaps, json.dumps(all_snapshot(), default=str)]
+        return all_text_memo[1]
+
     @app.get("/api/snapshot", dependencies=[Depends(require_login)])
     async def api_snapshot(account: str = "live"):
         if account == combined.ALL:
@@ -2789,6 +2803,28 @@ def create_app(
         portfolios[account].refresh_soon()
         return {"ok": True}
 
+    # Trades are rebuilt only when the history syncs (the result object is replaced then),
+    # so the counts, the order and the statistics are worked out once per sync, not on every
+    # poll of the History screen.
+    activity_memo: dict[tuple[str, str], tuple[dict, dict, list, dict]] = {}
+
+    def activity_trades(account: str, result: dict, source: str) -> tuple[dict, list, dict]:
+        hit = activity_memo.get((account, source))
+        if hit is None or hit[0] is not result:
+            chs = result["chains"]
+            counts = {"all": len(chs)}
+            for c in chs:
+                key = c.get("source") or "schwab"
+                counts[key] = counts.get(key, 0) + 1
+            shown = [c for c in chs if source == "all" or (c.get("source") or "schwab") == source]
+            # Open chains first, then the most recently closed.
+            shown.sort(
+                key=lambda c: (c["status"] != "open", -(c["closed_at"] or c["opened_at"] or 0))
+            )
+            hit = (result, counts, shown, stats(chs))
+            activity_memo[(account, source)] = hit
+        return hit[1], hit[2], hit[3]
+
     @app.get("/api/activity", dependencies=[Depends(require_login)])
     async def api_activity(
         account: str = "live",
@@ -2801,11 +2837,7 @@ def create_app(
         limit = max(1, min(limit, 20000))
         if account != "sim":
             cs, lb = chains[account], brokers[account]
-            chs = cs.result["chains"]
-            counts = {"all": len(chs)}
-            for c in chs:
-                counts[c.get("source") or "schwab"] = counts.get(c.get("source") or "schwab", 0) + 1
-            shown = [c for c in chs if source == "all" or (c.get("source") or "schwab") == source]
+            counts, shown_sorted, trade_stats = activity_trades(account, cs.result, source)
             return {
                 "account": account,
                 "name": registry.name(account),
@@ -2819,18 +2851,14 @@ def create_app(
                     )[:200],
                 ),
                 "live": await lb.status(),
-                "trades": sorted(
-                    shown,
-                    # Open chains first, then the most recently closed.
-                    key=lambda c: (c["status"] != "open", -(c["closed_at"] or c["opened_at"] or 0)),
-                )[:limit],
+                "trades": shown_sorted[:limit],
                 "trade_counts": counts,
-                "trades_shown_of": len(shown),
+                "trades_shown_of": len(shown_sorted),
                 "sheet": {
                     "rows": cs.history.get("rows", 0),
                     "error": cs.history.get("error"),
                 },
-                "stats": stats(chs),
+                "stats": trade_stats,
                 "proposals": cs.result["proposals"],
                 "mismatches": cs.result["mismatches"],
                 "synced_at": cs.synced_at,
@@ -2980,13 +3008,12 @@ def create_app(
 
         tasks = [asyncio.create_task(forward(q)) for _, q in queues]
         try:
-            snap = all_snapshot()
-            if not snap.get("pending"):
-                yield f"data: {json.dumps(snap, default=str)}\n\n"
+            if pfs:
+                yield f"data: {all_snapshot_text()}\n\n"
             while not await request.is_disconnected():
                 try:
                     await asyncio.wait_for(wake.get(), timeout=15)
-                    yield f"data: {json.dumps(all_snapshot(), default=str)}\n\n"
+                    yield f"data: {all_snapshot_text()}\n\n"
                 except TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
