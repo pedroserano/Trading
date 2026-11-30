@@ -291,13 +291,21 @@ class EarningsService:
     async def manual_text(self) -> str:
         return await self.store.get_setting(MANUAL_KEY) or ""
 
-    def status(self) -> dict:
+    def status(self, recent_days: int = 0, gap_days: int = 0) -> dict:
+        """Coverage of the stocks looked up: `known` have a coming report date; `recent` have
+        none yet but reported within `recent_days`, so none is assumed for `gap_days` after
+        it (quiet_until); the rest are unknown, and the scanner skips them until a date is
+        known or you set one."""
+        stocks = {s for s in self.stocks if not self.is_fund(s)}
+        known = {s for s in stocks if self.raw(s)}
+        recent = {s for s in stocks - known if self.quiet_until(s, recent_days, gap_days)}
         return {
             "provider": self.provider,
             "refreshed_at": self.refreshed_at,
             "error": self.error,
-            "known": len([s for s in self.stocks if self.raw(s)]),
-            "stocks": len(self.stocks),
+            "known": len(known),
+            "recent": len(recent),
+            "stocks": len(stocks),
         }
 
     def refresh_soon(self) -> None:

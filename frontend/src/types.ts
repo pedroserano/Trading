@@ -553,6 +553,7 @@ export interface EarningsStatus {
   provider: string;
   refreshed_at: number | null;
   error: string | null;
-  known: number;
+  known: number; // a coming report date is known
+  recent: number; // none yet, but reported lately: none assumed for a while after it
   stocks: number;
 }

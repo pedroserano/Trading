@@ -1490,7 +1490,9 @@ def create_app(
             r["earnings_mine"] = sym in earnings.manual
         return {
             "rows": rows,
-            "earnings": earnings.status(),
+            "earnings": earnings.status(
+                sc.get("quiet_recent_days", 0), sc.get("quiet_gap_days", 0)
+            ),
         }
 
     @app.post("/api/earnings/set", dependencies=[Depends(require_login)])
@@ -1510,7 +1512,9 @@ def create_app(
             n = await earnings.refresh()
         except Exception as e:
             raise HTTPException(status_code=502, detail=f"{type(e).__name__}: {e}") from e
-        return {"found": n, "earnings": earnings.status()}
+        sc = await scanner.settings()
+        status = earnings.status(sc.get("quiet_recent_days", 0), sc.get("quiet_gap_days", 0))
+        return {"found": n, "earnings": status}
 
     @app.get("/api/trade/{symbol:path}/expirations", dependencies=[Depends(require_login)])
     async def api_expirations(symbol: str):

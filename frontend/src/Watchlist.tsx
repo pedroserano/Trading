@@ -306,10 +306,15 @@ export default function Watchlist() {
           <span
             title={
               "Where earnings dates come from: Nasdaq's calendar (dates announced, about five weeks ahead, and each stock's last report)" +
-              ". Refreshed every six hours. Tap a stock's Earnings cell to set a date yourself; yours win."
+              ". Due: a coming date is known. Reported lately: no date out yet, but the last report is on record, so none is assumed until a set number of days after it (Scanner settings). Unknown: neither, so the scanner skips the stock until a date is known or you set one. Refreshed every six hours. Tap a stock's Earnings cell to set a date yourself; yours win."
             }
           >
-            Earnings dates: {earnStatus.provider} · {earnStatus.known} of {earnStatus.stocks} stocks
+            Earnings dates: {earnStatus.provider} · {earnStatus.known} due, {earnStatus.recent} reported
+            lately,{" "}
+            <span className={earnStatus.stocks - earnStatus.known - earnStatus.recent ? "warn-text" : ""}>
+              {earnStatus.stocks - earnStatus.known - earnStatus.recent} unknown
+            </span>{" "}
+            of {earnStatus.stocks} stocks
             {earnStatus.refreshed_at
               ? ` · ${new Date(earnStatus.refreshed_at * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
               : ""}

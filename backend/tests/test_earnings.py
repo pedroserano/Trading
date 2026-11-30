@@ -198,6 +198,11 @@ async def test_nasdaq_gives_coming_and_last_reports_and_reads_past_days_once():
     assert await e.refresh() == 2
     assert e.last_report("JPM") == "2026-08-14" and e.info("JPM") is None
     assert e.provider == "Nasdaq"
+    # Coverage: two coming dates; AAPL and NFLX reported lately (none assumed yet); JPM's last
+    # report is 89 days back, past the 80, so it is unknown. SPY is a fund and not counted.
+    s = e.status(80, 80)
+    assert (s["known"], s["recent"], s["stocks"]) == (2, 2, 5)
+    assert e.status()["recent"] == 0  # no quiet rule: only coming dates count
     assert e.info("WMT")["date"] == "2026-11-12" and e.info("WMT")["time"] == "bmo"
     assert e.info("NVDA")["date"] == "2026-11-24" and e.info("NVDA")["source"] == "Nasdaq"
     assert e.info("AAPL") is None and e.last_report("AAPL") == "2026-10-29"
