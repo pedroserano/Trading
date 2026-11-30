@@ -78,6 +78,9 @@ def check(
     # Shares good till cancelled (with or without extended hours) may rest away from the
     # market, and need no regular-session quote.
     resting_shares = t.stock and t.duration in ("GTC", "GTC_EXT")
+    # Closing orders good till cancelled are meant to rest away from the market too: the
+    # profit target is one, set from the start of the trade.
+    resting_close = t.intent == "close" and t.duration in ("GTC", "GTC_EXT")
 
     for leg in t.legs:
         if not leg.equity and abs(leg.quantity) > limits.max_contracts:
@@ -111,6 +114,12 @@ def check(
                 warnings.append(
                     f"Limit {_fmt(t.limit_net)} is past the market ({_fmt(hi)}): it rests "
                     f"until {t.legs[0].symbol.strip()} reaches {abs(t.limit_net):.2f}"
+                )
+            elif resting_close:
+                # A GTC order closing a trade, a profit target above all, waits for its price.
+                warnings.append(
+                    f"Limit {_fmt(t.limit_net)} is past the market ({_fmt(hi)}): it rests "
+                    "until the trade can close at that price"
                 )
             else:
                 errors.append(

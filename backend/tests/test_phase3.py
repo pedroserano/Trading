@@ -185,6 +185,17 @@ def test_guard_price_band():
     assert "beyond the far side" in guards.check(t, p, TODAY, limits=guards.Limits())[0][0]
 
 
+def test_a_gtc_closing_order_may_rest_past_the_market_but_a_day_order_may_not():
+    # A profit target: closing for 0.56 when the market asks 0.93 rests until it gets there.
+    legs = [(sym("P", 575), 1, "close"), (sym("P", 570), -1, "close")]
+    t, p = priced(-0.20, legs, intent="close", duration="GTC")
+    errors, warnings = guards.check(t, p, TODAY, limits=guards.Limits())
+    assert not any("beyond the far side" in e for e in errors)
+    t, p = priced(-0.20, legs, intent="close", duration="DAY")
+    errors, _ = guards.check(t, p, TODAY, limits=guards.Limits())
+    assert any("beyond the far side" in e for e in errors)
+
+
 def test_guard_contracts_quotes_expiry_and_closing():
     t, p = priced(1.3, [(sym("P", 575), -20, "open"), (sym("P", 570), 20, "open")])
     assert "contract limit" in guards.check(t, p, TODAY, limits=guards.Limits())[0][0]
