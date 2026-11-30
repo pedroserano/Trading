@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -176,9 +176,12 @@ async def test_nasdaq_gives_coming_and_last_reports_and_reads_past_days_once():
         "2026-11-24": [("NVDA", "time-after-hours"), ("WMT", "time-pre-market")],
         "2026-10-29": [("AAPL", "time-after-hours")],
         "2026-10-15": [("NFLX", "time-after-hours")],
+        "2026-08-14": [("JPM", "time-pre-market")],  # 89 days back: a whole quarter is read
     }
     # Every weekday back has a calendar (empty unless listed); ahead, none past Nov 24.
-    for d in er.weekdays(date(2026, 10, 2), date(2026, 11, 10)):
+    for d in er.weekdays(
+        date(2026, 11, 11) - timedelta(days=er.NASDAQ_BACK_DAYS), date(2026, 11, 10)
+    ):
         days.setdefault(d.isoformat(), [])
     days.setdefault("2026-11-11", [])
     for d in er.weekdays(date(2026, 11, 12), date(2026, 11, 24)):
@@ -186,13 +189,14 @@ async def test_nasdaq_gives_coming_and_last_reports_and_reads_past_days_once():
     client = httpx.AsyncClient(transport=httpx.MockTransport(_nasdaq_handler(days, seen)))
 
     async def symbols():
-        return {"WMT", "NVDA", "AAPL", "NFLX", "SPY"}
+        return {"WMT", "NVDA", "AAPL", "NFLX", "JPM", "SPY"}
 
     clock = lambda: datetime(2026, 11, 11, 12, tzinfo=ET)  # noqa: E731
     store = MemoryStore()
     e = er.EarningsService(store, Quotes(), symbols, clock=clock, client=client, nasdaq=True)
     e.pace = 0
     assert await e.refresh() == 2
+    assert e.last_report("JPM") == "2026-08-14" and e.info("JPM") is None
     assert e.provider == "Nasdaq"
     assert e.info("WMT")["date"] == "2026-11-12" and e.info("WMT")["time"] == "bmo"
     assert e.info("NVDA")["date"] == "2026-11-24" and e.info("NVDA")["source"] == "Nasdaq"

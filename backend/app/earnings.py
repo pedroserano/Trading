@@ -5,8 +5,8 @@ Sources:
 - Dates you enter on the Watchlist (stored as lines: SYMBOL YYYY-MM-DD bmo|amc). These win.
 - Nasdaq's earnings calendar (free, no key): one request per weekday, about five weeks
   ahead (dates companies have announced, with before the open or after the close), and the
-  last few weeks back, so a stock that has just reported is known to have. Dates are kept
-  here once read, until they pass, so a pass that misses one does not lose it.
+  last 100 days back, so every stock that reported in the last quarter is known to have.
+  Dates are kept here once read, until they pass, so a pass that misses one does not lose it.
 Each stock's industry (for the Portfolio screen's sectors and the scanner's per-sector cap)
 comes from Nasdaq's stock screener, one request for every listed company, once a day.
 
@@ -35,7 +35,8 @@ NASDAQ_URL = "https://api.nasdaq.com/api/calendar/earnings"
 SCREENER_URL = "https://api.nasdaq.com/api/screener/stocks"
 INDUSTRIES_REFRESH_S = 24 * 3600
 NASDAQ_AHEAD_DAYS = 45  # Nasdaq lists about five weeks ahead; empty beyond
-NASDAQ_BACK_DAYS = 40  # how far back the last reports are read (past days once each)
+NASDAQ_BACK_DAYS = 100  # how far back the last reports are read (past days once each): a
+# whole quarter, so every stock that reported has a last report to count the cycle from
 PAST_KEEP_DAYS = 200
 NASDAQ_TIMES = {"time-pre-market": "bmo", "time-after-hours": "amc"}
 # Nasdaq answers a browser, not a bare client. Nothing about you is sent.
