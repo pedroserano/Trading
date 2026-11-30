@@ -157,6 +157,16 @@ export default function Watchlist() {
     load();
   };
 
+  // The most you would pay a share: the put is struck at or under it. Saved, then read back.
+  const setOwnPrice = async (symbol: string, price: number) => {
+    try {
+      await postJson("/api/watchlist/would-own-price", { symbol, price });
+    } catch (e) {
+      setError(String((e as Error).message));
+    }
+    load();
+  };
+
   // Editing: a ticker box and Import on top, a × on each row.
   const [ticker, setTicker] = useState("");
   const [busy, setBusy] = useState(false);
@@ -351,6 +361,9 @@ export default function Watchlist() {
               <th title="Would own: the most shares you would be glad to own (whole lots of 100). The scanner may sell cash-secured puts on it in high IV until shares held plus puts that could be assigned reach this, and only when your cash and sweep pay for them (never margin). Empty: none">
                 Own
               </th>
+              <th title="The most you would pay a share of a Would own stock. The scanner strikes its cash-secured put at or under it, even when the delta alone would pick a higher strike, so the price has a margin of safety and not only the odds. Empty: the delta alone decides">
+                Pay ≤
+              </th>
               <th className="rm-col" aria-label="Remove" />
             </tr>
           </thead>
@@ -363,7 +376,7 @@ export default function Watchlist() {
               <Fragment key={r.symbol}>
               {heading ? (
                 <tr className="day-row">
-                  <td className="l" colSpan={19}>
+                  <td className="l" colSpan={20}>
                     <span>{group}</span>
                   </td>
                 </tr>
@@ -534,6 +547,28 @@ export default function Watchlist() {
                     }}
                   />
                 </td>
+                <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  <input
+                    key={`${r.symbol}:${r.would_own_price ?? ""}`}
+                    className="own-input"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    placeholder="–"
+                    defaultValue={r.would_own_price ?? ""}
+                    aria-label={`The most you would pay a share of ${r.symbol}`}
+                    title={`The most you would pay a share of ${r.symbol}: its cash-secured put is struck at or under it; empty for the delta alone`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    }}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      const n = v === "" ? 0 : Number(v);
+                      if (n !== (r.would_own_price ?? 0)) setOwnPrice(r.symbol, n);
+                    }}
+                  />
+                </td>
                 <td className="rm-col" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <button
                     className="link rm"
@@ -548,7 +583,7 @@ export default function Watchlist() {
               </tr>
               {editingEarn === r.symbol ? (
                 <tr className="day-row edit-row">
-                  <td className="l" colSpan={19}>
+                  <td className="l" colSpan={20}>
                     <EarningsEditor
                       row={r}
                       onDone={(changed) => {

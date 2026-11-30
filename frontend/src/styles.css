@@ -526,7 +526,7 @@ ul.findings { list-style: none; padding: 0; margin: 0; }
 .find-figs { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .find-status { color: var(--dim); }
 .find-detail { font-size: 12px; color: var(--dim); margin-top: 4px; line-height: 1.4; }
-.own-input { width: 7ch; padding: 2px 4px; font: inherit; text-align: right; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 4px; }
+.own-input { width: 9ch; padding: 2px 4px; font: inherit; text-align: right; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 4px; }
 .find-plain { font-size: 13px; margin-top: 6px; line-height: 1.45; }
 
 /* Earnings flag */

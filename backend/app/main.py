@@ -212,6 +212,11 @@ class WouldOwnIn(BaseModel):
     shares: int | None = None  # the most you would own; none (or 0): not Would own
 
 
+class WouldOwnPriceIn(BaseModel):
+    symbol: str
+    price: float | None = None  # the most you would pay a share; none (or 0): no price
+
+
 class WatchlistRemoveIn(BaseModel):
     symbol: str
 
@@ -1240,6 +1245,22 @@ def create_app(
         await store.set_setting(scan_mod.WOULD_OWN_KEY, dict(sorted(mine.items())))
         return {"would_own": mine}
 
+    @app.post("/api/watchlist/would-own-price", dependencies=[Depends(require_login)])
+    async def api_watchlist_would_own_price(body: WouldOwnPriceIn):
+        """The most you would pay a share of a Would own stock. The scanner then strikes its
+        cash-secured put at or under it, whatever the delta alone would pick (a margin of
+        safety on the price, not only on the odds). Set by you only; none or 0 clears it."""
+        symbol = _check_symbol(body.symbol)
+        if body.price is not None and not 0 <= body.price <= 100000:
+            raise HTTPException(status_code=400, detail="Would own price: 0 to 100,000")
+        mine = scan_mod.own_prices(await store.get_setting(scan_mod.WOULD_OWN_PRICE_KEY))
+        if body.price:
+            mine[symbol] = round(body.price, 2)
+        else:
+            mine.pop(symbol, None)
+        await store.set_setting(scan_mod.WOULD_OWN_PRICE_KEY, dict(sorted(mine.items())))
+        return {"would_own_prices": mine}
+
     @app.post("/api/watchlist/remove", dependencies=[Depends(require_login)])
     async def api_watchlist_remove(body: WatchlistRemoveIn):
         current = await preferences.watchlist()
@@ -1457,9 +1478,11 @@ def create_app(
         rows = await watchlist.rows()
         sc = await scanner.settings()
         own = scan_mod.own_limits(await store.get_setting(scan_mod.WOULD_OWN_KEY))
+        own_price = scan_mod.own_prices(await store.get_setting(scan_mod.WOULD_OWN_PRICE_KEY))
         for r in rows:
             sym = r["symbol"]
             r["would_own"] = own.get(sym)
+            r["would_own_price"] = own_price.get(sym)
             r["fund"] = earnings.is_fund(sym)
             r["earnings_quiet"] = earnings.quiet_until(
                 sym, sc.get("quiet_recent_days", 0), sc.get("quiet_gap_days", 0)

@@ -35,7 +35,7 @@ const Trade = lazy(() => import("./Trade"));
 const Watchlist = lazy(() => import("./Watchlist"));
 
 type Route =
-  /** Positions; risk: the Portfolio figures (allocation, Greeks, theta ladder) instead. */
+  /** Positions; risk: the Portfolio figures (allocation, Greeks, theta and vega ladder) instead. */
   | { page: "positions"; risk: boolean }
   | { page: "watchlist" }
   /** History: orders and trades (once Activity), or stats (once Dashboard). */
@@ -312,7 +312,7 @@ function PositionsPage(props: {
           <button
             aria-pressed={risk}
             onClick={() => (window.location.hash = "#/risk")}
-            title="Buying power by underlying and sector, Greeks by position, the theta ladder"
+            title="Buying power by underlying and sector, Greeks by position, the theta and vega ladder"
           >
             Risk
           </button>

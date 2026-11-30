@@ -42,6 +42,7 @@ interface Rung {
   dte: number | null;
   theta: number;
   theta_pct: number | null;
+  vega: number;
   trades: number;
   bp: number;
 }
@@ -316,7 +317,7 @@ export default function Portfolio() {
           </div>
         </section>
         <section>
-          <h3>Theta ladder</h3>
+          <h3>Theta and vega ladder</h3>
           <div className="table-wrap">
             <table className="positions compact fit ph-h3">
               <thead>
@@ -325,7 +326,10 @@ export default function Portfolio() {
                   <th>DTE</th>
                   <th>Trades</th>
                   <th>Θ / day</th>
-                  <th>% net liq</th>
+                  <th className="ph-off">% net liq</th>
+                  <th title="Vega by expiration: the dollars a one-point rise in implied volatility adds. A front month's implied volatility moves more than a back month's, so one total across months understates how much sits in the front.">
+                    Vega
+                  </th>
                   <th>BP</th>
                 </tr>
               </thead>
@@ -339,7 +343,8 @@ export default function Portfolio() {
                       {signed(r.theta, 1)}
                       <Bar value={r.theta} max={maxTheta} />
                     </td>
-                    <td>{pct(r.theta_pct, 3)}</td>
+                    <td className="ph-off">{pct(r.theta_pct, 3)}</td>
+                    <td className={tone(r.vega)}>{signed(r.vega, 0)}</td>
                     <td>{money(r.bp)}</td>
                   </tr>
                 ))}

@@ -1277,6 +1277,16 @@ def test_would_own_is_a_share_limit_on_the_watchlist(client):
     assert post({"symbol": "no way", "shares": 100}).status_code == 400
 
 
+def test_would_own_price_is_the_most_you_would_pay_a_share(client):
+    post = lambda body: client.post("/api/watchlist/would-own-price", json=body)  # noqa: E731
+    assert post({"symbol": "spy", "price": 95.5}).json()["would_own_prices"] == {"SPY": 95.5}
+    rows = client.get("/api/watchlist").json()["rows"]
+    assert all(r["would_own_price"] == (95.5 if r["symbol"] == "SPY" else None) for r in rows)
+    assert post({"symbol": "SPY", "price": -1}).status_code == 400
+    assert post({"symbol": "no way", "price": 10}).status_code == 400
+    assert post({"symbol": "SPY", "price": 0}).json()["would_own_prices"] == {}
+
+
 def test_one_automation_switch_per_account(client):
     v = client.get("/api/automation?account=sim").json()
     assert v["mode"] == "auto" and v["settings"]["levels"]["profit"] == "auto"

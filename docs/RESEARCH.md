@@ -114,7 +114,10 @@ capital. tastylive also describes turning an assigned put into a covered call (t
 
 - **Cash-secured puts** only on stocks with a Would own limit on the Watchlist, only when your
   cash and sweep pay for the shares after your other Would own puts (never margin), and sized
-  so shares held plus puts that could be assigned stay within your limit.
+  so shares held plus puts that could be assigned stay within your limit. If you set a
+  price too (*Pay ≤* on the Watchlist), the put is struck at or under it, even when the delta
+  alone would pick a higher strike: Seth Klarman's margin of safety is in the price paid, not
+  only the odds. Your price is yours; the app does not value the stock.
 - **Covered calls** on each 100 shares with no call against them (core shares left alone),
   never under what the shares cost.
 - Both at the *wheel* delta, 0.30. That figure is common in wheel guides; tastylive's own
@@ -168,8 +171,12 @@ strike, as tastylive rolls at the strike breach, not at a delta. Waiting a few m
 rolling, so a brief spike does not move the safe side, is the app's own rule.
 
 **Low IV.** With little premium left to collapse, tastylive takes fast winners sooner and
-redeploys. The app pairs that with cutting losses sooner in the same low IV, so smaller wins
-do not need a higher win rate to break even; that pairing is the app's reasoning.
+redeploys. The app pairs that with a low-IV loss limit, an idea of its own: smaller wins
+need smaller losses to keep the win rate needed to break even. The limit defaults to the same
+2x as the loss rule, because tight stops close trades that often recover (*The Unlucky
+Investor's Guide*: a stop of at least -200% of the credit, since -50% is too tight; Klarman
+calls stop-loss selling a sale of the dips you should be buying). A smaller number in
+Settings, Rules cuts losses sooner in low IV.
 
 ## Building the portfolio
 
@@ -256,5 +263,7 @@ so nothing is assigned or exercised by surprise.
 - tastylive, [Broken wing butterfly](https://www.tastylive.com/concepts-strategies/broken-wing-butterfly)
 - tastylive, [Poor man's covered call explained](https://tastylive.com/news-insights/poor-mans-covered-call-explained)
 - Julia Spina, *The Unlucky Investor's Guide to Options Trading* (cited for the portfolio rules, losers and earnings size)
+- Sheldon Natenberg, *Option Volatility and Pricing*, 2nd ed. (vega across expirations; adjusting, pin and early-exercise risk)
+- Seth Klarman, *Margin of Safety* (the price paid, cash when nothing qualifies, the criticism of stop-losses and covered-call income funds)
 - Cboe, volatility indexes (VIX, VXN, RVX and others), and DoltHub's options database, for IV rank
 - tastylive, [Synthetic covered call](https://www.tastylive.com/shows/best-practices/episodes/synthetic-covered-call-09-24-2018) and [Converting a short put into a covered call](https://tastylive.com/news-insights/how-to-convert-a-short-put-into-a-covered-call)

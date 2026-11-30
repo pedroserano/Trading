@@ -217,6 +217,7 @@ export interface WatchRow {
   /** Your own date for this stock (set on the Watchlist), which wins over the sources. */
   earnings_mine?: boolean;
   would_own?: number | null; // the most shares you would own: cash-secured puts up to it
+  would_own_price?: number | null; // the most you would pay a share: the put is struck at or under it
   /** No coming date known, but a report in the last few weeks: none assumed before `until`. */
   earnings_quiet?: { last: string; until: string } | null;
   /** A fund or index: no earnings. */

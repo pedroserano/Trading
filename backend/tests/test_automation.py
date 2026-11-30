@@ -1106,8 +1106,18 @@ def test_quick_profit_settings_save():
     assert s["low_ivr"] == 15 and s["quick_pct_1"] == 0.10 and s["quick_days_2"] == 5
 
 
+def test_the_low_iv_loss_default_is_2x_and_a_saved_1x_moves_up_once():
+    assert merged_settings(None)["low_iv_loss_multiple"] == 2.0
+    # Saved while the default was 1x: 2x once; a 1x chosen after (recorded by saving) stays.
+    assert merged_settings({"low_iv_loss_multiple": 1.0})["low_iv_loss_multiple"] == 2.0
+    saved = parse_settings({"low_iv_loss_multiple": "1"}, {"low_iv_loss_multiple": 1.0})
+    assert saved["low_iv_loss_multiple"] == 1.0 and "low_iv_loss_2" in saved["upgrades"]
+    assert merged_settings(saved)["low_iv_loss_multiple"] == 1.0
+
+
 def test_low_iv_loss_cuts_losses_only_in_low_iv():
-    r, s = Rules(), merged_settings(None)
+    r = Rules()
+    s = merged_settings({"low_iv_loss_multiple": 1.0, "upgrades": ["low_iv_loss_2"]})
     assert s["low_ivr"] == 20 and s["low_iv_loss_multiple"] == 1.0
 
     def lost(pl, defined=False, flags=()):
@@ -1134,7 +1144,15 @@ def test_low_iv_loss_cuts_losses_only_in_low_iv():
 
 @pytest.mark.anyio
 async def test_the_rule_that_closed_a_trade_is_recorded():
-    h = Harness([], QUOTES, settings={"levels": {"profit": "off", "lowloss": "auto"}})
+    h = Harness(
+        [],
+        QUOTES,
+        settings={
+            "levels": {"profit": "off", "lowloss": "auto"},
+            "low_iv_loss_multiple": 1.0,
+            "upgrades": ["low_iv_loss_2"],
+        },
+    )
     tid = await h.open_strangle()
     st = strat(tid=tid)
     st["numbers"]["pl"] = -600.0

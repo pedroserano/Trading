@@ -196,10 +196,18 @@ def build(
             if exp:
                 e = ladder.setdefault(
                     exp,
-                    {"expiration": exp, "dte": n.get("dte"), "theta": 0.0, "trades": 0, "bp": 0.0},
+                    {
+                        "expiration": exp,
+                        "dte": n.get("dte"),
+                        "theta": 0.0,
+                        "vega": 0.0,
+                        "trades": 0,
+                        "bp": 0.0,
+                    },
                 )
                 e["trades"] += 1
                 e["theta"] += n.get("theta") or 0.0
+                e["vega"] += n.get("vega") or 0.0
                 e["bp"] += bp or 0.0
                 cross = date.fromisoformat(exp) - timedelta(days=manage_dte)
                 week = "now" if cross <= today else _monday(cross).isoformat()
@@ -282,6 +290,7 @@ def build(
     week_list.append({"week": "later", "label": "Later", "trades": later})
     for e in ladder.values():
         e["theta"], e["bp"] = round(e["theta"], 2), round(e["bp"], 2)
+        e["vega"] = round(e["vega"], 2)
         e["theta_pct"] = share(e["theta"])
     positions.sort(key=lambda p: -abs(p["delta_bw"] or 0))
     return {

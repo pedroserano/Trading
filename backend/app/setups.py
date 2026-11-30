@@ -478,12 +478,30 @@ def build_bwb(
     return None, "no broken wing pays a credit"
 
 
-def build_short_put(rows: list[dict], delta: float, nearest_delta, mid) -> tuple[list | None, str]:
-    """A cash-secured put at the delta (the wheel's first half)."""
+def build_short_put(
+    rows: list[dict], delta: float, nearest_delta, mid, max_strike: float | None = None
+) -> tuple[list | None, str]:
+    """A cash-secured put at the delta (the wheel's first half), never struck above the price
+    you would pay for the shares (max_strike, set on the Watchlist): over it, the highest
+    strike at or under it that has a price."""
     r = nearest_delta(rows, "put", delta)
+    capped = False
+    if r and max_strike is not None and r["strike"] > max_strike:
+        under = [
+            x
+            for x in rows
+            if (x.get("put") or {}).get("symbol")
+            and x["strike"] <= max_strike
+            and (mid(x["put"]) or 0) > 0
+        ]
+        if not under:
+            return None, f"no put priced at or under your Would own price {max_strike:g}"
+        r, capped = max(under, key=lambda x: x["strike"]), True
     if not r or mid(r["put"]) is None:
         return None, f"no put near {delta:.2f} delta"
-    return [_leg(r, "put", -1)], f"Cash-secured put {r['strike']:g}: credit {mid(r['put']):.2f}"
+    note = f", held to your {max_strike:g} price" if capped else ""
+    credit = f"{mid(r['put']):.2f}"
+    return [_leg(r, "put", -1)], f"Cash-secured put {r['strike']:g}: credit {credit}{note}"
 
 
 def build_covered_call(
@@ -631,7 +649,11 @@ def explain(c: dict, target: float | None = None) -> str:
         elif source == "extreme":
             parts.append(f"It leans {lean}, against a sharp move, without betting on the turn.")
         elif source == "would_own":
-            parts.append("You set Would own for it on the Watchlist, and your cash covers it.")
+            parts.append(
+                "You set Would own for it on the Watchlist, and your cash covers it"
+                + (", at a strike no higher than the price you set" if c.get("own_price") else "")
+                + "."
+            )
     if name == "Poor man's covered call":
         parts.append("It leans bullish to bring your portfolio's delta where you want it.")
     if c.get("caution"):

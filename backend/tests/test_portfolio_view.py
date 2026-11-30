@@ -32,6 +32,7 @@ def strat(name, legs, delta, theta, exp, dte, defined=False, max_loss=None, flag
         "numbers": {
             "delta": delta,
             "theta": theta,
+            "vega": -theta * 2,  # short premium: negative, bigger with theta
             "expiration": exp,
             "dte": dte,
             "max_loss": max_loss,
@@ -110,6 +111,8 @@ def test_delta_by_position_theta_ladder_and_the_21_dte_calendar():
     assert out["positions"][2]["delta_bw"] == 2.4
     ladder = {r["expiration"]: r for r in out["ladder"]}
     assert ladder["2026-12-18"]["theta"] == 23.0 and ladder["2026-12-18"]["trades"] == 2
+    # Vega by expiration, summed like theta: -(20 + 3) x 2.
+    assert ladder["2026-12-18"]["vega"] == -46.0
     weeks = {w["week"]: w for w in out["calendar"]}
     assert [t["name"] for t in weeks["now"]["trades"]] == ["Put vertical"]
     # Dec 18 minus 21 days is Nov 27, in the week of Monday Nov 23.

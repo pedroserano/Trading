@@ -34,6 +34,8 @@ from .strategies import target_for
 log = logging.getLogger(__name__)
 ET = ZoneInfo("America/New_York")
 WOULD_OWN_KEY = "would_own_symbols"  # ticked on the Watchlist: the wheel's puts
+# The most you would pay a share for a Would own stock: the wheel's put is struck at or under it.
+WOULD_OWN_PRICE_KEY = "would_own_prices"
 SETTINGS_KEY = "scanner_settings"
 STATE_KEY = "scanner"
 # Earnings plays use spare capital only: skipped when buying power in use would come within
@@ -646,7 +648,8 @@ def scan_steps(bias: str, live_symbols) -> list[tuple[str, list[str]]]:
                 "side it leans to. A vertical when no wing pays.",
                 "The wheel, at ⟦wheel_delta⟧ delta: ⟦?setup_csp⟧ a cash-secured put on a stock "
                 "ticked Would own on the Watchlist, in high IV, only when cash and sweep pay "
-                "for the shares after your other Would own puts (never margin), managed with "
+                "for the shares after your other Would own puts (never margin), struck at or "
+                "under the price you would pay if you set one, managed with "
                 "the Would own view; ⟦?setup_covered_call⟧ a covered call on each 100 shares "
                 "with no call against them (core shares left alone), never under what the "
                 "shares cost.",
@@ -973,6 +976,13 @@ def own_limits(saved) -> dict[str, int]:
     return {str(k): int(v) for k, v in saved.items() if isinstance(v, int | float) and v >= 100}
 
 
+def own_prices(saved) -> dict[str, float]:
+    """The Watchlist's Would own prices: {symbol: the most you would pay a share}."""
+    if not isinstance(saved, dict):
+        return {}
+    return {str(k): float(v) for k, v in saved.items() if isinstance(v, int | float) and v > 0}
+
+
 def _shares(snap: dict, sym: str) -> tuple[int, float | None, float]:
     """(lots of 100 shares with no call against them, less core shares; their average cost;
     all shares held long) for one underlying."""
@@ -1296,6 +1306,7 @@ class Scanner:
             # The wheel: stocks ticked Would own on the Watchlist, and the cash their open
             # Would own puts would already take if assigned (never counted twice).
             would_own = own_limits(await self.store.get_setting(WOULD_OWN_KEY))
+            would_own_price = own_prices(await self.store.get_setting(WOULD_OWN_PRICE_KEY))
             trades = (auto.state or {}).get("trades", {})
             committed_cash = sum(
                 cash_mod.put_cost(x)
@@ -1468,7 +1479,16 @@ class Scanner:
                     legs = pv = None
                     for undefined in attempts:
                         legs, label, used = self._legs(
-                            choice, undefined, rows, vol, s, tilt, source, setup, basis
+                            choice,
+                            undefined,
+                            rows,
+                            vol,
+                            s,
+                            tilt,
+                            source,
+                            setup,
+                            basis,
+                            would_own_price.get(sym),
                         )
                         if legs and choice == "csp":
                             k = _strike_of(rows, legs[0]["symbol"], "put")
@@ -1587,6 +1607,7 @@ class Scanner:
                         "extreme": ext,
                         "tilt": tilt,
                         "lean_source": source,
+                        "own_price": would_own_price.get(sym) if used == "csp" else None,
                         "drop_signal": drop,
                         "play": play,
                         "fade": fade,
@@ -1645,6 +1666,8 @@ class Scanner:
                         why_lean = targets.lean_reason(bands)
                     elif source == "would_own":
                         why_lean = f"Would own up to {would_own[sym]:g} shares; the cash covers it"
+                        if sym in would_own_price:
+                            why_lean += f", at {would_own_price[sym]:g} or under"
                     elif source == "setup":
                         why_lean = setup[1] if setup else "the chart"
                     elif source == "fade":
@@ -1854,7 +1877,7 @@ class Scanner:
             iv = ((self.portfolios["live"].snapshot or {}).get("market") or {}).get("vix")
         return iv
 
-    def _legs(self, choice, undefined, rows, vol, s, tilt, source, setup, basis):
+    def _legs(self, choice, undefined, rows, vol, s, tilt, source, setup, basis, own_price=None):
         """One unit's legs for a planned choice: (legs or None, label or the reason, the
         setup key when the trade has its own name and profit target)."""
         side = "put" if tilt == "down" else "call"
@@ -1884,7 +1907,10 @@ class Scanner:
                 "pmcc",
             )
         if choice == "csp":
-            return (*setups.build_short_put(rows, s["wheel_delta"], nearest_delta, _mid), "csp")
+            return (
+                *setups.build_short_put(rows, s["wheel_delta"], nearest_delta, _mid, own_price),
+                "csp",
+            )
         if choice == "covered_call":
             return (
                 *setups.build_covered_call(rows, s["wheel_delta"], basis, nearest_delta, _mid),

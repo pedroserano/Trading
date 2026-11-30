@@ -64,7 +64,11 @@ RULES = {
 # The account's one automation switch (the header, and Settings).
 MODES = ("off", "propose", "auto")
 
+# One-time changes to saved settings already made, by name (see merged_settings).
+LOW_IV_LOSS_2 = "low_iv_loss_2"
+
 DEFAULT_SETTINGS = {
+    "upgrades": [],
     "levels": {
         "profit": "auto",
         "quick": "propose",
@@ -101,9 +105,11 @@ DEFAULT_SETTINGS = {
     # gain is taken early: quick_pct_1 of max profit within quick_days_1 days of opening (or
     # the last roll), or quick_pct_2 within quick_days_2 (0%: that step off). Smaller wins
     # need smaller losses to keep the win rate needed the same: a loss of
-    # low_iv_loss_multiple times the credit closes the trade.
+    # low_iv_loss_multiple times the credit closes the trade. The default is the same 2x as
+    # the loss rule: a tighter stop (1x) closes trades that often recover (The Unlucky
+    # Investor's Guide: at least -200%; Klarman: a stop sells dips on the way down).
     "low_ivr": 20,
-    "low_iv_loss_multiple": 1.0,
+    "low_iv_loss_multiple": 2.0,
     "quick_days_1": 1,
     "quick_pct_1": 0.15,
     "quick_days_2": 7,
@@ -256,6 +262,10 @@ def merged_settings(saved: dict | None) -> dict:
             }
         elif k in s:
             s[k] = v
+    if saved and LOW_IV_LOSS_2 not in s["upgrades"] and s["low_iv_loss_multiple"] == 1.0:
+        # Saved while the default was 1x: it becomes 2x once. A value set afterwards stays
+        # (saving Settings records it in "upgrades").
+        s["low_iv_loss_multiple"] = 2.0
     if "levels_live" not in saved and isinstance(saved.get("levels"), dict):
         # Saved before each account had its own levels: the Schwab account keeps what it did
         # then, the shared levels lowered to Propose.
@@ -413,6 +423,8 @@ def parse_settings(
         except (ValueError, AssertionError):
             raise ValueError("Expiration day close: a time from 15:00 to 15:59") from None
         out["expiry_close_at"] = f"{h:02d}:{m:02d}"
+    if out["low_iv_loss_multiple"] == 1.0:  # chosen, not the old default: keep it
+        out["upgrades"] = sorted({*out["upgrades"], LOW_IV_LOSS_2})
     return out
 
 
@@ -467,8 +479,9 @@ def rule_hints(rules, settings: dict) -> dict[str, str]:
             f"{settings['low_iv_loss_multiple']:g}x its credit (a ratio: the most it can "
             "make). Undefined risk only, like the loss rule: a defined-risk trade's loss is "
             "already capped and tastylive does not stop it out. Quick profits make wins "
-            "smaller, so losses are cut sooner in the same low IV to keep the win rate "
-            "needed to break even about the same. Does: closes the trade."
+            "smaller, so a value under the loss rule's cuts losses sooner in the same low IV "
+            "to keep the win rate needed to break even about the same; by default it equals "
+            "the loss rule. Does: closes the trade."
         ),
         "dte": (
             f"When: {rules.manage_dte} DTE or less (Rules tab; for calendars, the front "
@@ -939,7 +952,7 @@ def low_iv_loss(st: dict, ivr: float | None, settings: dict) -> str | None:
     basis = profit_basis(st)
     if basis is None or name in CALENDARS:
         return None
-    limit = settings.get("low_iv_loss_multiple", 1.0) * basis[0]
+    limit = settings.get("low_iv_loss_multiple", 2.0) * basis[0]
     if limit <= 0 or pl > -limit:
         return None
     return (
@@ -1109,7 +1122,9 @@ AUTO_STEPS = [
             "Smaller wins need smaller losses, or the win rate needed to break even climbs: "
             "in the same low IV, close an undefined-risk trade once it has lost "
             "⟦low_iv_loss_multiple⟧× its credit (defined risk is never stopped out: its loss "
-            "is capped). Acts at: ⟦levels:lowloss⟧",
+            "is capped). The default equals the loss rule's multiple; a smaller number cuts "
+            "losses sooner, but tight stops close trades that often recover. Acts at: "
+            "⟦levels:lowloss⟧",
             "Debit spreads and long options are not tastylive trades and are left alone.",
             "⟦?ticket_automanage⟧ The order ticket starts with Automanage on fill ticked.",
         ],

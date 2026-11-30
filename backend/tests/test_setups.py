@@ -191,6 +191,19 @@ def test_broken_wing_butterfly_is_a_credit_with_the_narrowest_far_wing():
     assert setups.build_bwb(puts[1:], "put", 0.30, nearest_delta, _mid)[0] is None
 
 
+def test_the_wheel_put_is_struck_at_or_under_the_price_you_would_pay():
+    # The delta picks 95; your price caps it. Over the price: the highest strike under it.
+    legs, label = setups.build_short_put(chain(), 0.30, nearest_delta, _mid, 90)
+    assert legs == [{"symbol": "XP90", "quantity": -1, "effect": "open"}]
+    assert label == "Cash-secured put 90: credit 1.10, held to your 90 price"
+    # A price above the delta's strike changes nothing; one under every strike finds nothing.
+    assert setups.build_short_put(chain(), 0.30, nearest_delta, _mid, 100)[1] == (
+        "Cash-secured put 95: credit 2.00"
+    )
+    legs, why = setups.build_short_put(chain(), 0.30, nearest_delta, _mid, 1)
+    assert legs is None and why == "no put priced at or under your Would own price 1"
+
+
 def test_the_wheel_and_the_poor_mans_covered_call():
     legs, label = setups.build_short_put(chain(), 0.30, nearest_delta, _mid)
     assert legs == [{"symbol": "XP95", "quantity": -1, "effect": "open"}]

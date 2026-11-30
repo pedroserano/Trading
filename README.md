@@ -11,7 +11,7 @@ on TrueNAS. [PLAN.md](PLAN.md) has the design, the phases and what is still open
   rule flags (profit target, 21 DTE, tested, loss, earnings) and a History panel per trade.
   A header shows net liq, buying power against the VIX ceiling, beta-weighted delta and theta
   against their portfolio targets, and the data and sign-in status.
-- **Portfolio:** buying power by underlying and sector, delta by position, a theta ladder and
+- **Portfolio:** buying power by underlying and sector, delta by position, a theta and vega ladder and
   a calendar of what reaches 21 DTE.
 - **Watchlist and Trade:** IV rank, expected move, price extremes and earnings dates; a chain
   with quick builders (strangle, straddle, verticals, iron condor, jade lizard, covered call,
