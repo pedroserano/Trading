@@ -172,7 +172,16 @@ export function AutoBar() {
 
 export function AutoBadge({ st }: { st: StrategyView }) {
   const { view } = useAutomationFor(st);
-  if (!view || st.trade_id === null || !view.trades[String(st.trade_id)]?.enabled) return null;
+  const trade = view && st.trade_id !== null ? view.trades[String(st.trade_id)] : undefined;
+  if (!view || !trade) return null;
+  if (trade.problem) {
+    return (
+      <span className="auto-badge bad" title={trade.problem.text}>
+        NOT PLACED
+      </span>
+    );
+  }
+  if (!trade.enabled) return null;
   return (
     <span className="auto-badge" title="Automanage is on for this trade">
       AUTO
@@ -253,6 +262,12 @@ export function AutoPanel({ st }: { st: StrategyView }) {
         </a>
       ) : null}
       {error ? <span className="warn-text"> {error}</span> : null}
+      {trade?.problem ? (
+        <span className="auto-problem" role="alert">
+          {trade.problem.text}
+          {enabled ? " Tries again every minute." : " Automanage is off for this trade; tick it to try again."}
+        </span>
+      ) : null}
     </span>
   );
 }

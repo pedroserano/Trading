@@ -472,6 +472,9 @@ ul.findings { list-style: none; padding: 0; margin: 0; }
 .auto-bar { flex-wrap: wrap; }
 .auto-badge { margin-left: 6px; font-size: 10px; color: var(--accent); border: 1px solid currentColor;
   border-radius: 3px; padding: 0 3px; vertical-align: 1px; }
+.auto-badge.bad { color: var(--bad); }
+.auto-problem { display: block; margin-top: 6px; padding: 4px 8px; border: 1px solid var(--bad);
+  border-radius: 4px; color: var(--bad); font-size: 12px; white-space: normal; }
 .banner.proposal { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
 .banner.proposal .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
 .proposal-actions { display: flex; gap: 6px; flex-shrink: 0; }

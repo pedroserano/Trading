@@ -1758,6 +1758,24 @@ class AutomationService:
         )
         log.info("Automation (%s): trade %s %s: %s", self.account, trade_id, rule, text)
 
+    def _trade_name(self, tid) -> str:
+        for u in (self.portfolio.snapshot or {}).get("underlyings", []):
+            for x in u["strategies"]:
+                if str(x.get("trade_id")) == str(tid):
+                    return f"{u['symbol']} {x['name']}"
+        return f"Trade {tid}"
+
+    def _problem(self, tid, text: str | None) -> bool:
+        """Records (or with None clears) what stopped an order on this trade, shown on the
+        trade in Positions. Returns whether this is a new problem, not the same one again."""
+        t = self.state["trades"].setdefault(str(tid), {})
+        if text is None:
+            t.pop("problem", None)
+            return False
+        fresh = "problem" not in t
+        t["problem"] = {"text": text[:300], "at": time.time()}
+        return fresh
+
     async def set_trade(self, trade_id, enabled: bool | None = None, view=UNSET) -> None:
         """Switches automanage on or off for one trade, and/or sets its view (bullish,
         bearish, neutral; None follows the portfolio bias). The rules come from Settings."""
@@ -1768,6 +1786,7 @@ class AutomationService:
             t = st["trades"].setdefault(str(trade_id), {"enabled": False})
             if enabled is not None:
                 t["enabled"] = enabled
+                t.pop("problem", None)  # switched again: it tries afresh
             if view is not UNSET:
                 if view is None:
                     t.pop("view", None)
@@ -2363,6 +2382,7 @@ class AutomationService:
                 order = await self.submit({**body, "limit_net": mid}, True)
             except ValueError as e:
                 self.state["trades"].setdefault(str(tid), {})["enabled"] = False
+                self._problem(tid, f"{RULES.get(action.rule, action.rule)}: order refused: {e}")
                 self._log(
                     tid,
                     action.rule,
@@ -2417,6 +2437,7 @@ class AutomationService:
             return  # another automatic order is working on this trade
         targets = [o for o in working if o["intent"] == "close" and o["duration"] == "GTC"]
         if targets and all(abs(o["limit_net"] - limit) < 0.005 for o in targets):
+            self._problem(tid, None)
             return
         for legs in sides(s, "close"):
             body = {
@@ -2433,8 +2454,17 @@ class AutomationService:
             try:
                 order = await self.submit(body, True)
             except ValueError as e:
-                self._log(tid, "profit", f"Profit target order refused: {e}")
+                # Tried again every pass, so said once: on the trade, in the log and as a
+                # notification; the trade keeps the latest reason.
+                if self._problem(tid, f"Profit target order refused: {e}"):
+                    self._log(tid, "profit", f"Profit target order refused: {e}")
+                    await self._notify(
+                        f"profit-refused:{tid}:{self.clock().date().isoformat()}",
+                        "Profit target order refused",
+                        f"{self._trade_name(tid)}: {e}. It tries again every minute.",
+                    )
                 return
+            self._problem(tid, None)
             self.state["orders"][str(order["id"])] = {
                 "trade_id": str(tid),
                 "rule": "profit",
