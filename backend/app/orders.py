@@ -14,7 +14,7 @@ from functools import reduce
 
 from .analytics import _valid_vol
 from .options import Leg, parse_option_symbol
-from .strategies import group
+from .strategies import group, name_of
 
 # A stock or ETF ticker, as Schwab writes it (BRK/B, BF.B).
 STOCK = re.compile(r"^[A-Z][A-Z0-9./]{0,9}$")
@@ -194,8 +194,8 @@ def strategy_name(t: Ticket) -> str:
         for x in t.legs
     ]
     found = group(legs)
-    if len(found) == 1:
-        return found[0].name
+    if name := name_of(found):
+        return name
     if (
         len(t.legs) == 2
         and _vertical(*t.legs)

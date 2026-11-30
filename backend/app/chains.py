@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from .options import Leg, parse_option_symbol
-from .strategies import group
+from .strategies import group, name_of
 
 LINK_WINDOW_S = 15 * 60
 # A close at or inside this DTE, or at a loss, is a management close: reopening the same
@@ -223,8 +223,7 @@ def _name(fills: list[Fill], opening: bool = True) -> str:
                 multiplier=f.multiplier,
             )
         )
-    found = group(legs)
-    return found[0].name if len(found) == 1 else "Custom"
+    return name_of(group(legs)) or "Custom"
 
 
 def build(

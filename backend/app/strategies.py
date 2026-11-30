@@ -98,6 +98,14 @@ def nonstandard_strategy(leg: Leg) -> Strategy:
     return Strategy(NONSTANDARD, leg.underlying, [leg.with_quantity(leg.quantity)], False)
 
 
+def name_of(strategies: list[Strategy]) -> str | None:
+    """The one name for what group() found, when it is all one kind: two contracts filled as
+    two pieces per leg group as two strangles, which is a strangle of two, not a Custom trade.
+    None when the legs make different kinds of trade (or none)."""
+    names = {x.name for x in strategies}
+    return names.pop() if len(names) == 1 else None
+
+
 def group(legs: list[Leg]) -> list[Strategy]:
     """Groups the legs of one underlying."""
     if not legs:

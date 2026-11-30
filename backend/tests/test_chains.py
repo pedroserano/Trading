@@ -390,3 +390,49 @@ def test_history_counts_order_and_stats_follow_each_sync(tmp_path):
         cs.result = {**base, "chains": [chain(7, "open", None, pl=-4.0)]}
         act = c.get("/api/activity?account=live").json()
         assert [t["id"] for t in act["trades"]] == ["7"] and act["stats"] == []
+
+
+def test_a_strangle_of_two_filled_in_pieces_is_still_a_strangle_not_custom():
+    """Two contracts per leg fill as two lots a leg (different prices): the legs group as two
+    strangles, which is one kind of trade, not Custom."""
+
+    def fill(sym, put_call, strike, q, price):
+        return chains.Fill(
+            option_symbol("SPY", date(2027, 1, 15), put_call, strike),
+            "SPY",
+            q,
+            price,
+            "open",
+            100,
+            put_call,
+        )
+
+    pieces = [
+        fill("P", "P", 555, -1, 3.0),
+        fill("P", "P", 555, -1, 3.1),
+        fill("C", "C", 610, -1, 2.0),
+        fill("C", "C", 610, -1, 2.1),
+    ]
+    assert chains._name(pieces) == "Strangle"
+    assert chains._name(pieces[:1] + pieces[2:3]) == "Strangle"  # one contract a leg
+    # Different kinds of trade in one order stay Custom: 2 puts and 1 call are a strangle and
+    # a short put.
+    assert chains._name(pieces[:3]) == "Custom"
+    mixed = [fill("P", "P", 555, -1, 3.0), fill("C", "C", 610, 1, 2.0)]
+    assert chains._name(mixed) != "Strangle"
+
+
+def test_a_two_lot_order_is_named_for_its_kind_on_the_ticket_too():
+    from app.orders import Ticket, TicketLeg, strategy_name
+
+    exp = date(2027, 1, 15)
+    t = Ticket(
+        legs=[
+            TicketLeg.parse(option_symbol("SPY", exp, "P", 555), -2, "open"),
+            TicketLeg.parse(option_symbol("SPY", exp, "C", 610), -2, "open"),
+        ],
+        intent="open",
+        duration="DAY",
+        limit_net=5.0,
+    )
+    assert strategy_name(t) == "Strangle"

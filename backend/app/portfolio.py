@@ -30,6 +30,7 @@ from .strategies import (
     evaluate,
     group,
     group_all,
+    name_of,
     nonstandard_strategy,
 )
 
@@ -538,7 +539,7 @@ class PortfolioService:
                 continue
             guess = group(legs)
             t = info.get(tid, {})
-            name = guess[0].name if len(guess) == 1 else t.get("strategy", "Custom")
+            name = name_of(guess) or t.get("strategy", "Custom")
             defined = all(g.defined_risk for g in guess)
             st = Strategy(
                 name,
