@@ -555,5 +555,6 @@ export interface EarningsStatus {
   error: string | null;
   known: number; // a coming report date is known
   recent: number; // none yet, but reported lately: none assumed for a while after it
+  backlog?: number; // past days of the calendar still being read
   stocks: number;
 }

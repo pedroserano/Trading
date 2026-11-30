@@ -48,6 +48,7 @@ NASDAQ_HEADERS = {
     "Origin": "https://www.nasdaq.com",
     "Referer": "https://www.nasdaq.com/",
 }
+NASDAQ_PARALLEL = 3  # past days read at once
 NASDAQ_TRIES = 3  # per day, on a dropped connection, a timeout or a 5xx
 
 
@@ -199,6 +200,7 @@ class EarningsService:
         self.industries_at: float = 0.0
         self.past: dict[str, str] = {}  # stock -> its last report date, once past
         self.stocks: set[str] = set()  # the stocks covered on the last refresh
+        self.backlog = 0  # past days still to read in this refresh
         self.partial: str | None = None  # days of the calendar a refresh could not read
         self.refreshed_at: float | None = None
         self.error: str | None = None
@@ -306,6 +308,7 @@ class EarningsService:
             "known": len(known),
             "recent": len(recent),
             "stocks": len(stocks),
+            "backlog": self.backlog,
         }
 
     def refresh_soon(self) -> None:
@@ -359,12 +362,17 @@ class EarningsService:
                     except Exception as e:  # sectors are a refinement
                         log.warning("Earnings: Nasdaq industries failed: %s", e)
             finally:
+                self.backlog = 0
                 if own:
                     await client.aclose()
         self.refreshed_at = time.time()
         if self.partial:
             errors.append(self.partial)
         self.error = "; ".join(errors) or None
+        await self._save()
+        return len([s for s in stocks if self.raw(s)])
+
+    async def _save(self) -> None:
         await self.store.set_setting(
             CACHE_KEY,
             {
@@ -377,7 +385,6 @@ class EarningsService:
                 "refreshed_at": self.refreshed_at,
             },
         )
-        return len([s for s in stocks if self.raw(s)])
 
     async def _nasdaq_day(self, client, d: date) -> dict | None:
         """One day of the calendar, tried again on a dropped connection, a timeout or a
@@ -451,23 +458,35 @@ class EarningsService:
             else:
                 kept[sym] = info
         self.nasdaq = {**kept, **ahead}
-        for d in weekdays(today - timedelta(days=NASDAQ_BACK_DAYS), today - timedelta(days=1)):
-            if d.isoformat() in self.nasdaq_done:
-                continue
-            try:
-                day = await self._nasdaq_day(client, d)
-            except Exception as e:
-                failed.append(d.isoformat())
-                last_error = e
-                continue  # read again next time
-            finally:
-                await asyncio.sleep(0.5 * self.pace)
-            if day is None:
-                continue
-            for sym in day:
-                if self.past.get(sym, "") < d.isoformat():
-                    self.past[sym] = d.isoformat()
-            self.nasdaq_done.add(d.isoformat())
+        todo = [
+            d
+            for d in weekdays(today - timedelta(days=NASDAQ_BACK_DAYS), today - timedelta(days=1))
+            if d.isoformat() not in self.nasdaq_done
+        ]
+        self.backlog = len(todo)
+        for i in range(0, len(todo), NASDAQ_PARALLEL):
+            batch = todo[i : i + NASDAQ_PARALLEL]
+            results = await asyncio.gather(
+                *(self._nasdaq_day(client, d) for d in batch), return_exceptions=True
+            )
+            await asyncio.sleep(0.5 * self.pace)
+            for d, day in zip(batch, results, strict=True):
+                if isinstance(day, BaseException):
+                    if isinstance(day, asyncio.CancelledError):
+                        raise day
+                    failed.append(d.isoformat())
+                    last_error = day
+                    continue  # read again next time
+                if day is None:
+                    continue
+                for sym in day:
+                    if self.past.get(sym, "") < d.isoformat():
+                        self.past[sym] = d.isoformat()
+                self.nasdaq_done.add(d.isoformat())
+            self.backlog = len(todo) - i - len(batch)
+            # Saved as it goes: a refresh cut short (a closed page, a restart) keeps its days.
+            await self._save()
+        self.backlog = 0
         self.partial = (
             f"Nasdaq: {len(failed)} day{'s' if len(failed) != 1 else ''} not read "
             f"({_why(last_error)}); tried again next refresh"

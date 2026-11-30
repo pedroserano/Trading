@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date, datetime, timedelta
 
 import httpx
@@ -224,6 +225,37 @@ async def test_nasdaq_gives_coming_and_last_reports_and_reads_past_days_once():
     again = er.EarningsService(store, Quotes(), symbols, clock=clock, client=client, nasdaq=True)
     await again.load()
     assert again.info("NVDA")["date"] == "2026-11-24" and again.last_report("AAPL") == "2026-10-29"
+
+
+@pytest.mark.anyio
+async def test_a_refresh_cut_short_keeps_the_past_days_it_had_read():
+    calls = []
+
+    def handler(request):
+        d = request.url.params["date"]
+        calls.append(d)
+        if d >= "2026-11-11":  # nothing listed ahead
+            return httpx.Response(200, json={"data": None})
+        if len(calls) > 20:  # the page closes (or the app restarts) part way
+            raise asyncio.CancelledError
+        rows = [{"symbol": "AAPL", "time": "time-after-hours"}] if d == "2026-11-06" else []
+        return httpx.Response(200, json={"data": {"rows": rows}})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    async def symbols():
+        return {"AAPL"}
+
+    clock = lambda: datetime(2026, 11, 11, 12, tzinfo=ET)  # noqa: E731
+    store = MemoryStore()
+    e = er.EarningsService(store, Quotes(), symbols, clock=clock, client=client, nasdaq=True)
+    e.pace = 0
+    with pytest.raises(asyncio.CancelledError):
+        await e.refresh()
+    again = er.EarningsService(store, Quotes(), symbols, clock=clock, client=client, nasdaq=True)
+    await again.load()
+    assert again.nasdaq_done  # what was read before the cut is on record
+    assert again.status()["backlog"] == 0
 
 
 @pytest.mark.anyio

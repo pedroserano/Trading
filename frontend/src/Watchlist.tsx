@@ -315,6 +315,7 @@ export default function Watchlist() {
               {earnStatus.stocks - earnStatus.known - earnStatus.recent} unknown
             </span>{" "}
             of {earnStatus.stocks} stocks
+            {earnStatus.backlog ? ` · still reading ${earnStatus.backlog} past days, so counts will rise` : ""}
             {earnStatus.refreshed_at
               ? ` · ${new Date(earnStatus.refreshed_at * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
               : ""}
