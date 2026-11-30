@@ -1370,3 +1370,14 @@ def test_mixing_setups_is_a_setting_on_by_default():
     form = {"_form": "scanner"}
     assert sc.parse_form(form, sc.merged({}))["mix_setups"] is False
     assert sc.parse_form({**form, "mix_setups": "on"}, sc.merged({}))["mix_setups"] is True
+
+
+@pytest.mark.anyio
+async def test_a_saved_30_day_just_reported_window_moves_to_80_once():
+    scanner, _, _ = harness({"quiet_recent_days": 30, "quiet_gap_days": 80})
+    assert (await scanner.settings())["quiet_recent_days"] == 80
+    # Set again afterwards, it stays.
+    saved = await scanner.store.get_setting(sc.SETTINGS_KEY)
+    saved["quiet_recent_days"] = 30
+    await scanner.store.set_setting(sc.SETTINGS_KEY, saved)
+    assert (await scanner.settings())["quiet_recent_days"] == 30

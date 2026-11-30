@@ -1073,6 +1073,14 @@ class Scanner:
                 saved["quiet_gap_days"] = 80
             saved["upgrades"] = [*saved.get("upgrades", []), "quiet_gap_80"]
             await self.store.set_setting(SETTINGS_KEY, saved)
+        if saved and "quiet_recent_80" not in saved.get("upgrades", []):
+            # Saved while the default was 30 days: a stock that reported 31 to 80 days ago has
+            # no date out yet and was counted unknown, though its next report is weeks away.
+            # Once only; a value set after stays.
+            if saved.get("quiet_recent_days") == 30:
+                saved["quiet_recent_days"] = 80
+            saved["upgrades"] = [*saved.get("upgrades", []), "quiet_recent_80"]
+            await self.store.set_setting(SETTINGS_KEY, saved)
         if saved and "dte_30_45" not in saved.get("upgrades", []):
             # 45-70 DTE wins too rarely: the window becomes 30-45 once. A wider one set
             # afterwards stays.
