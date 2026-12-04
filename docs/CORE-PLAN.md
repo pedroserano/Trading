@@ -289,6 +289,9 @@ phase 7.
 
 ## 11. Open items
 
+Parked, not part of this plan: tax cost and tax-loss harvesting, in
+`docs/TAX-PLAN-FUTURE.md`.
+
 - Whether Schwab accepts SPX box orders as `OPTION` is untested (see PLAN.md section 2);
   check with a preview call before any box code.
 - Box tax treatment (Section 1256) is contested; show it as a caveat, never as a benefit in
