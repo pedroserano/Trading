@@ -32,7 +32,7 @@ and Puthenpurackal and Hughes et al. (13F), Anton, Cohen and Polk (best ideas).
    value. So the allocator treats a PM floor, default $150,000 of equity (a setting), as a
    hard limit: nothing that opens risk (Core buys, box opens or rolls, new options) is
    proposed if the modelled stress equity would fall below it, and a warning goes out well
-   before the floor.
+   before the floor. Section 5.5 sets the order of de-risking when it nears the floor.
 5. Bear market: options win (section 6).
 6. Everything off until switched on. Same levels as options: Off, Notify, Propose, Auto, per
    account, with `LIVE_AUTO`, the allowlist and the contract and buying-power caps applying.
@@ -58,18 +58,26 @@ Core Universe is separate because the Watchlist pulls option chains every 15 min
 ## 4. Data
 
 **Primary: SEC EDGAR XBRL** (`data.sec.gov`), free and official, no key. Per-company
-`companyfacts` JSON has every reported fact; a nightly bulk ZIP covers all filers, so about
-1,000 names is easy. Requirements and limits:
+`companyfacts` JSON has every reported fact. The app fetches per company and caches (a
+nightly bulk ZIP of all filers also exists; I did not check its size, and the app does not
+need it). About 1,000 names at 10 requests a second is easy. Requirements and limits:
 
 - A descriptive User-Agent with contact email, and at most 10 requests per second.
-- History starts around 2009, so the 10-of-10-years FCF filter works but only just; until
-  about 2019 the app should say how many years it could check.
+- History starts around 2009; the spike confirmed 10 years of FCF for every ordinary name
+  tested, and the app shows how many years it could check for any name with fewer.
 - No free cash flow field: compute operating cash flow less capex. Net debt/EBITDA,
   accruals, ROIC and gross profit/assets are computed from statement tags too.
 - Some companies use non-standard tags, so each concept has a list of fallback tags, and a
   name with a missing input is shown as "insufficient data", never scored as zero.
 - Figures can be restated; keep the as-filed value and the filing date.
 - 13F holdings are also on EDGAR, so the 13F tiebreak can read them directly.
+
+**Filter the universe before fetching.** Financials and utilities (and, proposed, real
+estate and REITs, which are judged on FFO, not FCF) are dropped before any EDGAR call, so
+they cost no requests and never show a false "insufficient data". The primary filter is the
+GICS sector from the index list, which the sector-neutral scoring needs anyway. EDGAR's SIC
+code (in each company's submissions data) is a cross-check only: SIC and GICS disagree for
+some names, so a disagreement is shown as a flag in Candidates, not silently resolved.
 
 **Cross-check and gaps: Finnhub** (already in the app) for sector and company profile, and
 its basic metrics as a sanity check on EDGAR-derived ratios. Which Finnhub endpoints a free
@@ -121,7 +129,8 @@ successor CIKs were merged), with these findings:
    relies on its other metrics.
 5. Financials and regulated utilities are excluded from the first version of the screen (the
    blueprint evaluates them on different metrics; section 3 notes the exception), with a
-   setting and a flag. They can be added later with their own metrics. Names with no usable
+   setting and a flag, applied before fetching (see "Filter the universe before fetching").
+   They can be added later with their own metrics. Names with no usable
    annual facts (such as Exxon) appear in Candidates as "insufficient data".
 6. Beta for the Low-Risk pillar comes from Schwab price history, as planned; Finnhub's beta
    is a cross-check only.
@@ -152,9 +161,7 @@ then how it is split into whole shares.
 
 ### 5.1 How much Core gets
 
-Definitions: NLV is net liquidation value after any box liability. Every requirement below is
-the broker's reported figure where Schwab gives one, and a what-if from Schwab's preview
-otherwise; the app never assumes a formula for a broker requirement.
+Definitions: NLV is true net equity after accounting for the short box liability. Because a short box is an options position, Schwab's reported liquidationValue may already net out the box's negative mark-to-market value. Phase 0 records how Schwab's liquidationValue treats an open box so the allocator computes NLV cleanly (either using liquidationValue directly if it already reflects the box, or subtracting the box's accrued/face liability if it does not) without double-counting. Every requirement below is the broker's reported figure where Schwab gives one, and a what-if from Schwab's preview otherwise; the app never assumes a formula for a broker requirement.
 
 1. **Reserve** R: a share of NLV held in T-bills or money market (10 to 20% under Reg-T,
    smaller under PM; setting).
@@ -165,19 +172,24 @@ otherwise; the app never assumes a formula for a broker requirement.
    Zero is never assumed; until measured, boxes are not used.
 4. **Core base equity:** `E = NLV - R - O - B`.
 5. **Gross stock target:** `G = L x E`, with L the leverage target (PM: 1.35 to 1.45, cap
-   1.50; Reg-T: 1.0 to 1.25 through LEAPS). Gross exposure includes LEAPS delta-equivalent
-   and short-put assignment value (section 6).
+   1.50; Reg-T: 1.0 to 1.25 through LEAPS). **Gross exposure = share market value + LEAPS
+   delta-equivalent notional (delta x 100 x price x contracts) + short-put assignment value
+   (section 6)**, and L = gross exposure / E. The cap applies to that, never to cash outlay,
+   because a LEAPS call's premium is a fraction of its delta exposure (section 5.4).
 6. **Financing:** under PM, the box face value PV needed is `G - E`. Under Reg-T there is no
    box, and LEAPS cost comes out of cash, never margin.
 7. **Stress cap:** model a 40% market drop on core stock, LEAPS, options and boxes together
-   with the broker's own stress method where available; if excess liquidity would not stay
+   with the broker's own stress method where available. LEAPS and options are repriced at the
+   stressed price (a long call is worth intrinsic value, zero if out of the money), never at
+   linear delta; if excess liquidity would not stay
    positive, G is cut until it does. This is usually the binding limit. The same test must
    keep modelled equity above the PM floor (hard rule 4), counting any box liability against
    equity until Schwab's own figures show otherwise.
 
 When options use more buying power (a bigger book, a higher VIX ceiling), E falls and the
-Core target falls with it. A lower target never causes a sale. It only stops new Core buying
-until the target catches up or Core is back inside it (no forced selling).
+Core target falls with it. A lower target alone never causes a sale: it only stops new Core
+buying until the target catches up or Core is back inside it. Selling happens only for the
+sell rules or, when stress equity nears the PM floor, the de-risking order in section 5.5.
 
 Illustration, not a recommendation: NLV $200,000, Reserve 5% ($10,000), options requirement
 plus headroom $30,000, box requirement B measured as $0 (an assumption; it is unknown until
@@ -187,8 +199,12 @@ measured), L = 1.40. Then E = $160,000, G = $224,000, and the box must supply $6
 
 - Weights are **equal shares of G**, not net equity: with 15 to 20 names, 1/20 to 1/15 gives
   5.0 to 6.7% each, so the blueprint's 5.0 to 6.5% band is kept as the target band.
-- **Caps are in NLV terms**, because leverage magnifies them: no name above 20% of NLV (a
-  hard limit), and at L = 1.4 a name at 6.5% of G is already about 9% of NLV.
+- **Caps are in NLV terms**, because leverage magnifies them and Schwab can issue same-day
+  security concentration calls. No new buying in a name above 10% of NLV; a hard cap of 15%
+  of NLV, above which the app proposes trimming back to the cap. At L = 1.4 a name at 6.5%
+  of G is about 9% of NLV, and 15% of NLV is about 11% of G, roughly twice the target
+  weight. The blueprint's 18 to 20% was written for unlevered equity, so it is scaled down;
+  both numbers are settings and my defaults, not researched figures.
 - At least 5 sectors, and the blueprint's tax-friendly low turnover rules unchanged.
 - Money goes first to names below the band, then to new names only while the count is under
   15; winners that drift above the band are not trimmed unless a cap or sell rule applies.
@@ -199,7 +215,7 @@ Schwab does not offer fractional shares, so every order is a whole number of sha
 
 - **Round down.** `shares = floor(target dollars / price)`, so a buy never exceeds the cap
   or the cash. Rounded weight must stay inside a tolerance (default: one share either side,
-  and still inside the 20% NLV cap).
+  and still inside the single-name NLV cap).
 - **Leftover cash** smaller than one share of the cheapest candidate stays in Reserve and
   goes to the next buy, not into a sub-band position.
 - **Unaffordable names:** if one share alone is more than the top of the band, the name is
@@ -224,7 +240,7 @@ Schwab does not offer fractional shares, so every order is a whole number of sha
   - Exempt from the single-name and sector caps because it is broad, and counted as Core (left
     out of beta-weighted delta, like `core.py` shares today).
   - The quality screen and Treasury spread rule do not apply to it.
-  - The index share counts toward gross exposure and the 20% net-liq cap only through the
+  - The index share counts toward gross exposure and the single-name net-liq cap only through the
     leverage and stress rules above, not the single-name rule.
   - Reserve sleeve and the never-borrow rule are unchanged.
 
@@ -237,6 +253,45 @@ Schwab does not offer fractional shares, so every order is a whole number of sha
 - Covered calls on Core need 100 shares of the name; Core does not round up to 100 just to
   allow one.
 
+### 5.4 LEAPS exposure
+
+- The leverage cap applies to delta-equivalent notional (section 5.1, step 5). The cash
+  outlay comes from the Core sleeve, never margin.
+- Illustration only (check against live quotes): a 0.80-delta two-year call on a $200 stock
+  might cost about $50 to $60 a share, so roughly $5,000 to $6,000 a contract for about
+  $16,000 of delta exposure, around three times the cash spent. In a 40% fall the stock is
+  $120, below a strike near $160, so the call keeps little beyond leftover time value while
+  shares lose 40%. That is why the stress test reprices LEAPS and why their premium is
+  capped: LEAPS premium at risk is at most a share of E (default 10%, a setting; my default).
+- **Roll floor:** roll or close a LEAPS when it falls below a days-to-expiration floor
+  (default 180, a setting; my default), since decay speeds up and delta falls. A roll is an
+  opening trade, so it is blocked in a closing-only account; plan rolls well ahead.
+
+### 5.5 De-risking when stress equity nears the PM floor
+
+"No forced selling" cannot be absolute: a box is a term loan that must be repaid or rolled,
+and below the $100,000 minimum the account can only close positions. So when modelled stress
+equity comes within a warning buffer of the PM floor (hard rule 4; buffer is a setting), the
+app works down this order and stops at the first step that restores it:
+
+1. **Stop new risk:** no Core buys, new options, or put entries, including the bear
+   protocol's put ladder.
+2. **Close options risk:** highest buying power for the credit and most-tested trades first,
+   using the options rules' own closing logic (cheapest, most liquid risk to remove).
+3. **Protect the box roll:** box maturities are laddered so no single maturity is more than
+   a set share of total box debt (default one third; my default), and roll feasibility is
+   checked at 90, 60 and 30 days. A roll that does not fit is flagged early.
+4. **Add cash:** notify the user that a deposit would restore the margin. This is the only
+   step that sells nothing.
+5. **Trim stock last:** names above target weight first, then the lowest composite score,
+   selling the minimum needed, with the tax lots shown.
+6. If a box matures before it can be rolled, repay it from Reserve first, then continue down
+   this order.
+
+Core sells from this order are Propose only, never Auto, unless the user turns Auto on for
+de-risking. Schwab may liquidate on its own before the app acts, and the plan lowers that
+risk (ladder, floor, early warnings) without removing it.
+
 ## 6. Bear protocol
 
 When the S&P is down by the trigger (default 20%, a setting; a rule of thumb, not a
@@ -245,7 +300,8 @@ volatility has run above realized almost every year except 2008. Cboe's cash-sec
 index fell less than the S&P 500 in its worst stretch (32.7% against 50.9% maximum drawdown)
 but still fell, so these puts carry real downside.
 
-- The Options sleeve may use the full VIX ceiling, which rises with VIX.
+- The Options sleeve may use the full VIX ceiling, which rises with VIX, but only while
+  stress equity stays clear of the PM floor and its warning buffer; section 5.5 overrides.
 - Core stock buying pauses except through cash-secured puts on Core Candidates (the "would
   own" wheel). Assignment only when cash and sweep cover it (hard rule 1).
 - **Strike choice:** the strike nearest the price at which the stock's FCF yield reaches the
@@ -301,11 +357,17 @@ unverified until measured.
   width, so a box can look like its full face value.
 - Whether a box affects excess liquidity or margin-call distance in a stress scenario.
 - Whether SPX box orders go through as `OPTION` orders at all (PLAN.md section 2).
+- Whether Schwab's reported liquidationValue already deducts the negative mark-to-market value of an open short box, or whether the app must subtract the box liability separately when computing NLV.
 
 **Measure first:** a 1-lot, narrow box (for example 10 points wide, $1,000 at expiration),
 read the requirement from Schwab's preview and from the account balances before and after,
-and record it. Size nothing until those figures are known. Deliver this as the first step of
-phase 7.
+and record it. Size nothing until those figures are known. Do this as Core phase 0, before
+any code: a manual preview and 1-lot test in thinkorswim, plus a separate Schwab API preview
+call to see whether a box can be sent as an `OPTION` order. The allocator reads B from the
+account, so its design does not depend on the answer; the answer decides the leverage design.
+If the API rejects boxes, they are placed manually in thinkorswim and the app only
+recognises and tracks them as their own trade kind. If the measured requirement is large,
+PM leverage falls back to LEAPS only, as for Reg-T.
 
 **What the app must do so a box does not break the options lens:**
 - Recognise a box as its own trade kind in `strategies.py`, never as two credit spreads.
@@ -341,25 +403,29 @@ phase 7.
 
 | Phase | Scope | Exit test |
 |---|---|---|
+| 0 | Manual, before any code: 1-lot box measurement in thinkorswim and an API preview test (section 8); PM accounts only | Measured requirement recorded; API acceptance known |
 | 1 | Allocator, Core tab skeleton, guard hooks | Options behave exactly as before |
 | 2 | EDGAR spike and `FundamentalsSource`, Core Universe | Scores match a hand-checked sample |
 | 3 | Read-only screener and Candidates tab | Candidate list reviewed against the research rules |
 | 4 | Holdings and sizing flags, replacing typed core lists | Existing core lists import cleanly |
 | 5 | Buy and sell proposals on the simulated account, then live at Propose; CSP entry | A month simulated with every action reviewed |
 | 6 | Quarterly rebalance and bear protocol | Replay of a past drawdown behaves as section 6 |
-| 7 | LEAPS, then box spreads, starting with the 1-lot buying-power measurement (section 8) | Measured requirement recorded; stress test shows positive excess liquidity |
+| 7 | LEAPS, then box spreads (placed by the app only if the API accepts them) | Stress test (section 5.1, step 7) shows positive excess liquidity |
 
 ## 11. Open items
+
+- My defaults to review (all settings): single-name limits (10% of NLV no new buying, 15%
+  hard), LEAPS premium cap (10% of E), LEAPS roll floor (180 days), box ladder share (one
+  third), box roll checkpoints (90, 60, 30 days), PM warning buffer.
+- Whether to exclude real estate and REITs from the first version (proposed yes).
 
 Parked, not part of this plan: tax cost and tax-loss harvesting, in
 `docs/TAX-PLAN-FUTURE.md`.
 
-- Whether Schwab accepts SPX box orders as `OPTION` is untested (see PLAN.md section 2);
-  check with a preview call before any box code.
+- Phase 0 Schwab box verification (section 8 & 10): Confirm via manual thinkorswim 1-lot test and Schwab API preview whether SPX box orders are accepted as OPTION orders, what buying power B they consume under PM, and how liquidationValue reflects the open box liability. Until measured, B in section 5.1 has no value and boxes stay off.
 - Box tax treatment (Section 1256) is contested; show it as a caveat, never as a benefit in
   the math. The financing check uses the implied rate against Treasury only.
 - Whether successor registrants can be detected automatically (for example from the successor's 10-Q wording or EDGAR's submissions data); until then the override table is manual.
 - Whether to add financials and utilities later, with their own metrics.
 - Tag gaps left after the spike (interest expense for some large caps, diluted shares for Visa); a `--diagnose` run on those names lists the right tags.
-- Box buying-power treatment at Schwab under PM (section 8); until measured, B in section 5.1 has no value and boxes stay off.
 - Whether Schwab's preview or account fields give a usable what-if requirement for the stress test (section 5.1, step 7).
