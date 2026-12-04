@@ -78,8 +78,49 @@ key allows is unconfirmed. Paid fundamentals vendors were not researched.
 **Elsewhere:** price history and beta from Schwab (`analytics.beta`); 10-year Treasury yield
 from Treasury or FRED; sector and index membership from index lists.
 
-Phase 2 starts with a spike: pull 20 known tickers from EDGAR, compare the computed ratios
-with Finnhub's, and list what is missing.
+### Spike results (December 2026, 20 tickers, `edgar_spike.py`)
+
+Of 20 tickers (large and mid caps plus a utility, a bank and an oil company), EDGAR gave
+usable inputs for the 17 ordinary non-financial companies, with these findings:
+
+- **Works:** 10 years of free cash flow for all 17 (so the 8-of-10 filter is checkable;
+  Intel correctly showed 6 of 10 and would fail it), accruals 19 of 20, dilution 18, net
+  debt/EBITDA 16, revenue/PP&E 19, SG&A 17, a 5-year ROIC approximation 17.
+- **Tag changes:** companies switched revenue tags around 2018, so tags must be merged
+  across a fallback list per period, not first-match (fixed in the spike script).
+- **Gross profit is structurally absent** for companies that report no cost of revenue
+  (Visa, Old Dominion, Expeditors, Landstar, Texas Roadhouse). EDGAR gross margins matched
+  Finnhub's where both existed (within rounding; Costco differs by definition), but
+  Finnhub's figures for those same no-COGS companies (for example 90% for a trucker) are not
+  meaningful gross margins, so Finnhub does not fill this gap safely.
+- **Interest coverage** is missing where the interest line is untagged (Apple, Microsoft and
+  others), and R&D is absent for most companies, which is normal.
+- **Negative equity** (Domino's) breaks the equity-based ROIC approximation.
+- **No usable annual facts:** Exxon's EDGAR company facts contain no 10-K rows at all (only
+  10-Q and other forms; cause unknown). The bank (JPM) lacks capex and operating income as
+  expected. The utility (NEE) uses utility-specific revenue tags and no standard capex tag
+  we could find, likely custom.
+- **Finnhub** (with the key used) returned beta, annual gross margin, ROI and an EV/FCF
+  figure for all 20 tickers, including Exxon, but no ROIC and no net-debt field.
+
+**Rules this adds to the screen (proposed, to confirm):**
+1. Each pillar scores the metrics it has, equal-weighted within the pillar. A pillar needs at
+   least 2 of its metrics, otherwise the name is "insufficient data" and is not scored (never
+   scored as zero). Revenue, operating cash flow, capex, assets, equity and diluted shares
+   are required inputs.
+2. Missing R&D counts as zero R&D, flagged "not reported". Missing interest expense with no
+   debt counts as "no debt" (coverage passes).
+3. Where gross profit is unavailable, the Quality pillar uses operating margin stability and
+   operating income / assets instead, and the "gross margin above 40%" brand test is skipped
+   for that name (flagged).
+4. Negative or near-zero invested capital: ROIC is "not meaningful" (flagged), and the pillar
+   relies on its other metrics.
+5. Financials and regulated utilities are excluded from the first version of the screen (the
+   blueprint evaluates them on different metrics; section 3 notes the exception), with a
+   setting and a flag. They can be added later with their own metrics. Names with no usable
+   annual facts (such as Exxon) appear in Candidates as "insufficient data".
+6. Beta for the Low-Risk pillar comes from Schwab price history, as planned; Finnhub's beta
+   is a cross-check only.
 
 ## 5. Capital allocator and sizing
 
@@ -296,6 +337,8 @@ Parked, not part of this plan: tax cost and tax-loss harvesting, in
   check with a preview call before any box code.
 - Box tax treatment (Section 1256) is contested; show it as a caveat, never as a benefit in
   the math. The financing check uses the implied rate against Treasury only.
-- Which Finnhub endpoints a free key allows, and whether EDGAR tag coverage is good enough (phase 2 spike).
+- Exxon-style issuers with no annual facts in EDGAR: confirm the cause, and whether another path (the filing's financial data files) is worth building.
+- Whether to add financials and utilities later, with their own metrics.
+- Tag gaps left after the spike (interest expense for some large caps, diluted shares for Visa); a `--diagnose` run on those names lists the right tags.
 - Box buying-power treatment at Schwab under PM (section 8); until measured, B in section 5.1 has no value and boxes stay off.
 - Whether Schwab's preview or account fields give a usable what-if requirement for the stress test (section 5.1, step 7).
