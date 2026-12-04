@@ -25,8 +25,16 @@ and Puthenpurackal and Hughes et al. (13F), Anton, Cohen and Polk (best ideas).
    stock is bought. The app tells the two apart: box proceeds are tagged as term financing;
    a negative cash balance or margin balance is brokerage margin and blocks buying.
 3. Reg-T accounts get no box spreads: deep ITM LEAPS (0.80+ delta) up to 1.25x, or 1.0x.
-4. Bear market: options win (section 6).
-5. Everything off until switched on. Same levels as options: Off, Notify, Propose, Auto, per
+4. **Portfolio margin floor.** Schwab requires $125,000 of equity to open portfolio margin and
+   $100,000 to keep it (schwab.com/margin/portfolio-margin). Below $100,000 the account is
+   restricted to closing trades, and after about three days PM is turned off and the account
+   resets to Reg-T. With a box open that reset could mean a requirement near its full face
+   value. So the allocator treats a PM floor, default $150,000 of equity (a setting), as a
+   hard limit: nothing that opens risk (Core buys, box opens or rolls, new options) is
+   proposed if the modelled stress equity would fall below it, and a warning goes out well
+   before the floor.
+5. Bear market: options win (section 6).
+6. Everything off until switched on. Same levels as options: Off, Notify, Propose, Auto, per
    account, with `LIVE_AUTO`, the allowlist and the contract and buying-power caps applying.
 
 ## 3. Architecture
@@ -101,7 +109,9 @@ otherwise; the app never assumes a formula for a broker requirement.
    box, and LEAPS cost comes out of cash, never margin.
 7. **Stress cap:** model a 40% market drop on core stock, LEAPS, options and boxes together
    with the broker's own stress method where available; if excess liquidity would not stay
-   positive, G is cut until it does. This is usually the binding limit.
+   positive, G is cut until it does. This is usually the binding limit. The same test must
+   keep modelled equity above the PM floor (hard rule 4), counting any box liability against
+   equity until Schwab's own figures show otherwise.
 
 When options use more buying power (a bigger book, a higher VIX ceiling), E falls and the
 Core target falls with it. A lower target never causes a sale. It only stops new Core buying
@@ -176,6 +186,26 @@ A short box is two credit spreads (a call spread and a put spread) on the same t
 Its payoff at expiration is fixed, so economically it is a loan, but a broker's margin system
 may treat it as two spreads. This must be measured, not assumed.
 
+**What Schwab says** (schwab.com/margin/portfolio-margin, read December 2026):
+- PM needs $125,000 to open and a $100,000 regulatory minimum to keep. Below it: closing
+  trades only, and PM is typically turned off after the third day, resetting to Reg-T.
+- Requirements come from stressing each underlying's portfolio at 10 or more valuation
+  points; the account total is the greater of the sum per underlying and Schwab's alternate
+  calculations.
+- Margin calls: standard maintenance and minimum-equity calls typically due by the end of the
+  second business day; concentration calls (sector, security, vega, account-wide) are
+  typically due the same day; Schwab may liquidate without notice and may raise house
+  requirements at any time.
+- Concentration calls matter for Core: 15 to 20 stocks with sector and single-name limits
+  helps, but the app should treat sector and name concentration as live limits, not only
+  at purchase time.
+
+**What forum reports say (unofficial, 8 to 60 months old, partly conflicting):** under Reg-T,
+Schwab treats a box as two credit spreads, so the requirement is about its face value; under
+PM, several users report a near-zero requirement for the box itself, while one reports a short
+box shows as a negative borrowed amount in equity, reducing buying power. Treat this as
+unverified until measured.
+
 **What is unknown until tested (Schwab):**
 - The buying power or maintenance requirement a box takes under portfolio margin, and under
   Reg-T (where the plan already forbids it). Under Reg-T, a spread's requirement is its
@@ -205,7 +235,7 @@ phase 7.
 - Proceeds are positive cash, so hard rule 1 holds: `margin_balance` stays zero.
 - The face value is due at expiration and must be covered by the Reserve sleeve or T-bills,
   not by selling stock.
-- A roll opens the new box 30 to 45 days before expiry. For a short time both exist, so the
+- A roll opens the new box 30 to 45 days before expiry, and a roll is an opening trade, so it is blocked if the account is restricted to closing trades (below the PM minimum). For a short time both exist, so the
   allocator checks buying power for both before the old one is closed.
 - Stress test before sizing: model the PM requirement on Core stocks in a 40% market drop,
   with the box requirement included, and require positive excess liquidity.
