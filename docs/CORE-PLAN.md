@@ -81,7 +81,8 @@ from Treasury or FRED; sector and index membership from index lists.
 ### Spike results (December 2026, 20 tickers, `edgar_spike.py`)
 
 Of 20 tickers (large and mid caps plus a utility, a bank and an oil company), EDGAR gave
-usable inputs for the 17 ordinary non-financial companies, with these findings:
+usable inputs for the 18 ordinary non-financial companies (17 plus Exxon once its legacy and
+successor CIKs were merged), with these findings:
 
 - **Works:** 10 years of free cash flow for all 17 (so the 8-of-10 filter is checkable;
   Intel correctly showed 6 of 10 and would fail it), accruals 19 of 20, dilution 18, net
@@ -124,11 +125,23 @@ usable inputs for the 17 ordinary non-financial companies, with these findings:
    annual facts (such as Exxon) appear in Candidates as "insufficient data".
 6. Beta for the Low-Risk pillar comes from Schwab price history, as planned; Finnhub's beta
    is a cross-check only.
-7. **Predecessor CIKs.** The ticker-to-CIK map has an editable override table of
+7. **No operating income line** (oil producers and some others): EBIT is approximated as
+   pre-tax income plus interest expense, flagged "EBIT approximated". Exxon, run with its
+   legacy and successor CIKs merged, then showed 17 years of revenue, 10 years of FCF (9
+   positive, so it passes the 8-of-10 filter) and complete accruals, SG&A and R&D; its
+   remaining gaps (gross profit, operating income) are structural.
+8. **Predecessor CIKs.** The ticker-to-CIK map has an editable override table of
    predecessor and successor CIKs per ticker (oldest first), with facts merged across them
    (the spike script's `OVERRIDES`, seeded with XOM). Any name whose newest CIK has fewer
    than 10 years of 10-K facts is flagged "possible successor registrant, check the
    predecessor CIK" in Candidates, and shown as insufficient data until resolved.
+9. **Share counts across loss years.** The 5-year dilution test needs 6 annual share counts.
+   Years where the diluted tag is missing (net-loss years can be tagged differently, since
+   diluted equals basic then) fall back to the combined basic-and-diluted tag, then to basic.
+   Names that needed the fallback are flagged "mixed share tags" (a small bias, well under the
+   2% test), and fewer than 6 years of any share count means "insufficient data" for that
+   test only. Confirmed on Exxon: its diluted-shares tag covered most years and the basic
+   tag filled the rest, giving a dilution rate of +0.16% a year (flagged "mixed share tags").
 
 ## 5. Capital allocator and sizing
 
