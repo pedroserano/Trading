@@ -142,8 +142,34 @@ Schwab does not offer fractional shares, so every order is a whole number of sha
   goes to the next buy, not into a sub-band position.
 - **Unaffordable names:** if one share alone is more than the top of the band, the name is
   skipped and flagged "unaffordable at this account size" in Candidates.
-- **Small accounts:** if G cannot fund 15 names within tolerance, hold fewer names (never
-  fewer than 10, in at least 5 sectors) and show a warning. Below that, Core stays off.
+- **Index fund switch (any account size).** A setting, "Hold Core in an S&P 500 index fund",
+  can be turned on at any size. It has a symbol (default VOO), whole shares like everything
+  else, and a share of Core to put in it (default 100% when on; any value from 1 to 100%,
+  with the rest in screened stocks). Off by default.
+- **Small accounts, automatic fallback** (a separate on/off, on by default), by what G can
+  fund within tolerance when the switch is off:
+  1. **15 or more names:** full Core, as above.
+  2. **10 to 14 names** (in at least 5 sectors): hold that many and show a warning.
+  3. **Fewer than 10:** the app proposes the index fund instead, treated as the switch being
+     on at 100% until the account can fund 10 names. With the fallback off, Core stays off
+     below 10 names.
+
+  **Index fund rules, however it is turned on:**
+  - Unleveraged by default (no box, no LEAPS). A leverage target for the index share can be
+    set, and must be lower than the stock target and inside the PM floor and stress tests
+    (the fund has a beta near 1, higher than the screened low-beta stocks). Puts to enter
+    positions only if the fund's options pass the app's liquidity rules.
+  - Exempt from the single-name and sector caps because it is broad, and counted as Core (left
+    out of beta-weighted delta, like `core.py` shares today).
+  - The quality screen and Treasury spread rule do not apply to it.
+  - The index share counts toward gross exposure and the 20% net-liq cap only through the
+    leverage and stress rules above, not the single-name rule.
+  - Reserve sleeve and the never-borrow rule are unchanged.
+
+  **Graduating or mixing:** with a share below 100%, or when a small account grows to 10
+  names, new cash and dividends fill the stock side first. The app never sells the fund just
+  to rotate (low turnover, tax lots); an optional "rotate" setting, off by default, proposes
+  trimming it and shows the tax cost first.
 - **LEAPS** come in contracts of 100 shares, so exposure moves in steps of about
   `0.8 x 100 x price` per contract; small accounts may only be able to hold one or two.
 - Covered calls on Core need 100 shares of the name; Core does not round up to 100 just to
@@ -175,7 +201,8 @@ but still fell, so these puts carry real downside.
 
 - **Core page:** Holdings, Candidates, Rebalance, How it works. Options screens untouched.
 - **Settings, new Core tab:** filter thresholds, pillar weights, spread (1.5%), sell triggers,
-  sleeve split, options reserve, bear-protocol trigger, leverage target, automation level.
+  sleeve split, options reserve, index fund (switch, symbol, share of Core, rotate) and small-account fallback (on or off),
+  bear-protocol trigger, leverage target, automation level.
   Account type follows the existing margin setting.
 - **Explainer:** `docs/BUFFETT.md` registered in `guides.py`, in the RESEARCH.md style: what
   the research found, what the app does, which numbers are our own choice.
