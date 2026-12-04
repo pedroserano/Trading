@@ -127,11 +127,9 @@ successor CIKs were merged), with these findings:
    for that name (flagged).
 4. Negative or near-zero invested capital: ROIC is "not meaningful" (flagged), and the pillar
    relies on its other metrics.
-5. Financials and regulated utilities are excluded from the first version of the screen (the
-   blueprint evaluates them on different metrics; section 3 notes the exception), with a
-   setting and a flag, applied before fetching (see "Filter the universe before fetching").
-   They can be added later with their own metrics. Names with no usable
-   annual facts (such as Exxon) appear in Candidates as "insufficient data".
+5. Financials, regulated utilities, and real estate and REITs are excluded from the first
+   version of the screen (the blueprint evaluates the first two on different metrics, and
+   REITs are judged on FFO; section 3 notes the exception), with a setting and a flag, applied before fetching (see "Filter the universe before fetching"). They can be added later with their own metrics. Names with no usable annual facts (such as Exxon) appear in Candidates as "insufficient data".
 6. Beta for the Low-Risk pillar comes from Schwab price history, as planned; Finnhub's beta
    is a cross-check only.
 7. **No operating income line** (oil producers and some others): EBIT is approximated as
