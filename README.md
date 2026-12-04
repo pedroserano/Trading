@@ -3,7 +3,8 @@
 A self-hosted web app for trading options at Schwab with tastytrade-style mechanics: sell
 premium in high IV around 45 DTE, manage winners at a profit target and everything at 21 DTE,
 and keep buying power, delta and theta inside set bounds. It runs as a Docker Compose stack
-on TrueNAS. [PLAN.md](PLAN.md) has the design, the phases and what is still open.
+on TrueNAS. [PLAN.md](PLAN.md) has the design, the phases and what is still open. A planned second
+lens for long-term core stocks is in [docs/CORE-PLAN.md](docs/CORE-PLAN.md).
 
 ## What it does
 
@@ -51,6 +52,8 @@ lapse, and can be paused from the header.
 - `deploy/`: the Compose stack (app, PostgreSQL, Caddy) and an example `.env`.
 - `docs/DEPLOY-TRUENAS.md`: installing on TrueNAS, every setting in `.env`, and the Schwab
   sign-in.
+- `docs/CORE-PLAN.md`: the plan for a second, long-term lens on core stocks using Warren
+  Buffett's quantitative mechanics beside the tastylive options mechanics. Not built yet.
 
 ## Development
 
