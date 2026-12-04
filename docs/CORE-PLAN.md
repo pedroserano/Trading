@@ -39,7 +39,7 @@ New package `backend/app/buffett/` (existing `core.py` stays as a manual overrid
 | `fundamentals` | `FundamentalsSource` interface and cache, refreshed quarterly |
 | `screen` | Hard filters, then the four-pillar sector-neutral z-score (35/25/20/20) |
 | `gates` | Treasury spread rule, moat confirmation note, 13F tiebreak |
-| `sizing` | 15 to 20 names, 5 to 6.5% each, 5+ sectors, 20% cap |
+| `sizing` | Equal weights of gross stock value, caps in net-liq terms, whole shares only |
 | `manage` | Quarterly rescore, buy list, sell triggers, hold-through-runners |
 | `leverage` | LEAPS (all accounts) and box spreads (PM), exposure caps, financing-cost check |
 | `allocator` | Core, Options and Reserve sleeves; hooks into `guards.py` |
@@ -73,15 +73,71 @@ from Treasury or FRED; sector and index membership from index lists.
 Phase 2 starts with a spike: pull 20 known tickers from EDGAR, compare the computed ratios
 with Finnhub's, and list what is missing.
 
-## 5. Capital allocator
+## 5. Capital allocator and sizing
 
-- Net liq is split into Core, Options and Reserve (T-bill or money market).
-- Core fills with available cash first, never margin (rule 1).
-- Options size against the remainder, with the existing VIX buying-power ceiling, delta and
-  theta bands and per-underlying limits unchanged.
-- Setting: minimum Options reserve, so Core cannot starve Options in a calm market.
-- Core shares stay out of beta-weighted delta as today; covered calls on them are managed by
-  the options rules.
+The blueprint's percentages ("5.0 to 6.5% of net equity", 15 to 20 names) only add up with no
+leverage: 20 names at 5% is already 100% of net equity. With leverage, and with options and
+box spreads using buying power, sizing is done in two layers: first how much money Core gets,
+then how it is split into whole shares.
+
+### 5.1 How much Core gets
+
+Definitions: NLV is net liquidation value after any box liability. Every requirement below is
+the broker's reported figure where Schwab gives one, and a what-if from Schwab's preview
+otherwise; the app never assumes a formula for a broker requirement.
+
+1. **Reserve** R: a share of NLV held in T-bills or money market (10 to 20% under Reg-T,
+   smaller under PM; setting).
+2. **Options sleeve** O: the buying-power requirement of open options trades, plus headroom
+   for new ones (the larger of the minimum options reserve setting and the VIX-ceiling room
+   the options rules would use). Existing options limits are unchanged.
+3. **Box requirement** B: the buying power the open box spreads actually take (section 8).
+   Zero is never assumed; until measured, boxes are not used.
+4. **Core base equity:** `E = NLV - R - O - B`.
+5. **Gross stock target:** `G = L x E`, with L the leverage target (PM: 1.35 to 1.45, cap
+   1.50; Reg-T: 1.0 to 1.25 through LEAPS). Gross exposure includes LEAPS delta-equivalent
+   and short-put assignment value (section 6).
+6. **Financing:** under PM, the box face value PV needed is `G - E`. Under Reg-T there is no
+   box, and LEAPS cost comes out of cash, never margin.
+7. **Stress cap:** model a 40% market drop on core stock, LEAPS, options and boxes together
+   with the broker's own stress method where available; if excess liquidity would not stay
+   positive, G is cut until it does. This is usually the binding limit.
+
+When options use more buying power (a bigger book, a higher VIX ceiling), E falls and the
+Core target falls with it. A lower target never causes a sale. It only stops new Core buying
+until the target catches up or Core is back inside it (no forced selling).
+
+Illustration, not a recommendation: NLV $200,000, Reserve 5% ($10,000), options requirement
+plus headroom $30,000, box requirement B measured as $0 (an assumption; it is unknown until
+measured), L = 1.40. Then E = $160,000, G = $224,000, and the box must supply $64,000.
+
+### 5.2 How Core is split
+
+- Weights are **equal shares of G**, not net equity: with 15 to 20 names, 1/20 to 1/15 gives
+  5.0 to 6.7% each, so the blueprint's 5.0 to 6.5% band is kept as the target band.
+- **Caps are in NLV terms**, because leverage magnifies them: no name above 20% of NLV (a
+  hard limit), and at L = 1.4 a name at 6.5% of G is already about 9% of NLV.
+- At least 5 sectors, and the blueprint's tax-friendly low turnover rules unchanged.
+- Money goes first to names below the band, then to new names only while the count is under
+  15; winners that drift above the band are not trimmed unless a cap or sell rule applies.
+
+### 5.3 Whole shares only
+
+Schwab does not offer fractional shares, so every order is a whole number of shares.
+
+- **Round down.** `shares = floor(target dollars / price)`, so a buy never exceeds the cap
+  or the cash. Rounded weight must stay inside a tolerance (default: one share either side,
+  and still inside the 20% NLV cap).
+- **Leftover cash** smaller than one share of the cheapest candidate stays in Reserve and
+  goes to the next buy, not into a sub-band position.
+- **Unaffordable names:** if one share alone is more than the top of the band, the name is
+  skipped and flagged "unaffordable at this account size" in Candidates.
+- **Small accounts:** if G cannot fund 15 names within tolerance, hold fewer names (never
+  fewer than 10, in at least 5 sectors) and show a warning. Below that, Core stays off.
+- **LEAPS** come in contracts of 100 shares, so exposure moves in steps of about
+  `0.8 x 100 x price` per contract; small accounts may only be able to hold one or two.
+- Covered calls on Core need 100 shares of the name; Core does not round up to 100 just to
+  allow one.
 
 ## 6. Bear protocol
 
@@ -181,4 +237,5 @@ phase 7.
 - Box tax treatment (Section 1256) is contested; show it as a caveat, never as a benefit in
   the math. The financing check uses the implied rate against Treasury only.
 - Which Finnhub endpoints a free key allows, and whether EDGAR tag coverage is good enough (phase 2 spike).
-- Box buying-power treatment at Schwab under PM (section 8).
+- Box buying-power treatment at Schwab under PM (section 8); until measured, B in section 5.1 has no value and boxes stay off.
+- Whether Schwab's preview or account fields give a usable what-if requirement for the stress test (section 5.1, step 7).
