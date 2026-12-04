@@ -96,10 +96,13 @@ usable inputs for the 17 ordinary non-financial companies, with these findings:
 - **Interest coverage** is missing where the interest line is untagged (Apple, Microsoft and
   others), and R&D is absent for most companies, which is normal.
 - **Negative equity** (Domino's) breaks the equity-based ROIC approximation.
-- **No usable annual facts:** Exxon's EDGAR company facts contain no 10-K rows at all (only
-  10-Q and other forms; cause unknown). The bank (JPM) lacks capex and operating income as
-  expected. The utility (NEE) uses utility-specific revenue tags and no standard capex tag
-  we could find, likely custom.
+- **Successor registrants:** Exxon showed no annual facts because EDGAR's ticker file now
+  points XOM at ExxonMobil Holdings Corp (CIK 0002115436), which became the public parent and
+  successor registrant on July 1, 2026 and has filed no 10-K of its own yet. The history sits
+  under the legacy Exxon Mobil Corp (CIK 0000034088). This will recur with any holding-company
+  reorganization, merger or spin-off. The bank (JPM) lacks capex and operating income as
+  expected. The utility (NEE) uses utility-specific revenue tags and no standard capex tag we
+  could find, likely custom.
 - **Finnhub** (with the key used) returned beta, annual gross margin, ROI and an EV/FCF
   figure for all 20 tickers, including Exxon, but no ROIC and no net-debt field.
 
@@ -121,6 +124,11 @@ usable inputs for the 17 ordinary non-financial companies, with these findings:
    annual facts (such as Exxon) appear in Candidates as "insufficient data".
 6. Beta for the Low-Risk pillar comes from Schwab price history, as planned; Finnhub's beta
    is a cross-check only.
+7. **Predecessor CIKs.** The ticker-to-CIK map has an editable override table of
+   predecessor and successor CIKs per ticker (oldest first), with facts merged across them
+   (the spike script's `OVERRIDES`, seeded with XOM). Any name whose newest CIK has fewer
+   than 10 years of 10-K facts is flagged "possible successor registrant, check the
+   predecessor CIK" in Candidates, and shown as insufficient data until resolved.
 
 ## 5. Capital allocator and sizing
 
@@ -337,7 +345,7 @@ Parked, not part of this plan: tax cost and tax-loss harvesting, in
   check with a preview call before any box code.
 - Box tax treatment (Section 1256) is contested; show it as a caveat, never as a benefit in
   the math. The financing check uses the implied rate against Treasury only.
-- Exxon-style issuers with no annual facts in EDGAR: confirm the cause, and whether another path (the filing's financial data files) is worth building.
+- Whether successor registrants can be detected automatically (for example from the successor's 10-Q wording or EDGAR's submissions data); until then the override table is manual.
 - Whether to add financials and utilities later, with their own metrics.
 - Tag gaps left after the spike (interest expense for some large caps, diluted shares for Visa); a `--diagnose` run on those names lists the right tags.
 - Box buying-power treatment at Schwab under PM (section 8); until measured, B in section 5.1 has no value and boxes stay off.
