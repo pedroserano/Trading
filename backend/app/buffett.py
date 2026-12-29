@@ -28,6 +28,7 @@ import time
 from datetime import date
 
 from . import fundamentals as fm
+from . import universe as universe_mod
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +44,10 @@ PILLAR_NAMES = {
 MIN_SECTOR = 5
 GATE_TOP = 30
 GATE_SPREAD = 0.015
-NOT_SCORED_SECTORS = {"Finance", "Utilities"}
+# Nasdaq's name for banks and insurers, for a stock with no index sector. The universe drops
+# whole GICS sectors (your choice, Financials, Utilities and Real Estate by default) before
+# anything is fetched.
+NOT_SCORED_SECTORS = {"Finance"}
 BENCH = "SPY"
 HISTORY_DAYS = 1850  # five years and a margin
 
@@ -314,28 +318,37 @@ class CoreRanker:
 
     SEC_PAUSE_S = 0.15  # SEC allows ten requests a second; stay well under
 
-    def __init__(self, store, source, fundamentals, earnings=None, clock=time.time):
+    def __init__(self, store, source, fundamentals, universe, clock=time.time):
         self.store = store
         self.source = source
         self.fund = fundamentals
-        self.earnings = earnings
+        self.uni = universe
         self.clock = clock
         self.progress = {"done": 0, "total": 0}
         self.error: str | None = None
         self.task: asyncio.Task | None = None
 
-    async def universe(self) -> list[str]:
-        return list(await self.store.get_setting(UNIVERSE_KEY) or [])
-
-    async def set_universe(self, symbols: list[str]) -> list[str]:
-        await self.store.set_setting(UNIVERSE_KEY, symbols)
-        return symbols
+    async def universe(self, fetch: bool = False) -> dict:
+        """The Core Universe: your settings, who will be read, who was left out by sector."""
+        s = await self.uni.settings()
+        m = await self.uni.members(fetch)
+        return {
+            "settings": s,
+            "available": {k: v[0] for k, v in universe_mod.INDEXES.items()},
+            "loaded": m["loaded"],
+            "symbols": [x["symbol"] for x in m["symbols"]],
+            "members": m["symbols"],
+            "dropped": m["dropped"],
+            "total": m["total"],
+        }
 
     async def view(self) -> dict:
         saved = await self.store.get_setting(SCORES_KEY) or {}
         running = self.task is not None and not self.task.done()
+        uni = await self.universe()
+        uni.pop("members")
         return {
-            "universe": await self.universe(),
+            "universe": uni,
             "result": saved.get("result"),
             "at": saved.get("at"),
             "treasury": saved.get("treasury"),
@@ -362,7 +375,9 @@ class CoreRanker:
         self.task = asyncio.create_task(go())
 
     async def run(self) -> dict:
-        symbols = await self.universe()
+        uni = await self.universe(fetch=True)
+        symbols = uni["symbols"]
+        gics = {m["symbol"]: m["sector"] for m in uni["members"]}
         self.progress = {"done": 0, "total": len(symbols)}
         if symbols:
             # SEC's ticker list is needed for every stock: if it cannot be read, stop here with
@@ -371,7 +386,6 @@ class CoreRanker:
         treasury = await self.fund.treasury_10y()
         quotes = await self.source.quotes(symbols) if symbols else {}
         bench = await self.source.daily_closes(BENCH, HISTORY_DAYS)
-        sectors = getattr(self.earnings, "sectors", None) or {}
         rows = []
         for i, sym in enumerate(symbols):
             self.progress = {"done": i, "total": len(symbols)}
@@ -391,7 +405,7 @@ class CoreRanker:
             row = {
                 "symbol": sym,
                 "name": (facts or {}).get("name"),
-                "sector": sectors.get(sym),
+                "sector": gics.get(sym),
                 "facts": facts,
                 "price": price,
                 "risk": risk,

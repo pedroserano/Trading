@@ -6,6 +6,7 @@ from fund_fixtures import YEARS, company, flow, instant
 from app import buffett as B
 from app import fundamentals as F
 from app.store import MemoryStore
+from app.universe import CoreUniverse
 
 
 @pytest.fixture
@@ -140,21 +141,21 @@ class FakeFund:
 
 
 class FakeEarnings:
-    sectors = {"AAA": "Technology"}
+    sectors = {"AAA": "Technology", "BANKY": "Finance"}
 
 
 @pytest.mark.anyio
 async def test_a_run_ranks_the_universe_saves_it_and_survives_one_failure():
     store = MemoryStore()
-    ranker = B.CoreRanker(store, FakeSource(), FakeFund(), FakeEarnings())
+    ranker = B.CoreRanker(store, FakeSource(), FakeFund(), CoreUniverse(store, FakeEarnings()))
     ranker.SEC_PAUSE_S = 0
-    await ranker.set_universe(["AAA", "BOOM"])
+    await ranker.uni.save([], ["AAA", "BOOM"])
     out = await ranker.run()
     assert out["excluded"][0]["symbol"] == "AAA"  # no price history: low risk unrated
     boom = next(x for x in out["excluded"] if x["symbol"] == "BOOM")
     assert "SEC read failed" in boom["reasons"][0]
     view = await ranker.view()
-    assert view["universe"] == ["AAA", "BOOM"] and view["treasury"]["yield"] == 0.0504
+    assert view["universe"]["symbols"] == ["AAA", "BOOM"] and view["treasury"]["yield"] == 0.0504
     assert view["result"] == out and view["running"] is False
 
 
@@ -167,8 +168,9 @@ async def test_a_run_stops_at_once_when_sec_refuses_its_ticker_list():
             Refused.calls += 1
             raise RuntimeError("SEC's ticker list answered HTTP 403 (rate limit)")
 
-    ranker = B.CoreRanker(MemoryStore(), FakeSource(), Refused(), FakeEarnings())
-    await ranker.set_universe(["AAA", "BBB", "CCC"])
+    store = MemoryStore()
+    ranker = B.CoreRanker(store, FakeSource(), Refused(), CoreUniverse(store, FakeEarnings()))
+    await ranker.uni.save([], ["AAA", "BBB", "CCC"])
     ranker.start()
     await ranker.task
     assert Refused.calls == 1

@@ -50,6 +50,7 @@ from . import chains as chains_mod
 from . import core as core_mod
 from . import dashboard as dash
 from . import scanner as scan_mod
+from . import universe as universe_mod
 from .accounts import AccountRegistry
 from .analysis import TradeLeg, analyze
 from .analytics import liquidity_stars
@@ -231,7 +232,9 @@ class EarningsSetIn(BaseModel):
 
 
 class UniverseIn(BaseModel):
-    text: str = Field(max_length=20000)
+    text: str = Field("", max_length=20000)  # symbols added by hand
+    indexes: list[str] = Field(default_factory=list, max_length=3)
+    dropped_sectors: list[str] | None = Field(None, max_length=20)
 
 
 class CikIn(BaseModel):
@@ -2650,7 +2653,8 @@ def create_app(
 
     # The core stock lens: the Buffett screen and ranking of a universe you list.
     fundamentals = Fundamentals(store)
-    ranker = buffett_mod.CoreRanker(store, source, fundamentals, earnings)
+    core_universe = universe_mod.CoreUniverse(store, earnings)
+    ranker = buffett_mod.CoreRanker(store, source, fundamentals, core_universe)
     app.state.ranker = ranker
 
     @app.get("/api/core-stocks", dependencies=[Depends(require_login)])
@@ -2659,7 +2663,12 @@ def create_app(
 
     @app.post("/api/core-stocks/universe", dependencies=[Depends(require_login)])
     async def api_core_stocks_universe(body: UniverseIn):
-        await ranker.set_universe(buffett_mod.parse_symbols(body.text))
+        try:
+            await core_universe.save(
+                body.indexes, buffett_mod.parse_symbols(body.text), body.dropped_sectors
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         return await ranker.view()
 
     @app.post("/api/core-stocks/run", dependencies=[Depends(require_login)])

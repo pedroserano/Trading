@@ -1466,8 +1466,9 @@ def test_the_all_accounts_stream_opens_with_the_combined_snapshot(client):
 
 def test_core_stock_universe_is_saved_and_listed(client):
     out = client.post("/api/core-stocks/universe", json={"text": "aapl, msft\nAAPL"}).json()
-    assert out["universe"] == ["AAPL", "MSFT"] and out["result"] is None
-    assert client.get("/api/core-stocks").json()["universe"] == ["AAPL", "MSFT"]
+    assert out["universe"]["symbols"] == ["AAPL", "MSFT"] and out["result"] is None
+    assert client.get("/api/core-stocks").json()["universe"]["symbols"] == ["AAPL", "MSFT"]
+    assert client.post("/api/core-stocks/universe", json={"indexes": ["dow"]}).status_code == 400
     assert client.post("/api/core-stocks/cik", json={"symbol": "x", "cik": 5}).status_code == 200
 
 
