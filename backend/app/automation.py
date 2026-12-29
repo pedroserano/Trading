@@ -22,6 +22,7 @@ from . import cash as cash_mod
 from . import chain as chain_mod
 from . import plain
 from .strategies import (
+    BOBS,
     CALENDARS,
     COVERED_KINDS,
     FLIES,
@@ -775,6 +776,8 @@ def decide(
             )
         elif st["name"] in FLIES:
             out.append(Action("dte", "close", f"{dte} DTE: butterflies are closed, not rolled"))
+        elif st["name"] in BOBS:
+            out.append(Action("dte", "close", f"{dte} DTE: a Bob on Fire is closed, not rolled"))
         elif st["defined_risk"] and settings["dte_defined_action"] == "close":
             out.append(Action("dte", "close", f"{dte} DTE: defined-risk trades are closed"))
         elif settings["max_rolls"] and st.get("rolls", 0) >= settings["max_rolls"]:
@@ -1111,7 +1114,8 @@ AUTO_STEPS = [
             "⟦rules:profit_target_ratio⟧ of the width plus the credit; calendars at "
             "⟦rules:profit_target_calendar⟧ of the debit, a poor man's covered call or put at "
             "⟦rules:profit_target⟧ of its estimated max profit; butterflies and broken-wing "
-            "butterflies at ⟦rules:profit_target_fly⟧ of their max profit; a covered call at "
+            "butterflies at ⟦rules:profit_target_fly⟧ of their max profit; a Bob on Fire at "
+            "⟦rules:profit_target_bob⟧ of its max profit; a covered call at "
             "⟦rules:profit_target⟧ of the call's credit, keeping the shares "
             "(⟦levels:profit⟧; at Auto a closing order "
             "rests at the target from the start).",
@@ -1227,6 +1231,7 @@ def auto_rules_values(rules) -> dict[str, tuple[str, str]]:
         "profit_target_ratio": (pct(rules.profit_target_ratio), "r-profit_target_ratio"),
         "profit_target_calendar": (pct(rules.profit_target_calendar), "r-profit_target_calendar"),
         "profit_target_fly": (pct(rules.profit_target_fly), "r-profit_target_fly"),
+        "profit_target_bob": (pct(rules.profit_target_bob), "r-profit_target_bob"),
         "manage_dte": (str(rules.manage_dte), "r-manage_dte"),
         "tested_delta": (f"{rules.tested_delta:.2f}", "r-tested_delta"),
         "loss_multiple": (f"{rules.loss_multiple:g}×", "r-loss_multiple"),
@@ -1418,6 +1423,14 @@ def rules_map(rules, settings: dict, accounts: list[tuple[str, str]] | None = No
             "Alert only",
             "Alert only",
             "— (defined risk)",
+        ),
+        (
+            "Bob on Fire",
+            f"{pct(rules.profit_target_bob)} of max profit",
+            "Close, never rolled",
+            "Not defended",
+            "Not defended",
+            "No loss rule",
         ),
         (
             "Butterfly / broken-wing butterfly",
@@ -1640,7 +1653,7 @@ def profit_basis(st: dict) -> tuple[float, float] | None:
     if name in CALENDARS:
         return (-opened, opened) if opened < 0 else None
     # Ratios and butterflies (debit or credit): a share of the most they can make.
-    if opened > 0 or ((name in RATIOS or name in FLIES) and mp):
+    if opened > 0 or ((name in RATIOS or name in FLIES or name in BOBS) and mp):
         return (mp if mp and mp > 0 else opened, opened)
     return None
 

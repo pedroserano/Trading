@@ -821,3 +821,23 @@ def test_a_flag_reads_tested_only_from_40_delta():
     # From the rule's 30 delta the flag still starts the defence, but reads as the delta.
     assert flag(0.30)["label"] == "30Δ" and flag(0.38)["label"] == "38Δ"
     assert flag(0.40)["label"] == "Tested" and flag(0.55)["label"] == "Tested"
+
+
+def test_bob_on_fire_is_recognised_with_its_risk_and_target_and_is_not_defended():
+    legs = [opt("C", 95, 1, 20.0, 20.0), opt("C", 125, -1, 10.0, 10.0), opt("P", 65, -2, 5.5, 5.5)]
+    sts = group(legs)
+    assert [n for n, _ in names(sts)] == ["Bob on Fire"] and not sts[0].defined_risk
+    evaluate(sts[0], TODAY, 94.0, Rules())
+    n = sts[0].numbers
+    assert n["max_profit"] == pytest.approx(3000 + 100)  # width 30 plus the 1.00 credit
+    assert n["max_loss"] == pytest.approx(2 * 65 * 100 - 100)
+    assert target_for("Bob on Fire", Rules()) == 0.50
+    # Its short puts deep in the money are neither "tested" nor loss-flagged.
+    deep = [
+        opt("C", 95, 1, 20.0, 2.0),
+        opt("C", 125, -1, 10.0, 0.5),
+        opt("P", 65, -2, 5.5, 30.0, delta=-0.9),
+    ]
+    s2 = group(deep)
+    evaluate(s2[0], TODAY, 50.0, Rules())
+    assert not [f for f in s2[0].flags if f["kind"] in ("tested", "loss")]

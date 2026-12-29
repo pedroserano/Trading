@@ -25,6 +25,9 @@ class Rules:
     # make, the near wing's width plus the credit (tastylive: 25% to 50% of max profit, as
     # max profit needs the price at the body on expiration day).
     profit_target_fly: float = 0.25
+    # Bob on Fire (a call spread paid for by two short puts): a share of the most it can make,
+    # the call spread's width plus the credit. tastylive took about half of a pop early.
+    profit_target_bob: float = 0.50
     manage_dte: int = 21
     tested_delta: float = 0.30
     loss_multiple: float = 2.0
@@ -170,6 +173,25 @@ def group(legs: list[Leg]) -> list[Strategy]:
             q = min(abs(x.quantity) for x in (lp, sp, sc, lc))
             taken = [pool.take(x, q) for x in (lp, sp, sc, lc)]
             add("Iron fly" if sp.strike == sc.strike else "Iron condor", taken, True)
+
+        # Bob on Fire (tastylive): a long call spread paid for by two short puts below it, with
+        # no long put anywhere. Before the super bulls, which would take one of the puts.
+        while not pool.options("P", False, exp):
+            sp = _first(pool.options("P", True, exp), key=lambda x: -x.strike)
+            lc = sp and _first(
+                [x for x in pool.options("C", False, exp) if x.strike > sp.strike],
+                key=lambda x: x.strike,
+            )
+            sc = lc and _first(
+                [x for x in pool.options("C", True, exp) if x.strike > lc.strike],
+                key=lambda x: x.strike,
+            )
+            if not (sp and lc and sc):
+                break
+            q = min(abs(lc.quantity), abs(sc.quantity), abs(sp.quantity) // 2)
+            if q < 1:
+                break
+            add("Bob on Fire", [pool.take(lc, q), pool.take(sc, q), pool.take(sp, 2 * q)], False)
 
         # Super bulls: a long call spread paid for by a short put below it; with a long put
         # below that (the modified super bull) the risk is defined.
@@ -603,6 +625,10 @@ FLIES = (
 # Zero extrinsic back ratios (Liz and Jenny, tastylive): stock replacements, held like
 # shares. Automanage leaves them alone, as it does stock, until expiration day.
 ZEBRAS = ("Put ZEBRA", "Call ZEBRA")
+# A long-dated call spread paid for by two short puts: held for months, so it is closed at the
+# DTE rule, never rolled, and its short puts are not defended or loss-stopped (the risk is
+# known at the start).
+BOBS = ("Bob on Fire",)
 
 
 def not_tasty(name: str, open_value: float) -> bool:
@@ -652,6 +678,8 @@ def target_for(name: str, rules: Rules, pmcc: bool = False) -> float:
         return rules.profit_target_straddle
     if name in RATIOS:
         return rules.profit_target_ratio
+    if name in BOBS:
+        return rules.profit_target_bob
     if pmcc:
         # tastylive's strategy guide: 50% of the estimated max profit.
         return rules.profit_target
@@ -815,6 +843,14 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         near, far = near * 100 * q, far * 100 * q
         max_profit = near + open_value
         max_loss = max(0.0, -open_value, far - near - open_value)
+    elif name in BOBS:
+        # Most with the price over the short call: the spread's width plus the credit. Worst
+        # at zero: the two puts' strike times 200, less the credit (the calls expire worthless).
+        call_ks = sorted(x.strike for x in opts if x.put_call == "C")
+        put = next(x for x in opts if x.put_call == "P")
+        q = abs(put.quantity) / 2
+        max_profit = (call_ks[-1] - call_ks[0]) * 100 * q + open_value
+        max_loss = 2 * put.strike * 100 * q - open_value
     elif name in RATIOS:
         # Most at the short strike at expiration: the width plus the credit.
         longs = [x for x in opts if not x.short]
@@ -945,6 +981,7 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         x
         for x in shorts
         if name not in ZEBRAS
+        and name not in BOBS
         and (
             (x.delta is not None and abs(x.delta) >= rules.tested_delta)
             or x.is_itm(underlying_price)
@@ -975,6 +1012,7 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
     # A super bull or bear opens for about nothing, so a multiple of its credit means little.
     if (
         name not in COVERED_KINDS
+        and name not in BOBS
         and name not in NO_TARGET
         and not st.defined_risk
         and shorts

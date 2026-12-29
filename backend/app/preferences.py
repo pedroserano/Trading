@@ -36,6 +36,13 @@ RULE_FIELDS = [
         1.0,
         "percent",
     ),
+    (
+        "profit_target_bob",
+        "Profit target, Bob on Fire, of max profit",
+        0.05,
+        1.0,
+        "percent",
+    ),
     ("manage_dte", "Manage at DTE", 0, 60, "int"),
     ("tested_delta", "Tested at short delta", 0.05, 0.95, "delta"),
     ("loss_multiple", "Loss flag at multiple of credit", 0.5, 10.0, "multiple"),
@@ -75,6 +82,10 @@ RULE_NOTES = {
     "10% the best exit for success rate and P/L per day; they aim for 10% to 25%. Not a poor "
     "man's covered call or put: it takes the credit-trade target of its estimated max profit "
     "(the width less the debit, plus the long's time value left), as tastylive's guide says.",
+    "profit_target_bob": "A Bob on Fire (a long call spread paid for by two short puts) makes "
+    "the most with the price over the short call: the spread's width plus the credit. "
+    "tastylive's example took about half the move off after a pop, so the default is 50% of "
+    "that. It is held, not rolled, and closed at the DTE rule; its short puts are not defended.",
     "profit_target_fly": "A share of the most a butterfly can make: the near wing's width "
     "plus any credit, reached only with the price at the body on expiration day. tastylive "
     "aims for 25% to 50% of it. Broken-wing butterflies too, debit or credit.",
