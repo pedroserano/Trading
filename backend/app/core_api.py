@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from . import allocator as alloc_mod
 from . import buffett as buffett_mod
 from . import cash as cash_mod
-from . import core_manage
+from . import core_bear, core_manage
 from . import universe as universe_mod
 from .fundamentals import Fundamentals
 from .strategies import COVERED_KINDS
@@ -27,7 +27,9 @@ class CikIn(BaseModel):
     earlier: list[int] = Field(default_factory=list, max_length=5)  # predecessors, oldest first
 
 
-def build(store, portfolios: dict, source, earnings, require_login: Callable, known: Callable):
+def build(
+    store, portfolios: dict, source, earnings, require_login: Callable, known: Callable, notifier
+):
     """The router and the ranker (kept on app.state). Called once from create_app."""
     router = APIRouter()
     fundamentals = Fundamentals(store)
@@ -164,14 +166,25 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
             ),
         }
 
-    @router.get("/api/core-stocks/proposals", dependencies=[Depends(require_login)])
-    async def api_core_proposals(account: str = "sim"):
-        known(account)
+    async def bear_for(settings: dict, treasury: float | None) -> dict:
+        try:
+            closes = await source.daily_closes("SPY", core_bear.BEAR_DAYS)
+        except Exception:  # the market data being down must not block the page
+            closes = []
+        return core_bear.bear_state(
+            core_bear.drawdown(closes),
+            settings["bear_trigger"],
+            treasury,
+            settings["bear_resume_spread"],
+        )
+
+    async def proposals_for(account: str) -> dict:
         snap = portfolios[account].snapshot or {}
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
         prices, held, covered = stock_held(account)
         result = saved.get("result")
+        treasury = (saved.get("treasury") or {}).get("yield")  # saved as {"date", "yield"}
         fallback = None
         st = alloc["settings"]
         if st["index_fallback"] and not st["index_enabled"] and result:
@@ -184,6 +197,7 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
                     f"({hi:,.0f}), fewer than 10: the index fund is used instead."
                 )
                 alloc = await core_allocation(account, 1.0)
+        bear = await bear_for(alloc["settings"], treasury)
         fund = alloc["settings"]["index_symbol"]
         fund_price = prices.get(fund)
         if fund_price is None and alloc["allocation"].get("index", {}).get("on"):
@@ -216,17 +230,60 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
             result,
             alloc["allocation"],
             cash,
-            saved.get("treasury"),
+            treasury,
             alloc["settings"],
             fund_price,
+            bear,
         )
         if fallback:
             out["notes"].insert(0, fallback)
-        return {"account": account, "ranked_at": saved.get("at"), **out}
+        entry = []
+        if bear["active"] and bear.get("resume_yield") and result:
+            for x in result["ranked"]:
+                if x.get("top_quality"):
+                    y = (x.get("gate") or {}).get("fcf_yield")
+                    entry.append(
+                        {
+                            "symbol": x["symbol"],
+                            "price": x.get("price"),
+                            "fcf_yield": y,
+                            "entry_price": core_bear.entry_price(
+                                x.get("price"), y, bear["resume_yield"]
+                            ),
+                        }
+                    )
+        return {
+            "account": account,
+            "ranked_at": saved.get("at"),
+            "bear": bear,
+            "entry_prices": entry,
+            "level": alloc["settings"]["core_level"],
+            "rebalance_days": alloc["settings"]["rebalance_days"],
+            **out,
+        }
+
+    @router.get("/api/core-stocks/proposals", dependencies=[Depends(require_login)])
+    async def api_core_proposals(account: str = "sim"):
+        known(account)
+        return await proposals_for(account)
+
+    async def schedule_accounts() -> list[tuple[str, dict]]:
+        return [(k, (await core_allocation(k))["settings"]) for k in portfolios]
+
+    async def schedule_summary(account: str) -> str | None:
+        p = await proposals_for(account)
+        n = (len(p["buys"]), len(p["sells"]), len(p["trims"]))
+        bear = " Bear protocol: buying paused." if p["bear"]["active"] else ""
+        if not any(n) and not bear:
+            return None
+        return f"{account}: {n[0]} to buy, {n[1]} to sell, {n[2]} to trim.{bear}"
 
     @router.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
     async def api_core_stocks_cik(body: CikIn):
         await fundamentals.set_cik(body.symbol, body.cik, body.earlier)
         return await ranker.view()
 
+    ranker.schedule = core_bear.CoreSchedule(
+        store, ranker, schedule_accounts, schedule_summary, notifier
+    )
     return router, ranker

@@ -33,6 +33,10 @@ DEFAULTS = {
     "stress_beta": 0.75,  # how much of it the core stocks take (low-beta stocks)
     "names_min": 15,
     "names_max": 20,
+    "bear_trigger": 0.20,  # the S&P 500 this far below its high pauses Core stock buying
+    "bear_resume_spread": 0.04,  # ...until a top stock's FCF yield is the Treasury plus this
+    "rebalance_days": 90,  # how often a Notify account has the ranking read again
+    "core_level": "off",  # off or notify (every order is placed by you, so there is no auto)
     "index_enabled": False,  # hold part of Core in a broad index fund (plan section 5.3)
     "index_symbol": "VOO",
     "index_share": 1.0,  # share of Core's stock target the fund takes when on
@@ -98,6 +102,34 @@ FIELDS = [
     ("names_min", "Holdings, at least", 5, 40, "int", "names", ""),
     ("names_max", "Holdings, at most", 5, 40, "int", "names", ""),
     (
+        "bear_trigger",
+        "Bear protocol: S&P 500 down",
+        0.05,
+        0.6,
+        "percent",
+        "from its high",
+        "Core stock buying pauses when the S&P 500 is this far below its high. It resumes for "
+        "top-quality stocks whose free cash flow yield reaches the Treasury plus the spread below.",
+    ),
+    (
+        "bear_resume_spread",
+        "Bear protocol: resume at Treasury plus",
+        0.0,
+        0.2,
+        "percent",
+        "points",
+        "",
+    ),
+    (
+        "rebalance_days",
+        "Re-read the ranking every",
+        30,
+        365,
+        "int",
+        "days",
+        "Only for an account on Notify.",
+    ),
+    (
         "index_share",
         "Share of Core in the index fund",
         0.01,
@@ -130,6 +162,10 @@ def validate(form: dict, margin_type: str) -> dict:
         if not lo <= v <= hi:
             raise ValueError(f"{label}: between {lo:g} and {hi:g}")
         out[key] = int(v) if kind == "int" else v
+    if "core_level" in form:
+        if form["core_level"] not in ("off", "notify"):
+            raise ValueError("Core level: off or notify")
+        out["core_level"] = form["core_level"]
     if "index_symbol" in form:
         sym = str(form["index_symbol"] or "").strip().upper()
         if not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):

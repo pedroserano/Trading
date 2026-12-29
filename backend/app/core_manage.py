@@ -63,15 +63,18 @@ def propose(
     treasury: float | None,
     st: dict,
     fund_price: float | None = None,
+    bear: dict | None = None,
 ) -> dict:
     """Buy, trim and sell proposals for one account. holdings: rows from `holdings_view`;
     result: the saved ranking; alloc: the allocator's result; cash: `spendable_cash`;
     treasury: the 10-year yield; st: the account's Core settings; fund_price: the index
     fund's price, when it is on. Stocks first, then what cash is left goes to the fund up to
-    its target; the fund is never sold or trimmed here."""
+    its target; the fund is never sold or trimmed here. bear: `core_bear.bear_state`; while it
+    is active only top-quality stocks yielding at least the resume yield are bought."""
     notes: list[str] = []
     if not result or not result.get("ranked"):
         return {"buys": [], "sells": [], "trims": [], "cash": cash, "notes": ["No ranking yet."]}
+    bear = bear or {"active": False}
     ranked = {x["symbol"]: x for x in result["ranked"]}
     n_ranked = len(ranked)
     held = {h["symbol"]: h for h in holdings if h["shares"] > 0}
@@ -110,8 +113,13 @@ def propose(
     buys: list[dict] = []
     per = alloc.get("per_name") or {}
     limits = alloc.get("name_limits") or {}
-    if not alloc.get("ok", True) or not per.get("high"):
+    if not alloc.get("ok", True):
         notes.append("The allocator has no stock target yet, so nothing is bought.")
+    elif not per.get("high"):
+        if not (alloc.get("index") or {}).get("on"):
+            notes.append("The allocator has no stock target yet, so nothing is bought.")
+        else:
+            notes.append("All of Core is in the index fund, so no stocks are bought.")
     else:
         left = cash["spendable"]
         room = alloc.get("buy_room") or 0.0
@@ -122,14 +130,30 @@ def propose(
                 f"Reserve, {cash['puts']:,.0f} set aside for short puts. No margin is used."
             )
         order: list[tuple[str, dict, str]] = []
+        resume = bear.get("resume_yield")
+
+        def allowed(x: dict) -> bool:
+            if not bear["active"]:
+                return True
+            y = (x.get("gate") or {}).get("fcf_yield")
+            return bool(
+                x.get("top_quality") and resume is not None and y is not None and y >= resume
+            )
+
         for sym, h in sorted(held.items(), key=lambda kv: ranked.get(kv[0], {}).get("rank", 9e9)):
             x = ranked.get(sym)
-            if x and x.get("candidate") and h["status"] == "below" and sym not in selling:
+            if (
+                x
+                and x.get("candidate")
+                and allowed(x)
+                and h["status"] == "below"
+                and sym not in selling
+            ):
                 order.append(("top up", x, sym))
         names = len([s for s in held if s in ranked and s not in selling])
         want_names = st.get("names_min", 15)
         for x in result["ranked"]:
-            if x.get("candidate") and x["symbol"] not in held:
+            if x.get("candidate") and allowed(x) and x["symbol"] not in held:
                 if names + sum(1 for o in order if o[0] == "new") >= want_names:
                     break
                 order.append(("new", x, x["symbol"]))
@@ -167,8 +191,22 @@ def propose(
                     ],
                 }
             )
+    if bear["active"]:
+        resume = bear.get("resume_yield")
+        notes.insert(
+            0,
+            f"Bear protocol: the S&P 500 is down {bear['drawdown']:.0%} from its high (trigger "
+            f"{bear['trigger']:.0%}). No new stock or fund buying"
+            + (
+                f" except top-quality stocks yielding at least {resume:.1%} (Treasury plus the "
+                "spread)"
+                if resume is not None
+                else ""
+            )
+            + ". Sells and trims go on.",
+        )
     idx = alloc.get("index") or {}
-    if idx.get("on") and alloc.get("ok", True):
+    if idx.get("on") and alloc.get("ok", True) and not bear["active"]:
         left_now = cash["spendable"] - sum(b["cost"] for b in buys)
         if not fund_price:
             notes.append(f"{idx['symbol']}: no price yet, so no fund buy is sized.")
@@ -190,8 +228,5 @@ def propose(
                         ],
                     }
                 )
-    notes.append(
-        "Not built yet: the bear protocol (no buying after a 20% fall in the S&P 500) and the "
-        "quarterly rebalance. Nothing here is placed; this is what the plan would do."
-    )
+    notes.append("Nothing here is placed until you review an order and press Place.")
     return {"buys": buys, "sells": sells, "trims": trims, "cash": cash, "notes": notes}

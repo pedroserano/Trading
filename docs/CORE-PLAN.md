@@ -566,3 +566,15 @@ or fully) without needing a trade id. Cash is the simulator's own balance and a 
 The simulated positions carry assetType EQUITY like Schwab's, so Holdings, Candidates, the sleeves and
 Proposals read them the same way. Schwab's preview is skipped for simulated shares. Not simulated: stock
 maintenance margin, dividends and splits.
+
+**Phase 6 (bear protocol and quarterly schedule), built:** `backend/app/core_bear.py`. Bear: SPY down
+by the trigger (default 20%) from its two-year high pauses all Core buying, fund included, except
+top-quality stocks whose through-the-cycle FCF yield has reached the Treasury plus 4 points (settings:
+trigger and spread); sells and trims go on. A table shows the price at which each top-quality stock
+reaches that yield (the strike a cash-secured put would aim at); the app places no puts. Schedule:
+with Automation level on Notify (Settings, Core stocks), the ranking is read again every 90 days (a
+setting) and a message says how many buys, sells and trims the plan has per account; the level cannot
+be automatic because every order is a tap. Bug fixed on the way: Proposals failed with HTTP 500 when
+the account held a ranked stock, because the saved Treasury (a date and a yield) was used as a number.
+Not built: cash-secured put entry for Core, the scale-in by drawdown level (-20, -30, -40%), the
+gross-exposure cap counting put assignment, and the PM-floor de-risking order (section 5.5).

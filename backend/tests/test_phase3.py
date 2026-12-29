@@ -1588,3 +1588,44 @@ def test_core_holdings_read_the_shares_the_sim_account_bought(client, monkeypatc
     h = client.get("/api/core-stocks/holdings?account=sim").json()
     spy = next(x for x in h["holdings"] if x["symbol"] == "SPY")
     assert spy["shares"] == 3 and spy["held"] == 3
+
+
+def test_proposals_read_a_saved_ranking_with_its_treasury_and_sell_a_held_stock_that_fell_out(
+    client, monkeypatch
+):
+    import anyio
+
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    client.post("/api/core-stocks/settings?account=sim", json={"enabled": True})
+    legs = [{"symbol": "SPY", "quantity": 2, "effect": "open"}]
+    body = {"account": "sim", "intent": "open", "legs": legs, "core": True}
+    nat = client.post("/api/orders/preview", json=body).json()["prices"]["natural"]
+    assert client.post("/api/orders", json={**body, "limit_net": nat}).json()["status"] == "FILLED"
+    anyio.run(client.app.state.accounts["portfolios"]["sim"].tick)
+    ranked = [
+        {
+            "symbol": s,
+            "rank": i,
+            "price": 100.0,
+            "score": 50.0,
+            "metrics": {"net_debt_ebitda": 5.0 if s == "SPY" else 0.5, "fcf_yield": 0.05},
+            "gate": {"pass": True, "fcf_yield": 0.05, "needed": 0.04},
+            "top_quality": False,
+            "candidate": False,
+        }
+        for i, s in enumerate(["SPY", "AAA", "BBB"], 1)
+    ]
+    store = client.app.state.ranker.store
+    anyio.run(
+        store.set_setting,
+        "buffett_scores",
+        {
+            "result": {"ranked": ranked, "excluded": []},
+            "at": 1.0,
+            "treasury": {"date": "d", "yield": 0.04},
+        },
+    )
+    p = client.get("/api/core-stocks/proposals?account=sim").json()
+    assert [s["symbol"] for s in p["sells"]] == ["SPY"]
+    assert "net debt / EBITDA 5.0" in p["sells"][0]["reasons"][0]
+    assert p["bear"]["known"] in (True, False)

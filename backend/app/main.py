@@ -709,6 +709,7 @@ def create_app(
                 "automation": automations["sim"].run,
                 "live automation": automations["live"].run,
                 "scanner": scanner.run,
+                "core schedule": lambda: ranker.schedule.run(),
             }
             if stream is not None:
                 services["streaming"] = stream.run
@@ -2680,7 +2681,9 @@ def create_app(
     app.state.scanner = scanner
 
     # The core stock lens (routes in core_api.py).
-    core_router, ranker = core_api.build(store, portfolios, source, earnings, require_login, known)
+    core_router, ranker = core_api.build(
+        store, portfolios, source, earnings, require_login, known, notifier
+    )
     app.include_router(core_router)
     app.state.ranker = ranker
 

@@ -246,6 +246,7 @@ export function CoreSettingsTab() {
     f.index_enabled = Boolean(view.settings.index_enabled);
     f.index_fallback = Boolean(view.settings.index_fallback);
     f.index_symbol = String(view.settings.index_symbol ?? "VOO");
+    f.core_level = String(view.settings.core_level ?? "off");
     f.box_requirement =
       view.settings.box_requirement == null
         ? ""
@@ -269,6 +270,7 @@ export function CoreSettingsTab() {
     body.index_enabled = form.index_enabled;
     body.index_fallback = form.index_fallback;
     body.index_symbol = form.index_symbol;
+    body.core_level = form.core_level;
     body.box_requirement =
       form.box_requirement === "" ? null : Number(form.box_requirement);
     try {
@@ -304,6 +306,23 @@ export function CoreSettingsTab() {
         Core lens on for this account (nothing acts yet; for now this only shows
         the figures)
       </label>
+      <div>
+        <label htmlFor="core-level">Automation level </label>
+        <select
+          id="core-level"
+          value={String(form.core_level ?? "off")}
+          onChange={(e) => setForm({ ...form, core_level: e.target.value })}
+        >
+          <option value="off">Off</option>
+          <option value="notify">
+            Notify (read the ranking each quarter and message you)
+          </option>
+        </select>
+        <div className="sub">
+          Every order is placed by you from the Proposals tab, so there is no
+          automatic level.
+        </div>
+      </div>
       <table className="settings-fields">
         <tbody>
           {view.fields
