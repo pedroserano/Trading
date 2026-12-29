@@ -795,7 +795,7 @@ class Fundamentals:
                 return {"sic": str(j.get("sic") or ""), "sic_description": j.get("sicDescription")}
         except Exception as e:  # a cross-check never stops a ranking
             log.info("SIC lookup for CIK %s failed: %s", cik, e)
-        return {"sic": "", "sic_description": None}
+        return {}  # no "sic" key saved, so the next use tries again
 
     async def facts(self, symbol: str, force: bool = False) -> dict | None:
         """The reduced facts for a symbol, kept until the company's next annual report is due
@@ -810,8 +810,10 @@ class Fundamentals:
             if self.clock() < due:
                 if "sic" not in cached and cached.get("cik"):
                     # Saved before the SIC cross-check: add the code, one small request.
-                    cached = {**cached, **await self._sic(cached["cik"])}
-                    await self.store.set_setting(key, cached)
+                    got = await self._sic(cached["cik"])
+                    if got:
+                        cached = {**cached, **got}
+                        await self.store.set_setting(key, cached)
                 return cached
         ciks, pinned = await self.ciks(symbol)
         if not ciks:
