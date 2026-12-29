@@ -907,3 +907,25 @@ def test_exit_cost_is_half_each_legs_spread_and_lowers_the_share_kept():
     (bare,) = group([opt("P", 575, -2, 3.40, mark=1.10, exp=NEAR)])
     evaluate(bare, TODAY, 590.0, Rules())
     assert bare.numbers["exit_cost"] is None  # no bid/ask known: no figure
+
+
+def test_since_start_splits_realized_pl_at_the_start_date():
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from app import dashboard as D
+
+    def at(y, m, d):
+        return datetime(y, m, d, 12, tzinfo=ZoneInfo("America/New_York")).timestamp()
+
+    legs = [
+        (at(2026, 10, 1), 300.0, "A"),
+        (at(2026, 11, 20), -100.0, "A"),
+        (at(2026, 11, 24), 50.0, "B"),
+        (at(2026, 11, 25), 25.0, "B"),
+    ]
+    r = D.since_start(legs, date(2026, 11, 23), date(2026, 12, 2))
+    assert r["total"] == 75.0 and r["days"] == 10 and r["per_day"] == 7.5
+    assert r["before_total"] == 200.0 and r["before_days"] == 53
+    assert r["cumulative"] == [["2026-11-24", 50.0], ["2026-11-25", 75.0]]
+    assert D.since_start([], date(2026, 11, 23), date(2026, 12, 2))["before_per_day"] is None

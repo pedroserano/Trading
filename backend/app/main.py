@@ -3059,6 +3059,25 @@ def create_app(
         sim_trades=lambda: sim_chains(broker.state) if broker.state else [],
     )
 
+    APP_START_KEY = "app_start"
+    APP_START_DEFAULT = date(2026, 11, 23)  # the user's switch from manual trading, about
+
+    async def app_start_date() -> date:
+        v = await store.get_setting(APP_START_KEY)
+        try:
+            return date.fromisoformat(v) if v else APP_START_DEFAULT
+        except ValueError:
+            return APP_START_DEFAULT
+
+    @app.post("/api/dashboard/start", dependencies=[Depends(require_login)])
+    async def api_dashboard_start(body: dict):
+        try:
+            d = date.fromisoformat(str(body.get("start")))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail="a date like 2026-11-23") from e
+        await store.set_setting(APP_START_KEY, d.isoformat())
+        return {"start": d.isoformat()}
+
     @app.get("/api/dashboard", dependencies=[Depends(require_login)])
     async def api_dashboard(
         account: str = "live",
@@ -3100,6 +3119,8 @@ def create_app(
             source=source if account != "sim" else "all",
             include_futures=futures,
             closed_by={tid: RULES.get(rule, rule) for tid, rule in closed_by_raw.items()},
+            app_start=await app_start_date(),
+            today=portfolio.clock().date(),
         )
         out["prices_pending"] = prices_service.status.get("pending")
         out["account"] = account

@@ -490,6 +490,38 @@ def overview(legs: list[tuple[float, float, str]], trades: list[dict]) -> dict:
     }
 
 
+def since_start(legs: list[tuple[float, float, str]], start: date, today: date) -> dict:
+    """Realized P/L from the day you began using the app, against the time before it, so the
+    two can be compared. Per day is per calendar day. `cumulative` restarts at zero on the
+    start day. Everything is as legs closed, the same figures as the rest of this page."""
+    cut = datetime(start.year, start.month, start.day, tzinfo=ET).timestamp()
+    before = [(t, a) for t, a, _ in legs if t < cut]
+    after = sorted((t, a) for t, a, _ in legs if t >= cut)
+    daily: dict[str, float] = defaultdict(float)
+    for t, a in after:
+        daily[_d(t).isoformat()] += a
+    cumulative, run = [], 0.0
+    for day in sorted(daily):
+        run += daily[day]
+        cumulative.append([day, round(run, 2)])
+    days = max((today - start).days + 1, 1) if today >= start else 0
+    first = _d(min(t for t, _ in before)) if before else None
+    b_days = (start - first).days if first else 0
+    b_total = sum(a for _, a in before)
+    total = sum(a for _, a in after)
+    return {
+        "start": start.isoformat(),
+        "total": round(total, 2),
+        "days": days,
+        "per_day": round(total / days, 2) if days else None,
+        "before_total": round(b_total, 2),
+        "before_from": first.isoformat() if first else None,
+        "before_days": b_days,
+        "before_per_day": round(b_total / b_days, 2) if b_days else None,
+        "cumulative": cumulative,
+    }
+
+
 def build(
     chains: list[dict],
     sheet_realized: list[dict],
@@ -500,6 +532,8 @@ def build(
     source: str = "all",
     include_futures: bool = False,
     closed_by: dict[str, str] | None = None,
+    app_start: date | None = None,
+    today: date | None = None,
 ) -> dict:
     """closed_by: the automanage rule (its label) that closed each trade, by trade id; the
     rest closed some other way (by you, at expiration, or by assignment)."""
@@ -523,6 +557,7 @@ def build(
             window_start = None
     legs = leg_totals(chains, sheet_realized, window_start, futures, include_futures)
     return {
+        "since_start": since_start(legs, app_start, today or date.today()) if app_start else None,
         "overview": overview(legs, trades),
         "factors": [
             {"key": k, "label": label, "rows": breakdown(trades, k)} for k, label, _ in FACTORS

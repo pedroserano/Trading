@@ -6,10 +6,21 @@ import {
   useRef,
   useState,
 } from "react";
-import { getJson } from "./api";
+import { getJson, postJson } from "./api";
 import { ViewContext } from "./context";
 import { pct, signed } from "./format";
 
+interface SinceStart {
+  start: string;
+  total: number;
+  days: number;
+  per_day: number | null;
+  before_total: number;
+  before_from: string | null;
+  before_days: number;
+  before_per_day: number | null;
+  cumulative: [string, number][];
+}
 interface Stats {
   n: number;
   win_rate: number | null;
@@ -57,6 +68,7 @@ interface DashData {
   count: number;
   prices_pending: number | null;
   coverage: Record<string, number>;
+  since_start?: SinceStart | null;
   overview: {
     total: number;
     months: Record<string, Record<string, number>>;
@@ -159,7 +171,7 @@ export default function Dashboard({ tab }: { tab: Tab }) {
         <div className="empty">{loading ? "Loading…" : "No data."}</div>
       ) : (
         <div className={loading ? "refetching" : ""}>
-          {tab === "overview" ? <Overview d={data} /> : null}
+          {tab === "overview" ? <Overview d={data} reload={load} /> : null}
           {tab === "worked" ? <Worked d={data} /> : null}
         </div>
       )}
@@ -219,11 +231,63 @@ function Tile({
   );
 }
 
-function Overview({ d }: { d: DashData }) {
+/** Running total since you began using the app, against the time before it. */
+function SinceStartPanel({
+  x,
+  onChange,
+}: {
+  x: SinceStart;
+  onChange: () => void;
+}) {
+  const [day, setDay] = useState(x.start);
+  const save = async (v: string) => {
+    setDay(v);
+    if (!v) return;
+    await postJson("/api/dashboard/start", { start: v });
+    onChange();
+  };
+  return (
+    <section className="since-start">
+      <h3>
+        Since you began using the app{" "}
+        <input
+          type="date"
+          value={day}
+          onChange={(e) => save(e.target.value)}
+          aria-label="Date you began using the app"
+        />
+      </h3>
+      <div className="tiles">
+        <Tile
+          label="Running total"
+          value={signed(x.total)}
+          sub={`${x.days} days · ${x.per_day == null ? "–" : signed(x.per_day, 2)} a day`}
+        />
+        <Tile
+          label="Before"
+          value={signed(x.before_total)}
+          sub={
+            x.before_from
+              ? `${x.before_days} days from ${x.before_from} · ${
+                  x.before_per_day == null ? "–" : signed(x.before_per_day, 2)
+                } a day`
+              : "no earlier history"
+          }
+        />
+      </div>
+      <CumulativeChart points={x.cumulative} />
+    </section>
+  );
+}
+
+function Overview({ d, reload }: { d: DashData; reload: () => void }) {
   const o = d.overview;
   const t = o.trades;
   return (
     <>
+      {d.since_start ? (
+        <SinceStartPanel x={d.since_start} onChange={reload} />
+      ) : null}
       <div className="tiles">
         <Tile
           label="Realized P/L"
