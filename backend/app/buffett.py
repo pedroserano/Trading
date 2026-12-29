@@ -332,6 +332,15 @@ def weights(result: dict | None, top: int | None) -> dict[str, float]:
     }
 
 
+def _target_pct(per: dict, alloc: dict, m: float) -> float | None:
+    """A name's target share of the stock holdings: the middle of its band, scaled by its
+    score weight, over the stock target."""
+    target = alloc.get("stock_target") or 0.0
+    if not target or not per.get("high"):
+        return None
+    return round((per["low"] + per["high"]) / 2 * m / target, 4)
+
+
 def _is_gap(reasons: list[str]) -> bool:
     """A stock left out for want of figures, not for failing a check."""
     text = " ".join(reasons)
@@ -377,6 +386,7 @@ def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) ->
                 "shares_high": hi,
                 "dollars_high": round(hi * price, 2),
                 "weight": m,
+                "target_pct": _target_pct(per, alloc, m),
             }
             if hi < 1:
                 notes.append("unaffordable at this account size")
@@ -521,6 +531,7 @@ def holdings_view(
                 "value": None if value is None else round(value, 2),
                 "pct_nlv": round(value / nlv, 4) if value is not None and nlv else None,
                 "pct_target": round(value / target, 4) if value is not None and target else None,
+                "target_pct": _target_pct(per, alloc, w.get(sym, 1.0)) if sym in ranked else None,
                 "status": status,
                 "add_to_band": None if add_low is None else {"low": add_low, "high": add_high},
                 "trim_shares": trim,

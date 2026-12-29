@@ -18,6 +18,7 @@ interface Row {
     shares_low: number;
     shares_high: number;
     dollars_high: number;
+    target_pct: number | null;
   } | null;
   notes: string[];
 }
@@ -69,6 +70,11 @@ function Table({ rows, why, buy }: { rows: Row[]; why: string; buy: boolean }) {
               Needs
             </th>
             {buy ? (
+              <th title="Its target share of your stock holdings: an equal share scaled by its score">
+                Weight
+              </th>
+            ) : null}
+            {buy ? (
               <th title="Whole shares the per-name band buys at today's price">
                 Shares to buy
               </th>
@@ -102,6 +108,13 @@ function Table({ rows, why, buy }: { rows: Row[]; why: string; buy: boolean }) {
                 {x.fcf_yield == null ? "–" : pct(x.fcf_yield, 1)}
               </td>
               <td>{x.needed == null ? "–" : pct(x.needed, 1)}</td>
+              {buy ? (
+                <td>
+                  {x.sizing?.target_pct == null
+                    ? "–"
+                    : pct(x.sizing.target_pct, 1)}
+                </td>
+              ) : null}
               {buy ? (
                 <td>
                   {x.sizing

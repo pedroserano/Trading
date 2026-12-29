@@ -14,6 +14,7 @@ interface Row {
   value: number | null;
   pct_nlv: number | null;
   pct_target: number | null;
+  target_pct: number | null;
   status: "below" | "in" | "above" | "no_buy" | "trim" | null;
   add_to_band: { low: number; high: number } | null;
   trim_shares: number | null;
@@ -93,6 +94,9 @@ export function Holdings() {
                 % net liq
               </th>
               <th title="Share of Core's stock target">% target</th>
+              <th title="Its target share of your stock holdings: an equal share scaled by its score">
+                Weight
+              </th>
               <th className="l">Against the band</th>
               <th title="Whole shares to reach the bottom of the band, and the most that stays inside it">
                 Add
@@ -116,6 +120,7 @@ export function Holdings() {
                   <td>{x.value == null ? "–" : money(x.value)}</td>
                   <td>{x.pct_nlv == null ? "–" : pct(x.pct_nlv, 1)}</td>
                   <td>{x.pct_target == null ? "–" : pct(x.pct_target, 1)}</td>
+                  <td>{x.target_pct == null ? "–" : pct(x.target_pct, 1)}</td>
                   <td className={`l ${cls}`}>{label}</td>
                   <td>
                     {x.trim_shares

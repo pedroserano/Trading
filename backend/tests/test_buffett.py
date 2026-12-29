@@ -257,6 +257,7 @@ def test_candidates_view_sizes_whole_shares_and_separates_waiting_gaps_and_failu
         "shares_high": 25,
         "dollars_high": 250.0,
         "weight": 1.0,
+        "target_pct": None,  # no stock target in this fixture
     }
     assert "at the single-name cap: no new buying" in cand["notes"]  # 60 sh x $10 over $500
     assert [w["symbol"] for w in v["waiting"]] == []  # DEAR is not top quality here
@@ -343,3 +344,11 @@ def test_weights_scale_each_name_by_its_score_above_the_average():
     assert w["A"] == 1.5 and w["B"] == pytest.approx(0.857, abs=0.001)
     assert w["C"] == 0.5 and w["D"] == 0.5  # held between 0.5 and 1.5
     assert B.weights(result, None) == {} and B.weights({"ranked": []}, 5) == {}
+
+
+def test_target_pct_is_the_scaled_band_middle_over_the_stock_target():
+    per = {"low": 1_000.0, "high": 2_000.0}
+    alloc = {"stock_target": 15_000.0}
+    assert B._target_pct(per, alloc, 1.0) == 0.1  # 1,500 of 15,000
+    assert B._target_pct(per, alloc, 1.5) == 0.15
+    assert B._target_pct(per, {}, 1.0) is None

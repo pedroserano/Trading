@@ -32,7 +32,7 @@ assigned. The Sleeves panel on the Core Stocks page shows every figure.
 ## Sizing
 
 Ten to fifteen names (Klarman: concentrate on the best ideas), in whole shares rounded down. Each
-name's size is the equal share of the stock target (a band from 1/15 to 1/10) scaled by its score:
+name's size is the equal share of the stock target (a band from 1/15 to 1/10) scaled by its score (shown as Weight on Candidates and Holdings):
 the score above 50 as a share of the average above 50 among the top-scoring names, held between half
 and one and a half times an equal share. So the best-scoring names get up to half again as much and
 the weakest of the group about half. The score is quality, moat, low risk and price together, so it
