@@ -3,7 +3,16 @@ import { AutoBadge } from "./Automation";
 import EarningsFlag from "./Earnings";
 import { Actions, Flags, LotLine } from "./PositionParts";
 import { isShares, mergeShares, sharesText } from "./shares";
-import { ivrTitle, money, num, pct, shortDate, signed, strike, tone } from "./format";
+import {
+  ivrTitle,
+  money,
+  num,
+  pct,
+  shortDate,
+  signed,
+  strike,
+  tone,
+} from "./format";
 import type {
   EarningsInfo,
   LegView,
@@ -37,7 +46,17 @@ const COLS: Record<"compact" | "simple" | "detail", Col[]> = {
   // Phones: how the trade is doing first; the Greeks, DTE and cost further right (the table
   // scrolls). DTE and cost basis always come last.
   compact: ["name", "pl", "day", "pct", ...GREEKS, "dte", "cost"],
-  simple: ["name", "exp", "pl", "day", "pct", ...GREEKS, "flags", "dte", "cost"],
+  simple: [
+    "name",
+    "exp",
+    "pl",
+    "day",
+    "pct",
+    ...GREEKS,
+    "flags",
+    "dte",
+    "cost",
+  ],
   detail: [
     "name",
     "exp",
@@ -93,9 +112,14 @@ const HEAD: Record<Col, [string, string?]> = {
 const SUMMED: Col[] = ["pl", "day", ...GREEKS];
 /** Legs as the trade reads: shares first, then by expiration and strike (puts before calls at
  * the same strike), whatever was bought or sold. */
-function byStrike<T extends { kind: string; expiration: string | null; strike: number | null; put_call: string | null }>(
-  legs: T[],
-): T[] {
+function byStrike<
+  T extends {
+    kind: string;
+    expiration: string | null;
+    strike: number | null;
+    put_call: string | null;
+  },
+>(legs: T[]): T[] {
   const rank = (l: T) => (l.kind === "EQUITY" ? 0 : 1);
   return [...legs].sort(
     (a, b) =>
@@ -118,8 +142,84 @@ function greek(v: number | null | undefined, c: Col): string {
   return Math.abs(v) < 0.5 * 10 ** -d ? "0" : signed(v, d);
 }
 
-
 type View = "underlying" | "dte";
+type Sort = { col: Col; dir: 1 | -1 } | null;
+
+/** What a column sorts a trade by; null sorts last. */
+function stValue(st: StrategyView, c: Col): number | string | null {
+  const n = st.numbers;
+  switch (c) {
+    case "name":
+      return st.name;
+    case "exp":
+      return n.expiration;
+    case "dte":
+      return n.dte;
+    case "qty":
+      return n.contracts;
+    case "cost":
+      return Math.abs(n.open_value);
+    case "mark":
+      return n.value === null ? null : Math.abs(n.value);
+    case "pl":
+      return n.pl;
+    case "day":
+      return n.day_pl ?? null;
+    case "pct":
+      return n.pct_max_profit;
+    case "dbw":
+      return n.delta_bw ?? null;
+    case "theta":
+      return n.theta;
+    case "vega":
+      return n.vega;
+    case "gamma":
+      return n.gamma ?? null;
+    case "shortd": {
+      const d = n.short_deltas
+        .filter((x): x is number => x !== null)
+        .map(Math.abs);
+      return d.length ? Math.max(...d) : null;
+    }
+    case "maxloss":
+      return n.max_loss;
+    case "flags":
+      return st.flags.length;
+  }
+}
+
+/** An underlying's value for a column: its own total where it has one, else its best trade. */
+function underValue(
+  u: UnderlyingView,
+  sts: StrategyView[],
+  c: Col,
+  dir: 1 | -1,
+) {
+  const own: Partial<Record<Col, number | null | undefined>> = {
+    pl: u.pl,
+    day: u.day_pl,
+    dbw: u.delta_bw,
+    theta: u.theta,
+    vega: u.vega,
+    gamma: u.gamma,
+  };
+  if (c in own) return own[c] ?? null;
+  if (c === "name") return u.symbol;
+  const vs = sts.map((x) => stValue(x, c)).filter((v) => v !== null);
+  if (!vs.length) return null;
+  return vs.reduce((a, b) => (dir * (a < b ? -1 : a > b ? 1 : 0) <= 0 ? a : b));
+}
+
+function compareBy(
+  a: number | string | null,
+  b: number | string | null,
+  dir: 1 | -1,
+): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1; // empty last, whichever way
+  if (b === null) return -1;
+  return dir * (a < b ? -1 : a > b ? 1 : 0);
+}
 
 export default function PositionsTable(props: {
   s: Snapshot;
@@ -132,6 +232,14 @@ export default function PositionsTable(props: {
   const { s, view, flaggedOnly, detail } = props;
   const compact = useMediaQuery("(max-width: 700px)");
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // Tap a column to sort by it, tap again to reverse, a third time to go back to the default.
+  const [sort, setSort] = useState<Sort>(null);
+  const tapSort = (c: Col) =>
+    setSort((cur) => {
+      const first: 1 | -1 = c === "name" || c === "exp" || c === "dte" ? 1 : -1;
+      if (!cur || cur.col !== c) return { col: c, dir: first };
+      return cur.dir === first ? { col: c, dir: -first as 1 | -1 } : null;
+    });
   const toggle = (k: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -153,11 +261,32 @@ export default function PositionsTable(props: {
   // Tap DTE to order the underlyings by their soonest expiration (each underlying's trades
   // already run soonest first); tap again for the usual order.
   const shown = useMemo(() => {
+    if (sort) {
+      return [...unders]
+        .map((u) => {
+          const sts = u.strategies
+            .filter(filter)
+            .sort((a, b) =>
+              compareBy(stValue(a, sort.col), stValue(b, sort.col), sort.dir),
+            );
+          return { ...u, strategies: sts };
+        })
+        .sort((a, b) =>
+          compareBy(
+            underValue(a, a.strategies, sort.col, sort.dir),
+            underValue(b, b.strategies, sort.col, sort.dir),
+            sort.dir,
+          ),
+        );
+    }
     if (view !== "dte") return unders;
     const soonest = (u: (typeof unders)[number]) =>
-      Math.min(...u.strategies.filter(filter).map((st) => st.numbers.dte ?? 9999), 9999);
+      Math.min(
+        ...u.strategies.filter(filter).map((st) => st.numbers.dte ?? 9999),
+        9999,
+      );
     return [...unders].sort((a, b) => soonest(a) - soonest(b));
-  }, [unders, view, flaggedOnly]);
+  }, [unders, view, flaggedOnly, sort]);
 
   if (s.underlyings.length === 0) {
     return <div className="empty">{s.needs ? "" : "No open positions."}</div>;
@@ -181,21 +310,17 @@ export default function PositionsTable(props: {
               <th
                 key={c}
                 className={`c-${c} ${c === "name" || c === "flags" ? "l" : ""}`}
-                title={c === "dte" ? `${HEAD[c][1]}. Tap to order by the soonest expiration` : HEAD[c][1]}
+                title={`${HEAD[c][1] ? `${HEAD[c][1]}. ` : ""}Tap to sort by this column`}
               >
-                {c === "dte" ? (
-                  <button
-                    type="button"
-                    className={`sort-th ${view === "dte" ? "on" : ""}`}
-                    aria-pressed={view === "dte"}
-                    onClick={() => props.onSort(view === "dte" ? "underlying" : "dte")}
-                  >
-                    {HEAD[c][0]}
-                    {view === "dte" ? " ▲" : ""}
-                  </button>
-                ) : (
-                  HEAD[c][0]
-                )}
+                <button
+                  type="button"
+                  className={`sort-th ${sort?.col === c ? "on" : ""}`}
+                  aria-pressed={sort?.col === c}
+                  onClick={() => tapSort(c)}
+                >
+                  {HEAD[c][0]}
+                  {sort?.col === c ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
+                </button>
               </th>
             ))}
           </tr>
@@ -227,21 +352,21 @@ export default function PositionsTable(props: {
         </thead>
         <tbody>
           {shown.map((u) => {
-                const sts = u.strategies.filter(filter);
-                if (!sts.length) return null;
-                return (
-                  <UnderGroup
-                    key={u.symbol}
-                    u={u}
-                    sts={sts}
-                    open={open}
-                    toggle={toggle}
-                    compact={compact}
-                    detail={detail}
-                    cols={cols}
-                  />
-                );
-              })}
+            const sts = u.strategies.filter(filter);
+            if (!sts.length) return null;
+            return (
+              <UnderGroup
+                key={u.symbol}
+                u={u}
+                sts={sts}
+                open={open}
+                toggle={toggle}
+                compact={compact}
+                detail={detail}
+                cols={cols}
+              />
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -286,20 +411,27 @@ function UnderGroup(props: {
             className={`chg ${tone(u.change ?? u.change_pct)}`}
             title="Today's change in points, and in percent"
           >
-            {u.change !== null && u.change !== undefined ? `${signed(u.change, 2)} ` : ""}
-            <span className="pct">{u.change_pct === null ? "" : `(${signed(u.change_pct, 2)}%)`}</span>
+            {u.change !== null && u.change !== undefined
+              ? `${signed(u.change, 2)} `
+              : ""}
+            <span className="pct">
+              {u.change_pct === null ? "" : `(${signed(u.change_pct, 2)}%)`}
+            </span>
           </span>
           {detail && u.ivr && u.ivr.rank !== null ? (
-            <span
-              className="ivr"
-              title={ivrTitle(u.ivr)}
-            >
+            <span className="ivr" title={ivrTitle(u.ivr)}>
               IVR {Math.round(u.ivr.rank)}
-              {u.ivr.source === "recorded" && u.ivr.days !== null && u.ivr.days < 252 ? (
+              {u.ivr.source === "recorded" &&
+              u.ivr.days !== null &&
+              u.ivr.days < 252 ? (
                 <span className="sub"> ({u.ivr.days}d)</span>
               ) : null}
-              {u.ivr.source === "DoltHub" ? <span className="sub"> D</span> : null}
-              {u.ivr.source.startsWith("Cboe ") ? <span className="sub"> C</span> : null}
+              {u.ivr.source === "DoltHub" ? (
+                <span className="sub"> D</span>
+              ) : null}
+              {u.ivr.source.startsWith("Cboe ") ? (
+                <span className="sub"> C</span>
+              ) : null}
             </span>
           ) : null}
           {detail && u.beta !== null ? (
@@ -320,7 +452,9 @@ function UnderGroup(props: {
                   ? `Delta ${signed(u.delta, 0)} shares of ${u.symbol}` +
                     (u.core
                       ? `; β-Δ leaves out ${u.core.shares} core shares` +
-                        (u.core.calls ? ` and the ${u.core.calls} call${u.core.calls > 1 ? "s" : ""} on them` : "")
+                        (u.core.calls
+                          ? ` and the ${u.core.calls} call${u.core.calls > 1 ? "s" : ""} on them`
+                          : "")
                       : "")
                   : undefined
               }
@@ -383,7 +517,9 @@ function basisTitle(st: StrategyView): string {
   const paid = `${short ? "Sold at" : "Paid"} ${num(b.avg, 2)} a share, ${money(Math.abs(b.cost))} in all.`;
   if (b.adjusted === null || !b.q) return paid;
   const what = short ? "covered puts" : "covered calls";
-  const since = b.since ? ` since ${shortDate(new Date(b.since * 1000).toISOString().slice(0, 10))}` : "";
+  const since = b.since
+    ? ` since ${shortDate(new Date(b.since * 1000).toISOString().slice(0, 10))}`
+    : "";
   return (
     `${paid}\n${b.count} ${b.count === 1 ? what.slice(0, -1) : what}${since} have netted ` +
     `${signed(b.premium)} (${signed(b.premium / Math.abs(b.q), 2)} a share), so ` +
@@ -404,7 +540,9 @@ function CostCell({ st }: { st: StrategyView }) {
   }
   const px = perUnit(st, n.open_value);
   return (
-    <td title={`Cost basis: ${n.credit ? "credit taken in" : "debit paid"}, ${money(Math.abs(n.open_value))} in all`}>
+    <td
+      title={`Cost basis: ${n.credit ? "credit taken in" : "debit paid"}, ${money(Math.abs(n.open_value))} in all`}
+    >
       {px === null ? money(Math.abs(n.open_value)) : num(px, 2)}
       <span className="sub"> {n.credit ? "cr" : "db"}</span>
     </td>
@@ -446,7 +584,9 @@ function StrategyRows(props: {
         <span className="caret">{expanded ? "▾" : "▸"}</span>
         {props.under ? <span className="sym-inline">{props.under}</span> : null}
         {title}
-        {st.account_name ? <span className="acct-tag">{st.account_name}</span> : null}
+        {st.account_name ? (
+          <span className="acct-tag">{st.account_name}</span>
+        ) : null}
       </span>
       <div className="meta">
         {st.lots ? (
@@ -481,7 +621,9 @@ function StrategyRows(props: {
       <span className="caret">{expanded ? "▾" : "▸"}</span>
       {props.under ? <span className="sym-inline">{props.under}</span> : null}
       {title}
-      {st.account_name ? <span className="acct-tag">{st.account_name}</span> : null}
+      {st.account_name ? (
+        <span className="acct-tag">{st.account_name}</span>
+      ) : null}
       {st.lots ? (
         <span className="sub"> · {st.lots.length} purchases</span>
       ) : null}
@@ -627,7 +769,9 @@ function StrategyRows(props: {
           ))
         : null}
       {expanded && !st.lots
-        ? byStrike(st.legs).map((l) => <LegRow key={l.symbol} l={l} cols={cols} />)
+        ? byStrike(st.legs).map((l) => (
+            <LegRow key={l.symbol} l={l} cols={cols} />
+          ))
         : null}
       {expanded && st.legs.length && (props.under ?? props.underSymbol) ? (
         <tr className="leg actions">
@@ -679,7 +823,11 @@ function LegRow({ l, cols }: { l: LegView; cols: Col[] }) {
         {bits.join(" · ")}
       </td>
       {tail.map((c) =>
-        c === "dte" ? <td key={c}>{l.dte ?? ""}</td> : <td key={c}>{num(l.avg_price, 2)}</td>,
+        c === "dte" ? (
+          <td key={c}>{l.dte ?? ""}</td>
+        ) : (
+          <td key={c}>{num(l.avg_price, 2)}</td>
+        ),
       )}
     </tr>
   );

@@ -1658,6 +1658,20 @@ def create_app(
             raise _schwab_errors(e) from e
         out = chain_mod.chain_rows(raw or {})
         out.update({"symbol": symbol, "expiration": expiration.isoformat()})
+        if out.get("change") is None or out.get("change_pct") is None:
+            # The chain carried no move: take it from the live quote, as Positions does.
+            q = portfolio._quote(symbol) or {}
+            price = out.get("underlying_price")
+            close = q.get("closePrice")
+            if out.get("change") is None and price is not None and close:
+                out["change"] = round(price - close, 2)
+            elif out.get("change") is None and q.get("netChange") is not None:
+                out["change"] = round(float(q["netChange"]), 2)
+            if out.get("change_pct") is None:
+                pc = q.get("netPercentChange")
+                if pc is None and out.get("change") is not None and close:
+                    pc = out["change"] / close * 100
+                out["change_pct"] = None if pc is None else round(float(pc), 2)
         liq = chain_mod.atm_liquidity(out.get("rows") or [], out.get("underlying_price"))
         liq["stars"] = liquidity_stars(liq["spread_pct"], liq["width"], liq["oi"])
         out["liquidity"] = liq

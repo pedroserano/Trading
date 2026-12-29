@@ -764,17 +764,15 @@ export default function Trade({
         </form>
         <div className="trade-stats">
           <span className="big">{num(spot, 2)}</span>
-          {chain?.change != null ? (
-            <span
-              className={`chg ${tone(chain.change)}`}
-              title="Today's move from the last close"
-            >
-              {signed(chain.change, 2)}
-              {chain.change_pct != null
-                ? ` (${signed(chain.change_pct, 2)}%)`
-                : ""}
-            </span>
-          ) : null}
+          <span
+            className={`chg big ${tone(chain?.change ?? chain?.change_pct)}`}
+            title="Today's move from the last close, in points and percent"
+          >
+            {chain?.change != null ? signed(chain.change, 2) : "–"}
+            {chain?.change_pct != null
+              ? ` (${signed(chain.change_pct, 2)}%)`
+              : ""}
+          </span>
           <span>
             IV {num(chain?.atm_iv ?? null, 1)}
             <span className="sub"> at {exp ? shortDate(exp) : "–"}</span>
