@@ -674,6 +674,9 @@ class PortfolioService:
                 risky = dividends.at_risk(sj["legs"], price, div, today)
                 if risky:
                     sj["flags"] = [*sj["flags"], dividends.flag(risky, div)]
+                risky_puts = dividends.put_at_risk(sj["legs"], price, today)
+                if risky_puts:
+                    sj["flags"] = [*sj["flags"], dividends.put_flag(risky_puts)]
                 out_strats.append(sj)
             # Core shares, the calls on them and long LEAPS calls: left out of the delta.
             core = core_mod.excluded(strategies, self.core.get(u, 0), today)

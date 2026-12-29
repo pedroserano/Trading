@@ -108,3 +108,52 @@ def flag(risky: list[dict], div: dict) -> dict:
             f"(ex-dividend {about}{div['ex_date']}). Close or roll it before then"
         ),
     }
+
+
+RATE = 0.04  # a stand-in for the risk-free rate in the put test
+
+
+def put_at_risk(
+    legs: list[dict], spot: float | None, today: date, rate: float = RATE
+) -> list[dict]:
+    """Short puts likely to be exercised early (Natenberg): in the money, with less time value
+    than the interest the holder would earn by taking the strike now and investing it to
+    expiration. Dividends do not enter: a put holder gains nothing from one."""
+    if not spot:
+        return []
+    out = []
+    for x in legs:
+        if x.get("kind") != "OPTION" or x.get("put_call") != "P" or x.get("quantity", 0) >= 0:
+            continue
+        if not x.get("expiration") or x.get("mark") is None:
+            continue
+        days = (date.fromisoformat(str(x["expiration"])) - today).days
+        itm = x["strike"] - spot
+        if itm <= 0 or days <= 0:
+            continue
+        time_value = max(x["mark"] - itm, 0.0)
+        interest = x["strike"] * rate * days / 365
+        if time_value < interest:
+            out.append(
+                {
+                    "strike": x["strike"],
+                    "time_value": round(time_value, 2),
+                    "interest": round(interest, 2),
+                }
+            )
+    return out
+
+
+def put_flag(risky: list[dict]) -> dict:
+    strikes = "/".join(f"{r['strike']:g}" for r in risky)
+    r = risky[0]
+    return {
+        "kind": "put_assignment",
+        "label": "Put may be exercised",
+        "detail": (
+            f"Short {strikes} put in the money with {r['time_value']:.2f} of time value, under the "
+            f"{r['interest']:.2f} of interest its holder earns by exercising now and investing "
+            "the strike: early assignment is likely. You need the cash for the shares; close or "
+            "roll it if you do not want them"
+        ),
+    }

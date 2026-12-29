@@ -79,3 +79,24 @@ def test_leaps_financing_rate_from_put_call_parity():
     # forgone dividends of 2% a year lower the base and raise the rate paid
     assert L.financing_rate(100, 80, 22.5, 365, 0.02) > L.financing_rate(100, 80, 22.5, 365)
     assert L.financing_rate(100, 80, 22.5, 0) is None
+
+
+def test_short_put_early_exercise_test_is_time_value_under_interest_on_the_strike():
+    from datetime import date
+
+    from app import dividends as Dv
+
+    today = date(2026, 1, 2)
+    put = {
+        "kind": "OPTION",
+        "put_call": "P",
+        "strike": 100.0,
+        "expiration": "2026-02-20",
+        "quantity": -1,
+        "mark": 12.1,
+    }
+    # 49 days: interest 100 * 4% * 49/365 = 0.54; spot 88 -> intrinsic 12, time value 0.1
+    assert Dv.put_at_risk([put], 88.0, today)[0]["time_value"] == 0.1
+    assert Dv.put_at_risk([put], 99.0, today) == []  # time value 11 is far over the interest
+    assert Dv.put_at_risk([put], 105.0, today) == []  # out of the money
+    assert Dv.put_at_risk([{**put, "quantity": 1}], 88.0, today) == []  # long, not short
