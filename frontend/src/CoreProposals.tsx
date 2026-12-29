@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react";
+import { Fragment, useCallback, useContext, useState } from "react";
 import { getJson } from "./api";
 import { AccountContext } from "./context";
 import CoreBoxes from "./CoreBoxes";
@@ -103,31 +103,40 @@ function Table({
                 <th>Shares</th>
                 <th>Price</th>
                 <th>{sell ? "Proceeds" : "Cost"}</th>
-                <th className="l">Why</th>
+                <th className="l why-col">Why</th>
                 <th className="l">Order</th>
               </tr>
             </thead>
             <tbody>
               {items.map((x) => (
-                <tr key={x.symbol}>
-                  <td className="l">
-                    <a href={`#/trade/${x.symbol}`}>{x.symbol}</a>
-                  </td>
-                  <td className="l">
-                    {sell ? "Sell" : x.kind === "top up" ? "Buy more" : "Buy"}
-                  </td>
-                  <td>{x.shares}</td>
-                  <td>{money(x.price)}</td>
-                  <td>{money((sell ? x.proceeds : x.cost) ?? 0)}</td>
-                  <td className="l wrap-ok">{x.reasons.join("; ")}</td>
-                  <td className="l">
-                    <CoreOrder
-                      symbol={x.symbol}
-                      shares={x.shares}
-                      sell={!!sell}
-                    />
-                  </td>
-                </tr>
+                <Fragment key={x.symbol}>
+                  <tr>
+                    <td className="l">
+                      <a href={`#/trade/${x.symbol}`}>{x.symbol}</a>
+                    </td>
+                    <td className="l">
+                      {sell ? "Sell" : x.kind === "top up" ? "Buy more" : "Buy"}
+                    </td>
+                    <td>{x.shares}</td>
+                    <td>{money(x.price)}</td>
+                    <td>{money((sell ? x.proceeds : x.cost) ?? 0)}</td>
+                    <td className="l wrap-ok why-col">
+                      {x.reasons.join("; ")}
+                    </td>
+                    <td className="l">
+                      <CoreOrder
+                        symbol={x.symbol}
+                        shares={x.shares}
+                        sell={!!sell}
+                      />
+                    </td>
+                  </tr>
+                  <tr className="why-row">
+                    <td colSpan={7} className="l wrap-ok">
+                      {x.reasons.join("; ")}
+                    </td>
+                  </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -221,31 +230,40 @@ export function Proposals() {
                     <th>Debit</th>
                     <th>Cash</th>
                     <th>Exposure</th>
-                    <th className="l">Why</th>
+                    <th className="l why-col">Why</th>
                     <th className="l">Order</th>
                   </tr>
                 </thead>
                 <tbody>
                   {view.leaps.map((x) => (
-                    <tr key={x.call_symbol}>
-                      <td className="l">
-                        {x.symbol} {x.strike} call, {x.expiration} ({x.dte}{" "}
-                        days)
-                      </td>
-                      <td>{x.contracts}</td>
-                      <td>{money(x.debit)}</td>
-                      <td>{money(x.cost)}</td>
-                      <td>{money(x.exposure)}</td>
-                      <td className="l wrap-ok">{x.reasons.join("; ")}</td>
-                      <td className="l">
-                        <CoreOrder
-                          symbol={x.call_symbol}
-                          shares={x.contracts}
-                          sell={false}
-                          call
-                        />
-                      </td>
-                    </tr>
+                    <Fragment key={x.call_symbol}>
+                      <tr>
+                        <td className="l">
+                          {x.symbol} {x.strike} call, {x.expiration} ({x.dte}{" "}
+                          days)
+                        </td>
+                        <td>{x.contracts}</td>
+                        <td>{money(x.debit)}</td>
+                        <td>{money(x.cost)}</td>
+                        <td>{money(x.exposure)}</td>
+                        <td className="l wrap-ok why-col">
+                          {x.reasons.join("; ")}
+                        </td>
+                        <td className="l">
+                          <CoreOrder
+                            symbol={x.call_symbol}
+                            shares={x.contracts}
+                            sell={false}
+                            call
+                          />
+                        </td>
+                      </tr>
+                      <tr className="why-row">
+                        <td colSpan={7} className="l wrap-ok">
+                          {x.reasons.join("; ")}
+                        </td>
+                      </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -276,29 +294,39 @@ export function Proposals() {
                     <th>Contracts</th>
                     <th>Credit</th>
                     <th>Cash secured</th>
-                    <th className="l">Why</th>
+                    <th className="l why-col">Why</th>
                     <th className="l">Order</th>
                   </tr>
                 </thead>
                 <tbody>
                   {view.puts.map((x) => (
-                    <tr key={x.put_symbol}>
-                      <td className="l">
-                        {x.symbol} {x.strike} put, {x.expiration} ({x.dte} days)
-                      </td>
-                      <td>{x.contracts}</td>
-                      <td>{x.credit == null ? "–" : money(x.credit)}</td>
-                      <td>{money(x.notional)}</td>
-                      <td className="l wrap-ok">{x.reasons.join("; ")}</td>
-                      <td className="l">
-                        <CoreOrder
-                          symbol={x.put_symbol}
-                          shares={x.contracts}
-                          sell
-                          put
-                        />
-                      </td>
-                    </tr>
+                    <Fragment key={x.put_symbol}>
+                      <tr>
+                        <td className="l">
+                          {x.symbol} {x.strike} put, {x.expiration} ({x.dte}{" "}
+                          days)
+                        </td>
+                        <td>{x.contracts}</td>
+                        <td>{x.credit == null ? "–" : money(x.credit)}</td>
+                        <td>{money(x.notional)}</td>
+                        <td className="l wrap-ok why-col">
+                          {x.reasons.join("; ")}
+                        </td>
+                        <td className="l">
+                          <CoreOrder
+                            symbol={x.put_symbol}
+                            shares={x.contracts}
+                            sell
+                            put
+                          />
+                        </td>
+                      </tr>
+                      <tr className="why-row">
+                        <td colSpan={7} className="l wrap-ok">
+                          {x.reasons.join("; ")}
+                        </td>
+                      </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
