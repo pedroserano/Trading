@@ -27,8 +27,34 @@ interface Excluded {
   sector: string | null;
   reasons: string[];
 }
+interface UniverseView {
+  settings: { indexes: string[]; extra: string[]; dropped_sectors: string[] };
+  available: Record<string, string>;
+  loaded: string[];
+  symbols: string[];
+  dropped: Record<string, number>;
+  total: number;
+}
+interface Draft {
+  indexes: string[];
+  text: string;
+  dropped: string[];
+}
+const SECTORS = [
+  "Communication Services",
+  "Consumer Discretionary",
+  "Consumer Staples",
+  "Energy",
+  "Financials",
+  "Health Care",
+  "Industrials",
+  "Information Technology",
+  "Materials",
+  "Real Estate",
+  "Utilities",
+];
 interface View {
-  universe: string[];
+  universe: UniverseView;
   result: { ranked: Ranked[]; excluded: Excluded[] } | null;
   at: number | null;
   treasury: { date: string; yield: number } | null;
@@ -48,7 +74,7 @@ const PILLARS = [
 export default function CoreStocks() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [text, setText] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [showOut, setShowOut] = useState(false);
 
   const load = useCallback(async (current: () => boolean) => {
@@ -71,13 +97,22 @@ export default function CoreStocks() {
   };
   const save = () =>
     act(async () => {
-      const v = await postJson<View>("/api/core-stocks/universe", { text: text ?? "" });
-      setText(null);
+      const v = await postJson<View>("/api/core-stocks/universe", {
+        indexes: draft?.indexes,
+        text: draft?.text,
+        dropped_sectors: draft?.dropped,
+      });
+      setDraft(null);
       return v;
     });
   const run = () => act(() => postJson<View>("/api/core-stocks/run", {}));
 
   if (!view) return <div className="dim-text">{error ?? "Loading…"}</div>;
+  const cur: Draft = draft ?? {
+    indexes: view.universe.settings.indexes,
+    text: view.universe.settings.extra.join(" "),
+    dropped: view.universe.settings.dropped_sectors,
+  };
   const r = view.result;
   const when = view.at ? new Date(view.at * 1000).toLocaleString() : null;
   return (
@@ -92,7 +127,7 @@ export default function CoreStocks() {
       {error ? <div className="banner warn">{error}</div> : null}
       {view.error ? <div className="msg warn">The ranking stopped: {view.error}</div> : null}
       <div className="core-bar">
-        <button type="button" onClick={run} disabled={view.running || !view.universe.length}>
+        <button type="button" onClick={run} disabled={view.running || !view.universe.symbols.length}>
           {view.running ? `Reading ${view.progress.done} of ${view.progress.total}…` : "Rank the universe"}
         </button>
         <span className="sub">
@@ -100,19 +135,62 @@ export default function CoreStocks() {
           {when ? ` · ranked ${when}` : ""}
         </span>
       </div>
-      <details open={!view.universe.length}>
-        <summary>Universe ({view.universe.length} stocks)</summary>
+      <details open={!view.universe.symbols.length}>
+        <summary>
+          Universe ({view.universe.symbols.length} stocks to read
+          {view.universe.total > view.universe.symbols.length
+            ? `, ${view.universe.total - view.universe.symbols.length} left out by sector`
+            : ""}
+          )
+        </summary>
+        <p className="sub">
+          Kept apart from your Watchlist, so a large list never slows the option chains. Tick the indexes to include (their
+          members and sectors are read from Wikipedia once a week), and add any other stocks by hand.
+        </p>
+        <div className="universe-box">
+          {Object.entries(view.universe.available).map(([key, label]) => (
+            <label key={key} className="check">
+              <input
+                type="checkbox"
+                checked={cur.indexes.includes(key)}
+                onChange={(e) =>
+                  setDraft({ ...cur, indexes: e.target.checked ? [...cur.indexes, key] : cur.indexes.filter((k) => k !== key) })
+                }
+              />{" "}
+              {label}
+              {cur.indexes.includes(key) && !view.universe.loaded.includes(key) ? (
+                <span className="sub"> (list is read when you rank or save)</span>
+              ) : null}
+            </label>
+          ))}
+        </div>
+        <div className="sub">Leave out these sectors (judged on other figures than the ones used here):</div>
+        <div className="universe-box sectors">
+          {SECTORS.map((sec) => (
+            <label key={sec} className="check">
+              <input
+                type="checkbox"
+                checked={cur.dropped.includes(sec)}
+                onChange={(e) =>
+                  setDraft({ ...cur, dropped: e.target.checked ? [...cur.dropped, sec] : cur.dropped.filter((k) => k !== sec) })
+                }
+              />{" "}
+              {sec}
+              {view.universe.dropped[sec] ? <span className="sub"> ({view.universe.dropped[sec]})</span> : null}
+            </label>
+          ))}
+        </div>
         <textarea
-          rows={4}
-          aria-label="Universe symbols"
-          value={text ?? view.universe.join(" ")}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="AAPL MSFT BRK-B …  (spaces, commas or lines)"
+          rows={3}
+          aria-label="Stocks added by hand"
+          value={cur.text}
+          onChange={(e) => setDraft({ ...cur, text: e.target.value })}
+          placeholder="Other stocks to add: AAPL MSFT BRK-B …  (spaces, commas or lines)"
         />
-        <button type="button" onClick={save} disabled={text === null}>
-          Save the list
+        <button type="button" onClick={save} disabled={draft === null}>
+          Save the universe
         </button>
-        <span className="sub"> Each stock's first read takes a moment (SEC and Schwab); later runs use what is saved.</span>
+        <span className="sub"> A first read takes a moment per stock (SEC and Schwab); later runs use what is saved.</span>
       </details>
       {r ? (
         <>

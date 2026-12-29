@@ -1053,3 +1053,5 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .core-settings .settings-fields td { padding: 6px 8px; vertical-align: top; }
 .core-settings input[type=number] { width: 8em; }
 .wrap-ok { white-space: normal; min-width: 14em; }
+.universe-box { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 10px; }
+.universe-box .check { white-space: nowrap; }

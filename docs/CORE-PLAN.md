@@ -468,3 +468,14 @@ before. Defaults that are the app's own choices: reserve 15% (Reg T) or 5% (PM),
 room 10% of net liq, stress beta 0.75. Open: the plan's Reg T and PM leverage caps are applied
 (1.25x with LEAPS, 1.50x only once a box is measured and allowed), but LEAPS sizing itself waits
 for phase 7.
+
+**Phase 2 (data rules and the Core Universe), built:** the section 4 rules now in code: gross-profit
+fallback to operating margin (brand test skipped, flagged), ROIC "not meaningful" flagged, EBIT
+approximated from pre-tax income plus interest, predecessor registrants merged (a built-in table
+holds XOM; a CIK and its earlier CIKs can be set by hand), mixed share tags flagged, as-filed
+filing dates kept, a thin ten-year history flagged as a possible successor, "Insufficient data"
+when a required input is missing, and a pillar needs at least two of its metrics. The Core Universe
+(`backend/app/universe.py`) is separate from the Watchlist: tick S&P 500 / 400 / 600 (members and
+GICS sectors read from Wikipedia once a week), add symbols by hand, and whole sectors (Financials,
+Utilities and Real Estate by default) are dropped before any SEC or Schwab request. Still open: the
+SIC cross-check, and the Holdings / Rebalance / How it works tabs.
