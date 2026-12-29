@@ -325,6 +325,44 @@ const BUILDERS: Builder[] = [
     },
   },
   {
+    name: "Bob on Fire",
+    dir: "bull",
+    title:
+      "Long-term bullish (tastylive): buys a LEAPS call (about 0.70 delta), sells a higher call costing about half as much, and pays for the spread by selling two out-of-the-money puts. Pick an expiration 9 to 12 months out. RISK BELOW THE PUT STRIKE: two short puts mean twice the stock exposure there, and they tie up cash or margin. Check the payoff chart first",
+    build: (rows, exp, _p, spot) => {
+      const px = mid;
+      const lc = byDelta(rows, "call", 0.7);
+      const lcPx = lc && px(lc.call);
+      if (!lc || !lcPx) return null;
+      // The short call: the higher strike whose price is nearest half the long call's.
+      let sc: ChainRow | null = null;
+      for (const r of rows) {
+        const m = px(r.call);
+        if (r.strike <= lc.strike || !m) continue;
+        if (!sc || Math.abs(m - lcPx / 2) < Math.abs(px(sc.call)! - lcPx / 2))
+          sc = r;
+      }
+      if (!sc) return null;
+      const debit = lcPx - px(sc.call)!;
+      // Two short puts below the price whose credit best covers the debit (the highest
+      // strike that does, else the one nearest).
+      const puts = rows.filter((r) => r.strike < spot && px(r.put));
+      const covers = puts.filter((r) => 2 * px(r.put)! >= debit);
+      const sp = covers.length
+        ? covers.reduce((a, b) => (b.strike > a.strike ? b : a))
+        : puts.reduce<ChainRow | null>(
+            (a, b) => (!a || 2 * px(b.put)! > 2 * px(a.put)! ? b : a),
+            null,
+          );
+      if (!sp) return null;
+      return [
+        legFrom(lc.call!, lc, "call", exp, 1),
+        legFrom(sc.call!, sc, "call", exp, -1),
+        legFrom(sp.put!, sp, "put", exp, -2),
+      ];
+    },
+  },
+  {
     name: "Call ZEBRA",
     dir: "bull",
     title:
