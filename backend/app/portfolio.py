@@ -80,7 +80,7 @@ class PortfolioService:
         # Which account, for notification keys and titles (empty: the first Schwab account
         # or the simulated one, whose keys predate several accounts).
         self.account = account
-        self.core: dict[str, int] = {}  # core shares by symbol, from Settings
+        self.core: dict[str, int] = {}  # core symbols (the Core lens)
         self.name = name
         self.source = source
         self.store = store
@@ -226,10 +226,8 @@ class PortfolioService:
 
     async def tick(self) -> None:
         self.needs = None
-        # Core shares for this account: left out of the portfolio's delta.
-        self.core, _ = core_mod.parse(
-            ((await self.store.get_setting(core_mod.KEY)) or {}).get(self.key, "")
-        )
+        # Core stock for this account: left out of the portfolio's delta.
+        self.core = await core_mod.auto(self.store, self.key)
         if self.preferences is not None:
             self.rules = await self.preferences.rules()
             if self.include_watchlist:

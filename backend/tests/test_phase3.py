@@ -1514,7 +1514,7 @@ def test_sim_account_buys_and_sells_shares_from_the_core_page_with_cash_only(cli
     legs = [{"symbol": "SPY", "quantity": 10, "effect": "open"}]
     body = {"account": "sim", "intent": "open", "legs": legs, "core": True, "duration": "DAY"}
     off = client.post("/api/orders/preview", json=body).json()
-    assert any("switched off" in e for e in off["errors"])  # the Core lens is off by default
+    assert any("switched off" in e for e in off["errors"])  # Core stocks is off by default
     client.post("/api/core-stocks/settings?account=sim", json={"enabled": True})
     plain = {**body, "core": False}
     refused = client.post("/api/orders/preview", json=plain)

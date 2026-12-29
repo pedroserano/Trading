@@ -47,7 +47,6 @@ from . import automation as auto_mod
 from . import cash as cash_mod
 from . import chain as chain_mod
 from . import chains as chains_mod
-from . import core as core_mod
 from . import dashboard as dash
 from . import scanner as scan_mod
 from .accounts import AccountRegistry
@@ -900,7 +899,6 @@ def create_app(
             {
                 "status": status,
                 "accounts": accounts,
-                "core_text": await store.get_setting(core_mod.KEY) or {},
                 "sheet_labels": registry.sheet_labels,
                 "hide_sim": await sim_hidden(),
                 "sim_start_cash": (await broker.snapshot())["start_cash"],
@@ -1034,32 +1032,6 @@ def create_app(
         except ValueError as e:
             request.session["flash"] = str(e)
         return RedirectResponse(settings_url("account"), status_code=303)
-
-    @app.post("/portfolio/core", dependencies=[Depends(require_login)])
-    async def portfolio_core(request: Request):
-        """Core shares, per account: left out of the portfolio's delta."""
-        form = dict(await request.form())
-        saved = dict(await store.get_setting(core_mod.KEY) or {})
-        bad = []
-        for key in portfolios:
-            field = f"core_{key}"
-            if field not in form:
-                continue
-            text = str(form[field]).strip()
-            _, wrong = core_mod.parse(text)
-            bad += wrong
-            if text:
-                saved[key] = text
-            else:
-                saved.pop(key, None)
-        if bad:
-            request.session["flash"] = "Core shares: could not read " + "; ".join(bad)
-            return RedirectResponse(settings_url("core"), status_code=303)
-        await store.set_setting(core_mod.KEY, saved)
-        for pf in portfolios.values():
-            pf.refresh_soon()
-        request.session["notice"] = "Core shares saved: left out of the portfolio's delta."
-        return RedirectResponse(settings_url("core"), status_code=303)
 
     @app.post("/accounts/hide-sim", dependencies=[Depends(require_login)])
     async def account_hide_sim(request: Request, hide_sim: str = Form("")):
@@ -1948,11 +1920,13 @@ def create_app(
                 else cash_mod.free_cash(acct)
             )
             if not body.core:
-                errors.append("Shares are opened from the Core page only")
+                errors.append("Shares are opened from the Core stocks page only")
             elif not ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(
                 "enabled"
             ):
-                errors.append("The Core lens is switched off for this account (Settings, Core)")
+                errors.append(
+                    "Core stocks is switched off for this account (Settings, Core stocks)"
+                )
             if cost > free + 1e-9:
                 errors.append(
                     f"Buying {cost:,.0f} of shares needs cash: {free:,.0f} of cash and sweep is "
@@ -1987,7 +1961,7 @@ def create_app(
             if not cfg.get("box_enabled") or cfg.get("box_requirement") is None:
                 errors.append(
                     "Boxes are off until the buying power a box takes is measured and entered "
-                    "(Settings, Core)"
+                    "(Settings, Core stocks)"
                 )
             if (nl or 0) < 100_000:
                 errors.append("Net liq is under the portfolio margin minimum: closing trades only")
@@ -2005,9 +1979,9 @@ def create_app(
                 if short > 0 and bp > room:
                     errors.append(
                         f"This trade needs {bp:,.0f} of buying power but only {max(room, 0):,.0f} "
-                        f"is free after the {short:,.0f} the Core lens holds back in cash for "
+                        f"is free after the {short:,.0f} Core stocks holds back in cash for "
                         "its Reserve. Lower the Reserve or hold more reserve fund shares "
-                        "(Settings, Core)."
+                        "(Settings, Core stocks)."
                     )
         # Portfolio targets: warn when the trade moves delta or theta further outside its band.
         band_after = None

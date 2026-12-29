@@ -71,7 +71,8 @@ export function Holdings() {
   return (
     <div className="core-holdings">
       <p className="sub">
-        {view.names} names in {view.sectors} sectors · {money(view.total)} of a{" "}
+        {view.names} {view.names === 1 ? "name" : "names"} in {view.sectors}{" "}
+        {view.sectors === 1 ? "sector" : "sectors"} · {money(view.total)} of a{" "}
         {money(view.gross_target)} target. These are the shares the account
         holds, read from the broker and against the plan; nothing on this tab
         places an order.

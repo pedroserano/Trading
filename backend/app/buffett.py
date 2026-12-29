@@ -502,14 +502,15 @@ def holdings_view(
     n = len(rows)
     if n and n < st.get("names_min", 15):
         warnings.append(
-            f"{n} names; the plan holds at least {st.get('names_min', 15)} "
-            "(a small account may use the index fund instead)"
+            f"{n} {'name' if n == 1 else 'names'}; the plan holds at least "
+            f"{st.get('names_min', 15)} (a small account may use the index fund instead)"
         )
     if n > st.get("names_max", 20):
         warnings.append(f"{n} names; the plan holds at most {st.get('names_max', 20)}")
     if n and len(sectors) < 5:
         warnings.append(
-            f"{len(sectors)} sectors known across {n} names; the plan wants at least 5"
+            f"{len(sectors)} {'sector' if len(sectors) == 1 else 'sectors'} known across {n} "
+            f"{'name' if n == 1 else 'names'}; the plan wants at least 5"
             + (" (rank the universe to fill in sectors)" if len(sectors) < n else "")
         )
     if target and total > target:

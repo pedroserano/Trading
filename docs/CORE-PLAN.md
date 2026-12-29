@@ -627,3 +627,9 @@ the cost of closing the boxes is taken off). The de-risking order (5.5) now incl
 None of it is verified against a portfolio margin account: Schwab's requirement for a box, and whether SPX
 box orders are accepted, remain the phase 0 test. The Core leverage target already sets how much stock Core
 owns (G = L x E); a separate index fund leverage target is not built because nothing asks for one.
+
+**Cleanup:** the typed Core shares list (Settings, Portfolio) is gone. With Core stocks on for an account,
+the stocks the screen ranks, the index fund and the reserve fund are Core automatically: their shares, the
+covered calls on them and long LEAPS calls (180 days or more) are left out of the beta-weighted delta, and the
+scanner writes no covered calls on those shares. The old saved `core_shares` setting is no longer read. The
+page and nav tab are named "Core stocks", the money split sits in a collapsible line above the tabs.

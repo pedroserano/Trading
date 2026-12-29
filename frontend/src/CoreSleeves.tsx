@@ -76,7 +76,7 @@ function useAllocation(): [View | null, string | null, (v: View) => void] {
   return [view, error, setView];
 }
 
-/** Core page: how the account's money splits between Reserve, Options and Core. Read only. */
+/** Core stocks page: how the account's money splits between Reserve, Options and Core stocks. */
 export function Sleeves() {
   const [view, error] = useAllocation();
   const accounts = useContext(AccountsContext);
@@ -86,17 +86,25 @@ export function Sleeves() {
   const a = view.allocation;
   const name = accounts.find((x) => x.key === account)?.name ?? account;
   return (
-    <section className="sleeves">
-      <h3>
-        Sleeves · {name} ·{" "}
+    <details className="sleeves">
+      <summary>
+        <b>Money split</b> · {name} ·{" "}
         {view.margin_type === "pm" ? "portfolio margin" : "Reg T"}
-      </h3>
+        {a.ok && a.sleeves ? (
+          <span className="sub">
+            {" "}
+            · Reserve {money(a.sleeves.reserve)} · Options{" "}
+            {money(a.sleeves.options)} · Core stocks{" "}
+            {money(a.sleeves.core_equity)}
+          </span>
+        ) : null}
+      </summary>
       {a.ok && a.sleeves && a.shares_of_nlv ? (
         <>
           <div
             className="sleeve-bar"
             role="img"
-            aria-label="Reserve, options and core shares of net liq"
+            aria-label="Reserve, options and Core stocks, as shares of net liq"
           >
             <span
               className="s-reserve"
@@ -111,7 +119,7 @@ export function Sleeves() {
             <span
               className="s-core"
               style={{ width: `${a.shares_of_nlv.core * 100}%` }}
-              title="Core"
+              title="Core stocks"
             />
           </div>
           <div className="table-wrap">
@@ -222,11 +230,10 @@ export function Sleeves() {
         </div>
       ))}
       <p className="sub">
-        The account's money is shared: Core buys only with what is left after
-        Reserve and Options. Settings, Core changes the figures. Nothing here
-        places an order.
+        The account's money is shared: Core stocks buys only with what is left
+        after Reserve and Options. Settings, Core stocks changes the figures.
       </p>
-    </section>
+    </details>
   );
 }
 
@@ -315,8 +322,8 @@ export function CoreSettingsTab() {
           checked={Boolean(form.enabled)}
           onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
         />{" "}
-        Core lens on for this account (nothing acts yet; for now this only shows
-        the figures)
+        Turn Core stocks on for this account (it only proposes; every order is
+        placed by you)
       </label>
       <div>
         <label htmlFor="core-level">Automation level </label>

@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ALL,
   AccountContext,
@@ -63,7 +70,12 @@ function parseRoute(hash: string): Route {
   if (parts[0] === "history")
     return {
       page: "history",
-      tab: parts[1] === "stats" ? "stats" : parts[1] === "worked" ? "worked" : "orders",
+      tab:
+        parts[1] === "stats"
+          ? "stats"
+          : parts[1] === "worked"
+            ? "worked"
+            : "orders",
     };
   if (parts[0] === "settings")
     return { page: "settings", section: parts[1] || null };
@@ -181,7 +193,9 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
   const automation = useAutomation(account);
-  const automations = useAllAutomations(all ? (accounts ?? []).map((a) => a.key) : []);
+  const automations = useAllAutomations(
+    all ? (accounts ?? []).map((a) => a.key) : [],
+  );
 
   if (!snapshot) {
     return (
@@ -211,64 +225,78 @@ export default function App() {
                 <main>
                   <Banner s={snapshot} />
                   <Suspense fallback={<div className="dim-text">Loading…</div>}>
-                  {route.page === "watchlist" ? <Watchlist /> : null}
-                  {route.page === "core" ? <CoreStocks /> : null}
-                  {route.page === "history" ? (
-                    <>
-                      <div className="toolbar">
-                        <div className="seg" role="group" aria-label="History">
-                          <a
-                            className="seg-link"
-                            href="#/history"
-                            aria-pressed={route.tab === "orders"}
+                    {route.page === "watchlist" ? <Watchlist /> : null}
+                    {route.page === "core" ? <CoreStocks /> : null}
+                    {route.page === "history" ? (
+                      <>
+                        <div className="toolbar">
+                          <div
+                            className="seg"
+                            role="group"
+                            aria-label="History"
                           >
-                            Orders &amp; trades
-                          </a>
-                          <a
-                            className="seg-link"
-                            href="#/history/stats"
-                            aria-pressed={route.tab === "stats"}
-                          >
-                            Stats
-                          </a>
-                          <a
-                            className="seg-link"
-                            href="#/history/worked"
-                            aria-pressed={route.tab === "worked"}
-                          >
-                            What worked
-                          </a>
+                            <a
+                              className="seg-link"
+                              href="#/history"
+                              aria-pressed={route.tab === "orders"}
+                            >
+                              Orders &amp; trades
+                            </a>
+                            <a
+                              className="seg-link"
+                              href="#/history/stats"
+                              aria-pressed={route.tab === "stats"}
+                            >
+                              Stats
+                            </a>
+                            <a
+                              className="seg-link"
+                              href="#/history/worked"
+                              aria-pressed={route.tab === "worked"}
+                            >
+                              What worked
+                            </a>
+                          </div>
                         </div>
-                      </div>
-                      {route.tab === "orders" ? (
-                        <Activity />
-                      ) : (
-                        <Dashboard tab={route.tab === "worked" ? "worked" : "overview"} />
-                      )}
-                    </>
-                  ) : null}
-                  {route.page === "settings" ? (
-                    <Settings section={route.section} />
-                  ) : null}
-                  {route.page === "trade" ? (
-                    <Trade
-                      symbol={route.symbol}
-                      cover={coverHeld(snapshot, route.symbol, all ? account : null)}
-                    />
-                  ) : null}
-                  {route.page === "positions" ? (
-                    <PositionsPage
-                      s={snapshot}
-                      risk={route.risk}
-                      accounts={all ? (accounts ?? []) : null}
-                      automations={automations}
-                    />
-                  ) : null}
+                        {route.tab === "orders" ? (
+                          <Activity />
+                        ) : (
+                          <Dashboard
+                            tab={route.tab === "worked" ? "worked" : "overview"}
+                          />
+                        )}
+                      </>
+                    ) : null}
+                    {route.page === "settings" ? (
+                      <Settings section={route.section} />
+                    ) : null}
+                    {route.page === "trade" ? (
+                      <Trade
+                        symbol={route.symbol}
+                        cover={coverHeld(
+                          snapshot,
+                          route.symbol,
+                          all ? account : null,
+                        )}
+                      />
+                    ) : null}
+                    {route.page === "positions" ? (
+                      <PositionsPage
+                        s={snapshot}
+                        risk={route.risk}
+                        accounts={all ? (accounts ?? []) : null}
+                        automations={automations}
+                      />
+                    ) : null}
                   </Suspense>
                 </main>
                 <QuoteMoment />
                 {toast ? (
-                  <div className="toast" role="status" onClick={() => setToast(null)}>
+                  <div
+                    className="toast"
+                    role="status"
+                    onClick={() => setToast(null)}
+                  >
                     {toast}
                   </div>
                 ) : null}
@@ -302,15 +330,24 @@ function PositionsPage(props: {
   const { s, risk, accounts, automations } = props;
   // "dte": tap the DTE heading to order underlyings by their soonest expiration.
   const [view, setView] = usePersisted<View>("positions.view", "underlying");
-  const [flaggedOnly, setFlaggedOnly] = usePersisted<"0" | "1">("positions.flagged", "0");
+  const [flaggedOnly, setFlaggedOnly] = usePersisted<"0" | "1">(
+    "positions.flagged",
+    "0",
+  );
   // Simple: the columns that say how a trade is doing; Detail: every number.
-  const [cols, setCols] = usePersisted<"simple" | "detail">("positions.cols", "simple");
+  const [cols, setCols] = usePersisted<"simple" | "detail">(
+    "positions.cols",
+    "simple",
+  );
   return (
     <>
       <MarketStrip />
       <div className="toolbar">
         <div className="seg" role="group" aria-label="Group positions">
-          <button aria-pressed={!risk} onClick={() => (window.location.hash = "#/")}>
+          <button
+            aria-pressed={!risk}
+            onClick={() => (window.location.hash = "#/")}
+          >
             By underlying
           </button>
           <button
@@ -358,7 +395,10 @@ function PositionsPage(props: {
             // Under All: each account's automanage line and proposals in turn.
             accounts.map((x) =>
               automations[x.key] ? (
-                <AutomationContext.Provider key={x.key} value={automations[x.key]}>
+                <AutomationContext.Provider
+                  key={x.key}
+                  value={automations[x.key]}
+                >
                   <AutoBar />
                 </AutomationContext.Provider>
               ) : null,
@@ -366,10 +406,17 @@ function PositionsPage(props: {
           ) : (
             <AutoBar />
           )}
-          <PositionsTable s={s} view={view} onSort={setView} flaggedOnly={flaggedOnly === "1"} detail={cols === "detail"} />
+          <PositionsTable
+            s={s}
+            view={view}
+            onSort={setView}
+            flaggedOnly={flaggedOnly === "1"}
+            detail={cols === "detail"}
+          />
           <p className="footnote">
-            Positions are grouped by their trade history, including trades placed in thinkorswim;
-            credit includes every roll. Positions with no known history are grouped by their legs.
+            Positions are grouped by their trade history, including trades
+            placed in thinkorswim; credit includes every roll. Positions with no
+            known history are grouped by their legs.
           </p>
         </>
       )}
@@ -385,7 +432,12 @@ function coverHeld(s: Snapshot, symbol: string, only: string | null): Cover {
   // Under All, only the account the ticket trades in covers.
   const u =
     found && only
-      ? { ...found, strategies: found.strategies.filter((st) => !st.account || st.account === only) }
+      ? {
+          ...found,
+          strategies: found.strategies.filter(
+            (st) => !st.account || st.account === only,
+          ),
+        }
       : found;
   const side = (pc: "C" | "P"): SideCover => {
     const [stockName, zebraName, coveredName] =
@@ -536,7 +588,7 @@ function Nav({ route }: { route: Route }) {
     <nav className="tabs">
       {tab("positions", "#/", "Positions")}
       {tab("watchlist", "#/watchlist", "Watchlist")}
-      {tab("core", "#/core", "Core")}
+      {tab("core", "#/core", "Core stocks")}
       {tab(
         "trade",
         route.page === "trade" ? `#/trade/${route.symbol}` : "#/trade/SPY",

@@ -107,7 +107,7 @@ export interface UnderlyingView {
   change_pct: number | null;
   /** Today's change in points. */
   change?: number | null;
-  /** Core shares (Settings, Portfolio) left out of the portfolio's delta, with the calls on them. */
+  /** Core stock (the Core lens) left out of the portfolio's delta, with the calls on it. */
   core?: {
     shares: number;
     calls: number;

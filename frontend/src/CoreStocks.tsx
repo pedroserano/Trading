@@ -428,15 +428,15 @@ export default function CoreStocks() {
     <div className="core-stocks">
       <h2>Core stocks</h2>
       <p className="sub">
-        Buffett's way, beside the options lens: own a few excellent businesses
-        bought only when the price is right. The account's money is shared, so
-        Core buys only with what Reserve and Options leave. Orders are placed
-        only from the Proposals tab, one at a time, after you review them.
+        Own a few excellent businesses, bought only when the price is right. It
+        shares the account's money with options, so it buys only with what the
+        Reserve and Options leave. Nothing is placed for you: orders come from
+        the Proposals tab, one at a time, after you review them.
       </p>
       <Sleeves />
       <p className="sub">
         <a href="/guide/buffett" target="_blank" rel="noreferrer">
-          How the Core lens works
+          How Core stocks works
         </a>{" "}
         (what it does, and which numbers are the app's own choice).
       </p>

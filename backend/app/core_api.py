@@ -486,7 +486,7 @@ def build(
         if alloc["margin_type"] != "pm":
             out["why_off"].append("Box spreads are for portfolio margin accounts only.")
         if not st["box_enabled"]:
-            out["why_off"].append("Switched off (Settings, Core).")
+            out["why_off"].append("Switched off (Settings, Core stocks).")
         if st["box_requirement"] is None:
             out["why_off"].append(
                 "The buying power a box takes has not been measured (CORE-PLAN phase 0): place a "

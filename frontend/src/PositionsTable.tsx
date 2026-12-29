@@ -451,7 +451,7 @@ function UnderGroup(props: {
                 c === "dbw"
                   ? `Delta ${signed(u.delta, 0)} shares of ${u.symbol}` +
                     (u.core
-                      ? `; β-Δ leaves out ${u.core.shares} core shares` +
+                      ? `; β-Δ leaves out ${u.core.shares} core stock` +
                         (u.core.calls
                           ? ` and the ${u.core.calls} call${u.core.calls > 1 ? "s" : ""} on them`
                           : "") +

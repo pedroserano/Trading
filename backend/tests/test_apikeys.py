@@ -286,7 +286,7 @@ def test_the_research_notes_are_a_guide_linked_from_settings(env):
     assert c.get("/connect?fragment=1").text.count('href="/guide/research"') == 2
 
 
-def test_the_core_lens_explainer_is_a_guide(env):
+def test_the_core_stocks_explainer_is_a_guide(env):
     c, _, _, _ = env
     html = c.get("/guide/buffett").text
-    assert "How the Core lens works" in html and "Bear markets" in html
+    assert "How Core stocks works" in html and "Bear markets" in html

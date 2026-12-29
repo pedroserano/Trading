@@ -1,36 +1,34 @@
-"""Core shares: stock held apart from options trading, left out of the portfolio's delta.
+"""Core stock: held apart from options trading, left out of the portfolio's delta.
 
-Per account, lines of SYMBOL SHARES (e.g. "AAPL 200"). Up to that many long shares of the
-symbol, and the covered calls written on them (one per 100), are left out of the
-beta-weighted delta: the header's figure, the delta band, the scanner's lean and automanage's
-portfolio view. Shares above the number still count, as do every other option on the
-symbol. Net liq, buying power and P/L are unchanged.
+With the Core lens on for an account, the shares it holds of the stocks the screen ranks (and
+of its index and reserve funds), the covered calls written on them (one per 100) and its long
+LEAPS calls are left out of the beta-weighted delta: the header's figure, the delta band, the
+scanner's lean and automanage's portfolio view. Every other option on the symbol still counts.
+Net liq, buying power and P/L are unchanged.
 """
 
 from __future__ import annotations
 
-import re
 from datetime import date
 
 from .strategies import COVERED_KINDS
 
-KEY = "core_shares"  # {account key: text}
 
+async def auto(store, account: str) -> dict[str, int]:
+    """Core symbols for an account, with no cap on shares: when the Core lens is on for it, the
+    stocks the screen ranks, the index fund and the reserve fund. Shares held of these (and the
+    covered calls and LEAPS on them) are left out of the portfolio's delta. Nothing is typed in."""
+    from . import allocator, buffett
 
-def parse(text: str) -> tuple[dict[str, int], list[str]]:
-    """{SYMBOL: shares} from the text, and the lines that could not be read."""
-    out: dict[str, int] = {}
-    bad: list[str] = []
-    for line in (text or "").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        m = re.fullmatch(r"([A-Za-z./]+)[\s,]+(\d+)", line)
-        if not m or int(m.group(2)) <= 0:
-            bad.append(line)
-            continue
-        out[m.group(1).upper()] = out.get(m.group(1).upper(), 0) + int(m.group(2))
-    return out, bad
+    mine = ((await store.get_setting(allocator.KEY)) or {}).get(account) or {}
+    if not mine.get("enabled"):
+        return {}
+    ranked = (((await store.get_setting(buffett.SCORES_KEY)) or {}).get("result") or {}).get(
+        "ranked"
+    ) or []
+    names = {x["symbol"] for x in ranked}
+    names |= {mine.get("index_symbol") or "VOO", mine.get("reserve_symbol") or "SGOV"}
+    return {sym: 10**9 for sym in names}
 
 
 LEAPS_MIN_DTE = 180  # a long call this far out, on a core symbol, is a stock stand-in

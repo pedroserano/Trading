@@ -1,6 +1,6 @@
-# How the Core lens works
+# How Core stocks works
 
-The Core lens is the app's second way of investing, beside the options lens: own a few excellent
+Core stocks is the app's second way of investing, beside the options lens: own a few excellent
 businesses, bought only when the price is right, held for years. It never borrows from the broker,
 never short, and only places an order when you press Place. Sections 1 to 8 of `CORE-PLAN.md` hold
 the full design; this page says what the app does and which numbers are the app's own choice rather
