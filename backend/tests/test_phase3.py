@@ -903,7 +903,7 @@ def test_sim_account_refuses_stock(client):
             "legs": [{"symbol": "SPY", "quantity": -100, "effect": "close"}],
         },
     )
-    assert r.status_code == 400 and "no stock" in r.json()["detail"]
+    assert r.status_code == 400 and "holds no SPY" in r.json()["detail"]
 
 
 def test_ticket_warns_on_debit_trades_and_thin_jade_lizards(client):
@@ -1507,3 +1507,84 @@ def test_core_buys_open_shares_but_a_plain_ticket_cannot_and_shares_are_never_sh
     assert TicketLeg.parse("VOO", 5, "close").instruction == "BUY_TO_COVER"
     with pytest.raises(TicketError):
         validate_shape(Ticket(legs=[buy, TicketLeg.parse("AAPL", 1, "open", True)], intent="open"))
+
+
+def test_sim_account_buys_and_sells_shares_from_the_core_page_with_cash_only(client, monkeypatch):
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)  # a still market
+    legs = [{"symbol": "SPY", "quantity": 10, "effect": "open"}]
+    body = {"account": "sim", "intent": "open", "legs": legs, "core": True, "duration": "DAY"}
+    off = client.post("/api/orders/preview", json=body).json()
+    assert any("switched off" in e for e in off["errors"])  # the Core lens is off by default
+    client.post("/api/core-stocks/settings?account=sim", json={"enabled": True})
+    plain = {**body, "core": False}
+    refused = client.post("/api/orders/preview", json=plain)
+    assert refused.status_code == 400 and "only be closed" in refused.json()["detail"]
+    pv = client.post("/api/orders/preview", json=body).json()
+    assert pv["errors"] == [] and pv["legs"][0]["instruction"] == "BUY"
+    assert pv["limit_net"] < 0  # a debit
+    too_many = {**body, "legs": [{"symbol": "SPY", "quantity": 10_000_000, "effect": "open"}]}
+    big = client.post("/api/orders/preview", json=too_many).json()
+    assert any("needs cash" in e for e in big["errors"])  # never margin
+    placed = client.post("/api/orders", json={**body, "limit_net": pv["prices"]["natural"]})
+    assert placed.status_code == 200, placed.text
+    assert placed.json()["status"] == "FILLED"
+    held = client.post(
+        "/api/orders/preview",
+        json={
+            "account": "sim",
+            "intent": "close",
+            "legs": [{"symbol": "SPY", "quantity": -4, "effect": "close"}],
+        },
+    ).json()
+    assert held["errors"] == [] and held["legs"][0]["instruction"] == "SELL"
+    sold = client.post(
+        "/api/orders",
+        json={
+            "account": "sim",
+            "intent": "close",
+            "legs": [{"symbol": "SPY", "quantity": -4, "effect": "close"}],
+            "limit_net": held["prices"]["natural"],
+        },
+    )
+    assert sold.status_code == 200 and sold.json()["status"] == "FILLED"
+    # More shares join the same open Stock trade; the position is 6 + 5 = 11 shares.
+    again = client.post(
+        "/api/orders",
+        json={**body, "legs": [{**legs[0], "quantity": 5}], "limit_net": pv["prices"]["natural"]},
+    )
+    assert again.status_code == 200 and again.json()["status"] == "FILLED"
+    trades = client.get("/api/activity?account=sim").json()["trades"]
+    stock = [t for t in trades if t["strategy"] == "Stock"]
+    assert len(stock) == 1 and stock[0]["status"] == "open"
+    assert [e["kind"] for e in stock[0]["events"]] == ["open", "close", "open"]
+
+
+def test_core_holdings_read_the_shares_the_sim_account_bought(client, monkeypatch):
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    client.post("/api/core-stocks/settings?account=sim", json={"enabled": True})
+    pv = client.post(
+        "/api/orders/preview",
+        json={
+            "account": "sim",
+            "intent": "open",
+            "legs": [{"symbol": "SPY", "quantity": 3, "effect": "open"}],
+            "core": True,
+        },
+    ).json()
+    r = client.post(
+        "/api/orders",
+        json={
+            "account": "sim",
+            "intent": "open",
+            "legs": [{"symbol": "SPY", "quantity": 3, "effect": "open"}],
+            "core": True,
+            "limit_net": pv["prices"]["natural"],
+        },
+    )
+    assert r.json()["status"] == "FILLED"
+    import anyio
+
+    anyio.run(client.app.state.accounts["portfolios"]["sim"].tick)
+    h = client.get("/api/core-stocks/holdings?account=sim").json()
+    spy = next(x for x in h["holdings"] if x["symbol"] == "SPY")
+    assert spy["shares"] == 3 and spy["held"] == 3

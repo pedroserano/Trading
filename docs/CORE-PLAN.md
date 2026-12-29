@@ -556,6 +556,13 @@ blocks. Shares are bought to open only from the Core page (`core: true` on the o
 limit order, and only when the Core lens is on for the account and the cost is within cash and sweep (no
 margin). Sells are the ordinary closing share order. The live allowlist, `LIVE_TRADING` and the
 one-tap-per-order rule apply as for options. Departure from this plan: the simulated account holds no
-stock and has no share fills, so "simulate a month first" is not possible there; Core orders are live
-only. Not built: the Off/Notify/Propose/Auto automation level for Core (every order is a tap), the
+stock and had no share fills, so "simulate a month first" was not possible at first; see the next note. Not built: the Off/Notify/Propose/Auto automation level for Core (every order is a tap), the
 guard hook that refuses an options trade because Core needs the money, and stock fills in the simulator.
+
+**Shares in the simulated account, built:** the simulator now buys and sells shares (a share is one
+dollar per point, not a hundred, and carries no commission). Shares bought from the Core page open one
+"Stock" trade per symbol; more shares of the same symbol join it, and a sell closes against it (partly
+or fully) without needing a trade id. Cash is the simulator's own balance and a buy is refused beyond it.
+The simulated positions carry assetType EQUITY like Schwab's, so Holdings, Candidates, the sleeves and
+Proposals read them the same way. Schwab's preview is skipped for simulated shares. Not simulated: stock
+maintenance margin, dividends and splits.

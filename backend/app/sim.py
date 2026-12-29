@@ -27,6 +27,11 @@ STATE_KEY = "sim_state"
 AUDIT_KEEP = 2000
 
 
+def mult(symbol: str) -> int:
+    """Dollars per point of a price: 100 for an option contract, 1 for a share."""
+    return 100 if parse_option_symbol(symbol) else 1
+
+
 def _empty(start_cash: float) -> dict:
     return {
         "start_cash": start_cash,
@@ -111,6 +116,21 @@ class SimBroker:
             and symbols & {leg["symbol"] for leg in o["legs"]}
         ]
 
+    def stock_trade(self, symbol: str) -> dict | None:
+        """The open trade holding shares of this symbol, if any."""
+        if self.state is None:
+            return None
+        return next(
+            (
+                tr
+                for tr in self.state["trades"]
+                if tr["status"] == "open"
+                and tr["strategy"] == "Stock"
+                and tr["underlying"] == symbol
+            ),
+            None,
+        )
+
     async def snapshot(self) -> dict:
         return copy.deepcopy(await self.load())
 
@@ -143,6 +163,10 @@ class SimBroker:
                         f"Order #{replaces} is no longer working: it filled or was cancelled"
                     )
             trade = None
+            joins = None
+            if t.stock and t.intent == "open":
+                # Buying more of a stock already held adds to its one open "Stock" trade.
+                joins = self.stock_trade(t.underlying)
             if t.intent in ("close", "roll", "adjust"):
                 trade = next(
                     (
@@ -177,6 +201,9 @@ class SimBroker:
                 # Conditions when the order was placed, for the dashboard.
                 "entry": entry,
             }
+            if joins is not None:
+                order["trade_id"] = joins["id"]
+                order["joins"] = True
             if old is not None:
                 old["status"] = "REPLACED"
                 old["reason"] = f"Replaced by #{order['id']}"
@@ -282,12 +309,14 @@ class SimBroker:
 
     def _apply_fill(self, order: dict, fills: list[dict]) -> None:
         st = self.state
-        contracts = sum(abs(f["quantity"]) for f in fills)
-        commission = round(contracts * self.commission, 2)
-        net_total = round(sum(-f["quantity"] * f["price"] * 100 for f in fills), 2)
+        contracts = sum(abs(f["quantity"]) for f in fills if mult(f["symbol"]) == 100)
+        commission = round(contracts * self.commission, 2)  # shares carry none, as at Schwab
+        net_total = round(sum(-f["quantity"] * f["price"] * mult(f["symbol"]) for f in fills), 2)
         st["cash"] = round(st["cash"] + net_total - commission, 2)
 
-        if order["intent"] == "open":
+        if order["intent"] == "open" and order.get("joins"):
+            trade = next(tr for tr in st["trades"] if tr["id"] == order["trade_id"])
+        elif order["intent"] == "open":
             trade = {
                 "id": self._id(),
                 "underlying": order["underlying"],
@@ -486,7 +515,7 @@ class SimBroker:
             occ = parse_option_symbol(p["symbol"])
             prev = p["quantity"] - today.get((p["trade_id"], p["symbol"]), 0.0)
             mark = _price(quotes, p["symbol"])
-            mv = None if mark is None else round(p["quantity"] * mark * 100, 2)
+            mv = None if mark is None else round(p["quantity"] * mark * mult(p["symbol"]), 2)
             value += mv or 0.0
             positions.append(
                 {
@@ -497,15 +526,20 @@ class SimBroker:
                     "previousSessionLongQuantity": max(prev, 0),
                     "previousSessionShortQuantity": max(-prev, 0),
                     "tradeId": p["trade_id"],
-                    "instrument": {
-                        "assetType": "OPTION",
-                        "symbol": p["symbol"],
-                        "underlyingSymbol": occ.underlying,
-                        "putCall": "PUT" if occ.put_call == "P" else "CALL",
-                    },
+                    "instrument": (
+                        {
+                            "assetType": "OPTION",
+                            "symbol": p["symbol"],
+                            "underlyingSymbol": occ.underlying,
+                            "putCall": "PUT" if occ.put_call == "P" else "CALL",
+                        }
+                        if occ
+                        else {"assetType": "EQUITY", "symbol": p["symbol"]}
+                    ),
                 }
             )
-            by_trade.setdefault(p["trade_id"], []).append((p, occ, mark))
+            if occ:  # shares carry no options margin here
+                by_trade.setdefault(p["trade_id"], []).append((p, occ, mark))
         maint = 0.0
         for legs in by_trade.values():
             spot = _price(quotes, legs[0][1].underlying)
@@ -610,7 +644,7 @@ class SimDataSource:
     async def account(self, account_hash: str) -> dict:
         st = await self.broker.load()
         symbols = {p["symbol"] for p in st["positions"]}
-        symbols |= {parse_option_symbol(s).underlying for s in symbols}
+        symbols |= {o.underlying for s in symbols if (o := parse_option_symbol(s))}
         quotes = await self.base.quotes(sorted(symbols)) if symbols else {}
         return self.broker.account(quotes)
 

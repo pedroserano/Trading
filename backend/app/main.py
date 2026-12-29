@@ -1747,8 +1747,15 @@ def create_app(
             validate_shape(t)
         except TicketError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
-        if t.stock and body.account == "sim":
-            raise HTTPException(status_code=400, detail="The simulated account holds no stock")
+        if t.stock and body.account == "sim" and body.trade_id is None and t.intent == "close":
+            # Shares sold in the simulator close the open "Stock" trade holding them.
+            await broker.load()
+            held_trade = broker.stock_trade(t.underlying)
+            if held_trade is None:
+                raise HTTPException(
+                    status_code=400, detail=f"The simulated account holds no {t.underlying}"
+                )
+            body.trade_id = t.trade_id = held_trade["id"]
         if (
             body.intent in ("close", "roll", "adjust")
             and body.account == "sim"
@@ -1916,7 +1923,12 @@ def create_app(
             # Core buys: cash only, never margin (CORE-PLAN hard rule 1), and only where the
             # Core lens is switched on for the account.
             cost = abs(t.legs[0].quantity) * abs(t.limit_net or 0.0)
-            free = cash_mod.free_cash(acct)
+            # The simulator's own cash is exact; the snapshot can lag a refresh behind.
+            free = (
+                max((await broker.load())["cash"], 0.0)
+                if body.account == "sim"
+                else cash_mod.free_cash(acct)
+            )
             if not body.core:
                 errors.append("Shares are opened from the Core page only")
             elif not ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(
@@ -2064,7 +2076,11 @@ def create_app(
             errors.append(str(e))
         preview = None
         # Schwab can only preview against the real account: opening orders, or live closes.
-        if body_json and (t.intent == "open" or body.account != "sim"):
+        if (
+            body_json
+            and (t.intent == "open" or body.account != "sim")
+            and not (t.stock and body.account == "sim")
+        ):
             try:
                 preview = summarize_preview(
                     await schwab.call(
