@@ -320,3 +320,10 @@ def test_holdings_view_reads_your_list_against_the_band_caps_and_ranking():
     assert "over its 20,000 target" in text
     empty = B.holdings_view({}, {}, {}, None, {}, {})
     assert empty["holdings"] == [] and empty["warnings"] == []
+
+
+def test_holdings_view_notes_which_held_shares_have_covered_calls():
+    held = {"AAA": 300.0}
+    v = B.holdings_view(dict(held), held, {"AAA": 50.0}, None, {}, {}, {"AAA": 100.0})
+    (h,) = v["holdings"]
+    assert h["notes"] == ["100 of 300 shares have covered calls written; 200 uncovered"]

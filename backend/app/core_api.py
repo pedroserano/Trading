@@ -10,6 +10,7 @@ from . import allocator as alloc_mod
 from . import buffett as buffett_mod
 from . import universe as universe_mod
 from .fundamentals import Fundamentals
+from .strategies import COVERED_KINDS
 
 
 class UniverseIn(BaseModel):
@@ -124,18 +125,32 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         snap = pf.snapshot or {}
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
-        core = dict(getattr(pf, "core", {}) or {})
-        prices, held = {}, {}
+        prices, held, covered = {}, {}, {}
         for u in snap.get("underlyings", []):
             prices[u["symbol"]] = u.get("price")
             for stg in u.get("strategies", []):
                 for leg in stg.get("legs", []):
                     if leg.get("kind") == "EQUITY" and leg.get("quantity", 0) > 0:
                         held[u["symbol"]] = held.get(u["symbol"], 0.0) + leg["quantity"]
+                    elif (
+                        stg.get("name") in COVERED_KINDS
+                        and leg.get("kind") == "OPTION"
+                        and leg.get("put_call") == "C"
+                        and leg.get("quantity", 0) < 0
+                    ):
+                        covered[u["symbol"]] = covered.get(u["symbol"], 0.0) - 100 * leg["quantity"]
+        # Core is what the account holds: every long share position, read live from the
+        # broker, so a sold stock leaves the list by itself.
         return {
             "account": account,
             **buffett_mod.holdings_view(
-                core, held, prices, saved.get("result"), alloc["allocation"], alloc["settings"]
+                dict(held),
+                held,
+                prices,
+                saved.get("result"),
+                alloc["allocation"],
+                alloc["settings"],
+                covered,
             ),
         }
 

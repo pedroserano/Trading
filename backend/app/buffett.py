@@ -396,14 +396,16 @@ def holdings_view(
     result: dict | None,
     alloc: dict,
     st: dict,
+    covered: dict[str, float] | None = None,
 ) -> dict:
-    """The account's Core holdings (the SYMBOL SHARES list you keep) read against the plan:
+    """The account's Core holdings (the long shares it holds) read against the plan:
     value, weight, where each sits against the per-name band and the caps, whole shares to add
     or trim, how the last ranking sees it, and the account-level flags (too few names or
     sectors, over target). Reads only; nothing here buys or sells.
 
-    core: your list; held: long shares the account really holds; prices: last prices; result:
-    the saved ranking; alloc: the allocator's result; st: the account's Core settings."""
+    core: symbols and shares to read (the API passes what the account holds); held: long shares
+    the account really holds; prices: last prices; result: the saved ranking; alloc: the
+    allocator's result; st: the account's Core settings; covered: shares with covered calls."""
     result = result or {"ranked": [], "excluded": []}
     ranked = {x["symbol"]: x for x in result["ranked"]}
     left_out = {x["symbol"]: x for x in result["excluded"]}
@@ -424,6 +426,11 @@ def holdings_view(
                 f"your list says {shares:g} shares, the account holds {have:g}"
                 if have
                 else f"your list says {shares:g} shares, the account holds none"
+            )
+        cov = min((covered or {}).get(sym, 0.0), have)
+        if cov:
+            notes.append(
+                f"{cov:g} of {have:g} shares have covered calls written; {have - cov:g} uncovered"
             )
         status, add_low, add_high, trim = None, None, None, None
         if value is not None and per.get("high") and nlv:

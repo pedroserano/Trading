@@ -520,3 +520,9 @@ bottom, and the most that stays inside) or to trim back to the hard cap, how the
 the name, and flags (list versus shares really held, fewer than 15 names, fewer than 5 sectors,
 Core over its target). The typed list still sets what is Core; nothing was converted or removed,
 so existing lists work unchanged. Buying and selling arrive in phase 5.
+
+**Phase 4 revised (holdings are detected, not typed):** the Holdings tab no longer reads the
+typed Core shares list. Core is every long share position the account holds, read from the broker
+on each refresh, so a stock sold at Schwab leaves the tab by itself. Shares that have covered
+calls written are noted (covered versus uncovered). The typed list stays only for what the
+beta-weighted delta leaves out.
