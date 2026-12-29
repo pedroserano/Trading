@@ -1071,3 +1071,6 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
   .core-proposals tr.why-row td { white-space: normal; text-align: left; color: var(--dim);
     padding-top: 0; font-size: 12px; }
 }
+.note-box { min-width: 14rem; width: 100%; background: var(--row); border: 1px solid var(--line);
+  color: var(--text); border-radius: 4px; padding: 0.2rem 0.4rem; font: inherit; }
+.note-box::placeholder { color: var(--dim); }

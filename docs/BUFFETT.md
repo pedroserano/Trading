@@ -63,7 +63,7 @@ proposed when the put plan is on (see CORE-PLAN.md section 6).
 Philip Fisher judged a business by fifteen points, most of them qualitative and learned by asking
 customers, suppliers and competitors ("scuttlebutt"). The screen measures only a few: margins
 (points 5 and 6), dilution (13) and parts of 1 and 3. The rest are yours to answer before you press
-Place:
+Place. Each Candidate has a "Your note" box for the answers and for "why is it cheap?" (saved when you leave the box; Core never acts on it):
 
 1. Products or services with room to grow sales for years.
 2. Management determined to develop new products when current ones are exhausted.
@@ -86,6 +86,38 @@ better use of the money. He never sold for market fear, "overpriced" or "it has 
 sell rules are the first two in numbers (rank, leverage, yield). Seth Klarman's rule, to sell when
 price reaches value and rotate to the best bargain, is one the app deliberately does not use: it
 holds a quality stock through a rise and acts only on a broken thesis or a cap.
+
+## Why EBITDA is a poor measure (Klarman), and what the app does about it
+
+The app's two leverage tests (net debt over 2 times EBITDA to qualify, over 3 times to sell) use
+EBITDA, earnings before interest, tax, depreciation and amortisation. Seth Klarman, in *Margin of
+Safety*, calls it "a nonsensical number thought by some investors to represent the cash flow of a
+business", and his argument is worth having in full:
+
+- **Depreciation is a return of capital, and it has to be spent again.** A factory wears out. Adding
+  depreciation back as if it were free cash ignores that the business must spend roughly that much on
+  equipment each year to stay the same size. A company that spends less than it depreciates is
+  quietly liquidating itself, and its cash flow looks better than it is.
+- **True cash flow is after-tax operating income plus depreciation and amortisation, minus capital
+  spending.** That is what is left to pay interest and debt, and it is not EBITDA.
+- **Two businesses can have the same EBITDA and be worth very different amounts.** His example: a
+  service company with $20 million of operating profit and no depreciation, and a manufacturer with
+  no operating profit and $20 million of depreciation. Both show $20 million of EBITDA. The first can
+  pay out $20 million, the second must reinvest nearly all of it.
+- **The one add-back that really is free is goodwill amortisation**, since it is an accounting charge
+  for something already paid for and needs no replacing.
+- He raised this about the 1980s junk bond market, where buyers were told that EBITDA covering the
+  interest was safe. Coverage ratios built on EBITDA flattered borrowers right up to their defaults.
+
+What the app does about it: it still uses EBITDA for the two hard tests, because they are the blueprint's
+and a simple, steady number for ranking leverage. Beside them it now shows three warnings on a
+candidate (never excluding it): **net debt over five years of free cash flow**, **capital spending
+under 70 percent of depreciation over three years**, and **stock-based pay over 15 percent of free
+cash flow** (Hull: employee shares are a real cost to owners that cash flow does not show). The
+five-year, 70 percent and 15 percent lines are the app's own, not Klarman's or Hull's. Interest cover,
+which the app also requires (8 times), uses operating income after depreciation, so it already
+reflects part of what he asks for. If you would rather the free-cash-flow test replace the EBITDA one,
+that is a change for you to decide.
 
 ## Risk, in this app and in the books
 

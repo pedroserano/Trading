@@ -1,5 +1,5 @@
 import { useCallback, useContext, useState } from "react";
-import { getJson } from "./api";
+import { getJson, postJson } from "./api";
 import { AccountContext } from "./context";
 import { money, num, pct } from "./format";
 import { usePolling } from "./usePolling";
@@ -21,6 +21,7 @@ interface Row {
     target_pct: number | null;
   } | null;
   notes: string[];
+  user_note?: string;
 }
 interface Gap {
   symbol: string;
@@ -49,6 +50,28 @@ interface View {
   others: Other[];
   insufficient: Gap[];
   failed: Gap[];
+}
+
+/** Your own note on a stock: why is it cheap, and Fisher's fifteen points. Saved when you
+ * leave the box; Core never acts on it. */
+function NoteBox({ symbol, initial }: { symbol: string; initial: string }) {
+  const [text, setText] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  return (
+    <input
+      className="note-box"
+      value={text}
+      maxLength={2000}
+      placeholder="Why is it cheap? Fisher's 15 points…"
+      aria-label={`Your note on ${symbol}`}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={async () => {
+        if (text === saved) return;
+        await postJson("/api/core-stocks/notes", { symbol, text });
+        setSaved(text);
+      }}
+    />
+  );
 }
 
 function Table({ rows, why, buy }: { rows: Row[]; why: string; buy: boolean }) {
@@ -80,6 +103,12 @@ function Table({ rows, why, buy }: { rows: Row[]; why: string; buy: boolean }) {
               </th>
             ) : null}
             <th>Held</th>
+            <th
+              className="l"
+              title="Your own note, saved when you leave the box. Fisher's fifteen points and 'why is it cheap?' are in the Buffett guide."
+            >
+              Your note
+            </th>
             <th className="l">Notes</th>
           </tr>
         </thead>
@@ -130,6 +159,9 @@ function Table({ rows, why, buy }: { rows: Row[]; why: string; buy: boolean }) {
                 </td>
               ) : null}
               <td>{x.owned ? num(x.owned, 0) : ""}</td>
+              <td className="l">
+                <NoteBox symbol={x.symbol} initial={x.user_note ?? ""} />
+              </td>
               <td className="l wrap-ok">{x.notes.join("; ")}</td>
             </tr>
           ))}

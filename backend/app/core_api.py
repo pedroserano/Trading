@@ -145,12 +145,34 @@ def build(
         await store.set_setting(alloc_mod.KEY, everyone)
         return await core_allocation(account)
 
+    NOTES_KEY = "core_notes"
+
+    @router.post("/api/core-stocks/notes", dependencies=[Depends(require_login)])
+    async def api_core_note(body: dict):
+        """Your own note on a stock (why it is cheap, Fisher's points). Core never acts on it."""
+        symbol = str(body.get("symbol") or "").strip().upper()
+        text = str(body.get("text") or "").strip()[:2000]
+        if not symbol or len(symbol) > 12:
+            raise HTTPException(status_code=400, detail="a symbol is needed")
+        notes = dict(await store.get_setting(NOTES_KEY) or {})
+        if text:
+            notes[symbol] = text
+        else:
+            notes.pop(symbol, None)
+        await store.set_setting(NOTES_KEY, notes)
+        return {"symbol": symbol, "text": text}
+
     @router.get("/api/core-stocks/candidates", dependencies=[Depends(require_login)])
     async def api_core_candidates(account: str = "sim"):
         known(account)
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
         held = (await stock_held(account))[1]
+        notes = await store.get_setting(NOTES_KEY) or {}
+        view = buffett_mod.candidates_view(saved.get("result"), alloc["allocation"], held)
+        for key in ("candidates", "waiting"):
+            for row in view.get(key) or []:
+                row["user_note"] = notes.get(row["symbol"], "")
         return {
             "account": account,
             "ranked_at": saved.get("at"),
@@ -158,7 +180,7 @@ def build(
             "buy_room": alloc["allocation"].get("buy_room"),
             "per_name": alloc["allocation"].get("per_name"),
             "allocation_ok": alloc["allocation"].get("ok"),
-            **buffett_mod.candidates_view(saved.get("result"), alloc["allocation"], held),
+            **view,
         }
 
     @router.get("/api/core-stocks/holdings", dependencies=[Depends(require_login)])
