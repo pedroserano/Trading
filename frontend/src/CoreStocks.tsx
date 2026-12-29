@@ -434,6 +434,12 @@ export default function CoreStocks() {
         only from the Proposals tab, one at a time, after you review them.
       </p>
       <Sleeves />
+      <p className="sub">
+        <a href="/guide/buffett" target="_blank" rel="noreferrer">
+          How the Core lens works
+        </a>{" "}
+        (what it does, and which numbers are the app's own choice).
+      </p>
       <div className="settings-tabs" role="tablist" aria-label="Core">
         {TABS.map(([key, label]) => (
           <button

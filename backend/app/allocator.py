@@ -37,6 +37,7 @@ DEFAULTS = {
     "bear_resume_spread": 0.04,  # ...until a top stock's FCF yield is the Treasury plus this
     "rebalance_days": 90,  # how often a Notify account has the ranking read again
     "core_level": "off",  # off or notify (every order is placed by you, so there is no auto)
+    "reserve_symbol": "SGOV",  # the T-bill or money fund that is the Reserve sleeve
     "index_enabled": False,  # hold part of Core in a broad index fund (plan section 5.3)
     "index_symbol": "VOO",
     "index_share": 1.0,  # share of Core's stock target the fund takes when on
@@ -166,11 +167,12 @@ def validate(form: dict, margin_type: str) -> dict:
         if form["core_level"] not in ("off", "notify"):
             raise ValueError("Core level: off or notify")
         out["core_level"] = form["core_level"]
-    if "index_symbol" in form:
-        sym = str(form["index_symbol"] or "").strip().upper()
-        if not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):
-            raise ValueError("Index fund: a ticker such as VOO")
-        out["index_symbol"] = sym
+    for key, label in (("index_symbol", "Index fund"), ("reserve_symbol", "Reserve fund")):
+        if key in form:
+            sym = str(form[key] or "").strip().upper()
+            if not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):
+                raise ValueError(f"{label}: a ticker such as VOO")
+            out[key] = sym
     for key in ("enabled", "box_enabled", "index_enabled", "index_fallback"):
         if key in form:
             out[key] = bool(form[key])
@@ -216,10 +218,13 @@ def allocate(
     core_value: float = 0.0,
     index_value: float = 0.0,
     index_share: float | None = None,
+    reserve_value: float = 0.0,
 ) -> dict:
     """The sleeves and Core's targets. s: merged settings. core_value: all stock held;
     index_value: the part of it in the index fund; index_share: the fund's share of the stock
-    target, when something other than the setting decides (the small-account fallback)."""
+    target, when something other than the setting decides (the small-account fallback).
+    reserve_value: what the Reserve fund (SGOV) is worth; it counts toward Reserve, so the
+    cash held back for it is only what the fund does not cover."""
     warnings: list[str] = []
     if not nlv or nlv <= 0:
         return {"ok": False, "warnings": ["Net liquidating value is not known yet."]}
@@ -294,6 +299,10 @@ def allocate(
         "nlv": round(nlv, 2),
         "sleeves": {
             "reserve": round(reserve, 2),
+            "reserve_held": round(min(reserve_value, reserve), 2),
+            "reserve_in_fund": round(reserve_value, 2),
+            "reserve_short": round(max(reserve - reserve_value, 0.0), 2),
+            "reserve_symbol": s["reserve_symbol"],
             "options_used": round(opt_bp, 2),
             "options_headroom": round(headroom, 2),
             "options": round(options, 2),

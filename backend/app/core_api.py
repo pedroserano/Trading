@@ -55,9 +55,13 @@ def build(
         ranker.start()
         return await ranker.view()
 
-    def stock_held(account: str) -> tuple[dict, dict, dict]:
-        """(prices, long shares held, shares with covered calls) read from the account."""
+    async def stock_held(account: str) -> tuple[dict, dict, dict, float]:
+        """(prices, long shares held, shares with covered calls, shares of the Reserve holding)
+        read from the account. The Reserve holding (SGOV or the like) is not Core stock, so it
+        is left out of the shares held."""
         snap = portfolios[account].snapshot or {}
+        saved = (await store.get_setting(alloc_mod.KEY) or {}).get(account) or {}
+        reserve_sym = saved.get("reserve_symbol") or alloc_mod.DEFAULTS["reserve_symbol"]
         prices: dict = {}
         held: dict = {}
         covered: dict = {}
@@ -74,7 +78,7 @@ def build(
                         and leg.get("quantity", 0) < 0
                     ):
                         covered[u["symbol"]] = covered.get(u["symbol"], 0.0) - 100 * leg["quantity"]
-        return prices, held, covered
+        return prices, held, covered, held.pop(reserve_sym, 0.0)
 
     async def core_allocation(account: str, index_share: float | None = None) -> dict:
         """The sleeves and Core's targets for an account, and its settings."""
@@ -84,7 +88,7 @@ def build(
         margin = acct.get("margin_type") or "reg_t"
         saved = (await store.get_setting(alloc_mod.KEY) or {}).get(account)
         st = alloc_mod.merged(saved, margin)
-        prices, shares, _ = stock_held(account)
+        prices, shares, _, reserve_shares = await stock_held(account)
         held = sum((prices.get(sym) or 0.0) * n for sym, n in shares.items())
         fund = st["index_symbol"]
         fund_value = (prices.get(fund) or 0.0) * shares.get(fund, 0.0)
@@ -97,6 +101,7 @@ def build(
             held,
             fund_value,
             index_share,
+            (prices.get(st["reserve_symbol"]) or 0.0) * reserve_shares,
         )
         return {
             "account": account,
@@ -134,7 +139,7 @@ def build(
         known(account)
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
-        held = stock_held(account)[1]
+        held = (await stock_held(account))[1]
         return {
             "account": account,
             "ranked_at": saved.get("at"),
@@ -150,7 +155,7 @@ def build(
         known(account)
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
-        prices, held, covered = stock_held(account)
+        prices, held, covered, _ = await stock_held(account)
         # Core is what the account holds: every long share position, read live from the
         # broker, so a sold stock leaves the list by itself.
         return {
@@ -182,7 +187,7 @@ def build(
         snap = portfolios[account].snapshot or {}
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
-        prices, held, covered = stock_held(account)
+        prices, held, covered, _ = await stock_held(account)
         result = saved.get("result")
         treasury = (saved.get("treasury") or {}).get("yield")  # saved as {"date", "yield"}
         fallback = None
@@ -223,7 +228,8 @@ def build(
                 for leg in x.get("legs", [])
             )
         )
-        reserve = (alloc["allocation"].get("sleeves") or {}).get("reserve") or 0.0
+        # Reserve held in the fund (SGOV) is already set aside; cash covers only what is short.
+        reserve = (alloc["allocation"].get("sleeves") or {}).get("reserve_short") or 0.0
         cash = core_manage.spendable_cash(snap.get("account"), reserve, puts)
         out = core_manage.propose(
             view["holdings"],

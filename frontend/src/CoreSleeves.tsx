@@ -18,6 +18,9 @@ interface Allocation {
   nlv?: number;
   sleeves?: {
     reserve: number;
+    reserve_in_fund?: number;
+    reserve_short?: number;
+    reserve_symbol?: string;
     options_used: number;
     options_headroom: number;
     options: number;
@@ -123,6 +126,9 @@ export function Sleeves() {
                   <td>{money(a.sleeves.reserve)}</td>
                   <td className="l sub wrap-ok">
                     {pct(a.shares_of_nlv.reserve, 1)}
+                    {a.sleeves.reserve_symbol
+                      ? ` · ${money(a.sleeves.reserve_in_fund ?? 0)} in ${a.sleeves.reserve_symbol}, ${money(a.sleeves.reserve_short ?? 0)} still to hold back in cash`
+                      : ""}
                   </td>
                 </tr>
                 <tr>
@@ -247,6 +253,7 @@ export function CoreSettingsTab() {
     f.index_fallback = Boolean(view.settings.index_fallback);
     f.index_symbol = String(view.settings.index_symbol ?? "VOO");
     f.core_level = String(view.settings.core_level ?? "off");
+    f.reserve_symbol = String(view.settings.reserve_symbol ?? "SGOV");
     f.box_requirement =
       view.settings.box_requirement == null
         ? ""
@@ -271,6 +278,7 @@ export function CoreSettingsTab() {
     body.index_fallback = form.index_fallback;
     body.index_symbol = form.index_symbol;
     body.core_level = form.core_level;
+    body.reserve_symbol = form.reserve_symbol;
     body.box_requirement =
       form.box_requirement === "" ? null : Number(form.box_requirement);
     try {
@@ -349,6 +357,21 @@ export function CoreSettingsTab() {
             ))}
         </tbody>
       </table>
+      <div>
+        <label htmlFor="core-reserve-symbol">
+          Reserve fund (T-bills or money fund){" "}
+        </label>
+        <input
+          id="core-reserve-symbol"
+          value={String(form.reserve_symbol ?? "")}
+          onChange={(e) => setForm({ ...form, reserve_symbol: e.target.value })}
+        />
+        <div className="sub">
+          What you hold of it counts toward Reserve, so cash is held back only
+          for what it does not cover. It is not Core stock and is never ranked,
+          bought or sold here.
+        </div>
+      </div>
       <h3>Index fund</h3>
       <p className="sub">
         Hold part of Core in a broad index fund instead of screened stocks.

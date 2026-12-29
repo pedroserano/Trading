@@ -1629,3 +1629,31 @@ def test_proposals_read_a_saved_ranking_with_its_treasury_and_sell_a_held_stock_
     assert [s["symbol"] for s in p["sells"]] == ["SPY"]
     assert "net debt / EBITDA 5.0" in p["sells"][0]["reasons"][0]
     assert p["bear"]["known"] in (True, False)
+
+
+def test_the_reserve_fund_counts_toward_reserve_and_is_not_core_stock(client, monkeypatch):
+    import anyio
+
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    client.post("/api/core-stocks/settings?account=sim", json={"enabled": True})
+    legs = [{"symbol": "SPY", "quantity": 5, "effect": "open"}]
+    body = {"account": "sim", "intent": "open", "legs": legs, "core": True}
+    nat = client.post("/api/orders/preview", json=body).json()["prices"]["natural"]
+    assert client.post("/api/orders", json={**body, "limit_net": nat}).json()["status"] == "FILLED"
+    anyio.run(client.app.state.accounts["portfolios"]["sim"].tick)
+    # Not the reserve fund: it is Core stock and shows in Holdings.
+    h = client.get("/api/core-stocks/holdings?account=sim").json()
+    assert any(x["symbol"] == "SPY" for x in h["holdings"])
+    a = client.post("/api/core-stocks/settings?account=sim", json={"reserve_symbol": "spy"}).json()
+    assert a["settings"]["reserve_symbol"] == "SPY"
+    sleeves = a["allocation"]["sleeves"]
+    assert sleeves["reserve_in_fund"] > 2000 and sleeves["reserve_held"] <= sleeves["reserve"]
+    assert sleeves["reserve_short"] == round(
+        max(sleeves["reserve"] - sleeves["reserve_in_fund"], 0), 2
+    )
+    h = client.get("/api/core-stocks/holdings?account=sim").json()
+    assert not any(x["symbol"] == "SPY" for x in h["holdings"])  # now Reserve, not Core
+    bad = client.post(
+        "/api/core-stocks/settings?account=sim", json={"reserve_symbol": "not a ticker"}
+    )
+    assert bad.status_code == 400
