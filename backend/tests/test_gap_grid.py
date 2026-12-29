@@ -135,3 +135,13 @@ def test_cash_flow_warnings_flag_debt_underinvestment_and_stock_pay():
     assert F.sbc_share_of_fcf(f) == pytest.approx(0.25)
     assert len(F.warnings(f)) == 3
     assert F.warnings({"items": {}}) == []
+
+
+def test_leaps_financing_rate_from_put_call_parity():
+    from app import core_leaps as L
+
+    # S 100, K 80, call 22.5 for 365 days, no dividend: 80*exp(-r) = 77.5 -> r ~ 3.2%
+    assert L.financing_rate(100, 80, 22.5, 365) == pytest.approx(0.0317, abs=0.001)
+    # forgone dividends of 2% a year lower the base and raise the rate paid
+    assert L.financing_rate(100, 80, 22.5, 365, 0.02) > L.financing_rate(100, 80, 22.5, 365)
+    assert L.financing_rate(100, 80, 22.5, 0) is None

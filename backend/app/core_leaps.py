@@ -60,6 +60,27 @@ def size(
     return 0, "one contract is over the premium cap"
 
 
+EQUITY_RETURN = 0.08  # the app's own stand-in for long-run stock return: no LEAPS above it
+WARN_OVER_TREASURY = 0.02  # a financing rate this far over the Treasury is called dear
+
+
+def financing_rate(
+    spot: float, strike: float, mark: float, dte: int, div_yield: float = 0.0
+) -> float | None:
+    """The annual rate a deep in-the-money call's price implies for the stock exposure it
+    gives (Ayres): by put-call parity, with the put near worthless, the call costs the stock
+    less the strike's present value less the dividends the holder forgoes, so
+    K*exp(-rT) = S - C - D and r = -ln((S - C - D) / K) / T. Dividends are the yield over the
+    life. None when the numbers do not give a positive rate base."""
+    if min(spot, strike, mark) <= 0 or dte <= 0:
+        return None
+    t = dte / 365
+    base = spot - mark - spot * div_yield * t
+    if base <= 0:
+        return None
+    return -math.log(base / strike) / t
+
+
 def needs_roll(dte: int, floor: int = ROLL_FLOOR_DTE) -> bool:
     return dte < floor
 

@@ -298,6 +298,9 @@ def build(
         need = core_leaps.exposure_needed(a["financing"], exposure)
         premium_left = core_leaps.PREMIUM_SHARE * (a["sleeves"]["core_equity"]) - 0.0
         cash_left = cash["spendable"]
+        treasury = (
+            (await store.get_setting(buffett_mod.SCORES_KEY) or {}).get("treasury") or {}
+        ).get("yield")
         names = [x for x in result["ranked"] if x["symbol"] in held or x.get("candidate")]
         for x in names[:8]:
             if need <= 0:
@@ -322,6 +325,19 @@ def build(
                 notes.append(f"{sym}: no call with delta 0.80 or more.")
                 continue
             c = row["call"]
+            try:
+                fund = ((await source.quotes([sym])).get(sym) or {}).get("fundamental") or {}
+                div_yield = float(fund.get("divYield") or 0.0) / 100
+            except Exception:
+                div_yield = 0.0
+            rate = core_leaps.financing_rate(price, row["strike"], c["mark"], exp["dte"], div_yield)
+            if rate is not None and rate >= core_leaps.EQUITY_RETURN:
+                notes.append(
+                    f"{sym}: the call's implied financing rate {rate:.1%} is at or over "
+                    f"{core_leaps.EQUITY_RETURN:.0%}, what stocks are assumed to return: no "
+                    "gain from borrowing this way."
+                )
+                continue
             n, why = core_leaps.size(need, price, c["delta"], c["mark"], premium_left, cash_left)
             if n < 1:
                 notes.append(f"{sym}: {why}.")
@@ -343,9 +359,28 @@ def build(
                     "cost": round(cost, 2),
                     "delta": c["delta"],
                     "exposure": round(exp_added, 2),
+                    "financing_rate": None if rate is None else round(rate, 4),
                     "reasons": [
                         f"delta {c['delta']:.2f} call adds {exp_added:,.0f} of stock exposure for "
-                        f"{cost:,.0f} of cash toward the {a['leverage']:.2f}x leverage target"
+                        f"{cost:,.0f} of cash toward the {a['leverage']:.2f}x leverage target",
+                        *(
+                            []
+                            if rate is None
+                            else [
+                                f"implied financing {rate:.1%} a year, dividends forgone included"
+                                + (
+                                    f" ({(rate - treasury) * 100:+.1f} points against the "
+                                    f"{treasury:.1%} Treasury)"
+                                    if treasury
+                                    else ""
+                                )
+                                + (
+                                    ": dear"
+                                    if treasury and rate - treasury > core_leaps.WARN_OVER_TREASURY
+                                    else ""
+                                )
+                            ]
+                        ),
                     ],
                 }
             )
