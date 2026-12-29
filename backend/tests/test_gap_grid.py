@@ -43,3 +43,42 @@ def test_nothing_to_reprice_gives_none_and_a_leg_without_iv_is_counted():
         "iv": None,
     }
     assert pv.gap_grid(snap([leg]), TODAY) is None
+
+
+def _chain(sym, pl, dte=45, kind="close"):
+    from datetime import datetime
+
+    opened = int(datetime(2026, 1, 5).timestamp())
+    exp = "260220"  # 46 days after Jan 5
+    return {
+        "id": f"{sym}{pl}",
+        "status": "closed",
+        "underlying": sym,
+        "strategy": "Strangle",
+        "opened_at": opened,
+        "closed_at": opened + 20 * 86400,
+        "realized_pl": pl,
+        "events": [
+            {
+                "kind": "open",
+                "net": 100.0,
+                "meta": {},
+                "legs": [{"symbol": f"{sym:<6}{exp}P00090000", "quantity": -1, "price": 1.0}],
+            },
+            {"kind": kind, "net": -50.0, "meta": {}, "legs": []},
+        ],
+    }
+
+
+def test_track_record_counts_followed_trades_only_and_needs_enough_of_them():
+    from app import dashboard as D
+
+    chains = [_chain("WIN", 50.0 + i) for i in range(6)] + [
+        _chain("LOSE", -50.0 - i) for i in range(6)
+    ]
+    chains.append(_chain("WIN", -500.0, kind="expire"))  # left to expire: not counted against it
+    rec = D.track_record(chains)
+    assert rec["WIN"]["trades"] == 6 and rec["WIN"]["rate"] == 1.0
+    assert rec["WIN"]["adjust"] > 0 > rec["LOSE"]["adjust"]
+    few = D.track_record([_chain("NEW", -10.0)])
+    assert few["NEW"]["adjust"] == 0.0  # one trade is not a record

@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from . import cash as cash_mod
 from . import chain as chain_mod
-from . import dividends, plain, portfolio_view, setups, targets
+from . import dashboard, dividends, plain, portfolio_view, setups, targets
 from .automation import LEVELS, Action, _hm, level_of, scan_lapsed
 from .correlation import Correlations, big_underlyings
 from .earnings import sessions_until
@@ -1321,6 +1321,11 @@ class Scanner:
                 else None
             )
             candidates, skipped = [], []
+            try:
+                record = dashboard.track_record(self.portfolios[account].chain_list() or [])
+            except Exception:  # the record only nudges the ranking; never block a scan
+                log.exception("track record failed")
+                record = {}
             # The wheel: stocks ticked Would own on the Watchlist, and the cash their open
             # Would own puts would already take if assigned (never counted twice).
             would_own = own_limits(await self.store.get_setting(WOULD_OWN_KEY))
@@ -1644,7 +1649,9 @@ class Scanner:
                             bp,
                             pop,
                             vol["iv30"] / vol["hv"] if vol["iv30"] and vol["hv"] else None,
-                        ),
+                        )
+                        + (record.get(sym) or {}).get("adjust", 0.0),
+                        "track": record.get(sym),
                     }
                 )
                 c = candidates[-1]
@@ -1655,6 +1662,11 @@ class Scanner:
                 )
                 if vol["iv30"] is not None and vol["hv"]:
                     volatility += f" vs realized {vol['hv']:.0f}%"
+                tr = record.get(sym)
+                if tr and tr.get("adjust"):
+                    volatility += (
+                        f" · your record here {tr['wins']} of {tr['trades']} followed trades won"
+                    )
                 if vol["rich_only"]:
                     volatility += (
                         f": IV rank under {s['min_ivr']} but IV30 rich, so an iron condor "

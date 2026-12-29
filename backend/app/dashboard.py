@@ -538,3 +538,34 @@ def build(
         },
         "count": len(trades),
     }
+
+
+# Track record per underlying -----------------------------------------------------------
+
+TRACK_MIN = 5  # closed trades before a stock's own record carries any weight
+TRACK_SHRINK = 10  # trades' worth of doubt: a small record counts for little
+TRACK_WEIGHT = 0.5  # the most the record moves a score, with a perfect long record
+
+
+def track_record(chains: list[dict]) -> dict[str, dict]:
+    """How past credit trades did on each underlying, for the scanner's ranking. Counts only
+    closed trades that followed the mechanics (opened 30 to 60 DTE, closed before expiration),
+    so a trade left to expire or be assigned never counts against the stock. Each underlying:
+    trades, wins, rate and `adjust`, a small score nudge: the gap from the all-stock win rate,
+    shrunk toward zero when there are few trades; zero below TRACK_MIN. Includes the key
+    "": the all-stock win rate."""
+    per: dict[str, list[bool]] = {}
+    for c in chains:
+        f = facts(c, {})
+        if f and f["followed"] and f["pl"] is not None:
+            per.setdefault(f["underlying"], []).append(f["pl"] > 0)
+    allr = [w for ws in per.values() for w in ws]
+    base = sum(allr) / len(allr) if allr else None
+    out: dict[str, dict] = {"": {"trades": len(allr), "rate": base}}
+    for sym, ws in per.items():
+        n, rate = len(ws), sum(ws) / len(ws)
+        adj = 0.0
+        if n >= TRACK_MIN and base is not None:
+            adj = round(TRACK_WEIGHT * (rate - base) * n / (n + TRACK_SHRINK), 4)
+        out[sym] = {"trades": n, "wins": sum(ws), "rate": round(rate, 3), "adjust": adj}
+    return out
