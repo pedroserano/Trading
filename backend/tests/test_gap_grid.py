@@ -98,3 +98,18 @@ def test_earnings_surprise_is_eps_over_forecast_and_skips_missing_figures():
         }
     }
     assert E.parse_surprises(payload) == {"AAA": 0.1, "BBB": 0.5}
+
+
+def test_drawdown_depth_and_longest_time_under_a_high():
+    from app import dashboard as D
+
+    curve = [
+        ["2026-01-01", 100.0],
+        ["2026-01-10", 40.0],
+        ["2026-02-01", 100.0],
+        ["2026-02-05", 130.0],
+        ["2026-02-20", 90.0],
+    ]
+    d = D.drawdown(curve)
+    assert d == {"worst": -60.0, "longest_days": 31, "current_days": 15}
+    assert D.drawdown([]) is None

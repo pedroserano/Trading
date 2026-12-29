@@ -62,6 +62,11 @@ interface DashData {
     months: Record<string, Record<string, number>>;
     underlyings: [string, number][];
     cumulative: [string, number][];
+    drawdown?: {
+      worst: number;
+      longest_days: number;
+      current_days: number;
+    } | null;
     trades: Stats;
     strategies: Bucket[];
     losers: Trade[];
@@ -239,11 +244,25 @@ function Overview({ d }: { d: DashData }) {
           label="Win rate"
           value={pct(t.win_rate)}
           sub={
-            t.breakeven !== null && t.breakeven !== undefined
-              ? `needs ${pct(t.breakeven)} to break even`
-              : undefined
+            [
+              t.breakeven !== null && t.breakeven !== undefined
+                ? `needs ${pct(t.breakeven)} to break even`
+                : null,
+              t.n < 30 ? `only ${t.n} trades: not yet evidence` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined
           }
         />
+        {o.drawdown ? (
+          <Tile
+            label="Worst drawdown"
+            value={signed(o.drawdown.worst)}
+            sub={`longest under a high: ${o.drawdown.longest_days} days${
+              o.drawdown.current_days ? `, now ${o.drawdown.current_days}` : ""
+            }`}
+          />
+        ) : null}
         <Tile
           label="Average winner"
           value={signed(t.avg_win)}
