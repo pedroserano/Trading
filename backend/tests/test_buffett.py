@@ -259,6 +259,7 @@ def test_candidates_view_sizes_whole_shares_and_separates_waiting_gaps_and_failu
     }
     assert "at the single-name cap: no new buying" in cand["notes"]  # 60 sh x $10 over $500
     assert [w["symbol"] for w in v["waiting"]] == []  # DEAR is not top quality here
+    assert {o["symbol"] for o in v["others"]} >= {"DEAR", "MID"}  # but is never hidden
     assert {x["symbol"] for x in v["insufficient"]} == {"GAP", "THIN"}
     pricey = B.candidates_view(B.clean(B.rank([stock("BIG", price=1000.0)], 0.04)), alloc, {})
     assert (
@@ -268,6 +269,7 @@ def test_candidates_view_sizes_whole_shares_and_separates_waiting_gaps_and_failu
     assert B.candidates_view(None, alloc, {}) == {
         "candidates": [],
         "waiting": [],
+        "others": [],
         "insufficient": [],
-        "failed": 0,
+        "failed": [],
     }

@@ -28,6 +28,16 @@ interface Gap {
   reasons: string[];
   flags: string[];
 }
+interface Other {
+  rank: number;
+  symbol: string;
+  name: string | null;
+  sector: string | null;
+  score: number;
+  fcf_yield: number | null;
+  needed: number | null;
+  price_ok: boolean | null;
+}
 interface View {
   ranked_at: number | null;
   treasury: { date: string; yield: number } | null;
@@ -35,8 +45,9 @@ interface View {
   per_name: { low: number; high: number } | null;
   candidates: Row[];
   waiting: Row[];
+  others: Other[];
   insufficient: Gap[];
-  failed: number;
+  failed: Gap[];
 }
 
 function Table({ rows, why, buy }: { rows: Row[]; why: string; buy: boolean }) {
@@ -197,11 +208,72 @@ export function Candidates({ onRank }: { onRank: () => void }) {
           </div>
         </>
       ) : null}
-      <p className="sub">
-        {view.failed} more stocks failed a hard check (debt, interest cover,
-        free cash flow history or dilution); the Ranking tab lists them with
-        reasons.
-      </p>
+      {view.others.length ? (
+        <details>
+          <summary>
+            Ranked, but not among the best ({view.others.length})
+          </summary>
+          <p className="sub">
+            Only the top group (the top 30, or a tenth of a small list) can
+            become candidates, however cheap.
+          </p>
+          <div className="table-wrap">
+            <table className="positions">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th className="l">Stock</th>
+                  <th>Score</th>
+                  <th>FCF yield</th>
+                  <th>Needs</th>
+                  <th className="l">Price</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.others.map((o) => (
+                  <tr key={o.symbol}>
+                    <td>{o.rank}</td>
+                    <td className="l">
+                      <b>{o.symbol}</b>
+                      <div className="sub">{o.name}</div>
+                    </td>
+                    <td>{num(o.score, 1)}</td>
+                    <td>{o.fcf_yield == null ? "–" : pct(o.fcf_yield, 1)}</td>
+                    <td>{o.needed == null ? "–" : pct(o.needed, 1)}</td>
+                    <td className={o.price_ok ? "pos l" : "neg l"}>
+                      {o.price_ok == null
+                        ? "?"
+                        : o.price_ok
+                          ? "Cheap enough"
+                          : "Too dear"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      ) : null}
+      {view.failed.length ? (
+        <details>
+          <summary>Failed a hard check ({view.failed.length})</summary>
+          <div className="table-wrap">
+            <table className="positions">
+              <tbody>
+                {view.failed.map((g) => (
+                  <tr key={g.symbol}>
+                    <td className="l">
+                      <b>{g.symbol}</b>
+                      <div className="sub">{g.name}</div>
+                    </td>
+                    <td className="l wrap-ok">{g.reasons.join("; ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }

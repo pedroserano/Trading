@@ -315,9 +315,22 @@ def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) ->
     result = result or {"ranked": [], "excluded": []}
     per = alloc.get("per_name") or {}
     limits = alloc.get("name_limits") or {}
-    out = {"candidates": [], "waiting": [], "insufficient": [], "failed": 0}
+    out = {"candidates": [], "waiting": [], "others": [], "insufficient": [], "failed": []}
     for x in result["ranked"]:
         if not x.get("top_quality"):
+            gate = x.get("gate") or {}
+            out["others"].append(
+                {
+                    "rank": x["rank"],
+                    "symbol": x["symbol"],
+                    "name": x.get("name"),
+                    "sector": x.get("sector"),
+                    "score": x["score"],
+                    "fcf_yield": gate.get("fcf_yield"),
+                    "needed": gate.get("needed"),
+                    "price_ok": gate.get("pass"),
+                }
+            )
             continue
         price = x.get("price")
         notes = list(x.get("flags") or [])
@@ -356,7 +369,14 @@ def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) ->
                 }
             )
         else:
-            out["failed"] += 1
+            out["failed"].append(
+                {
+                    "symbol": e["symbol"],
+                    "name": e.get("name"),
+                    "sector": e.get("sector"),
+                    "reasons": e["reasons"],
+                }
+            )
     return out
 
 
