@@ -928,4 +928,6 @@ def test_since_start_splits_realized_pl_at_the_start_date():
     assert r["total"] == 75.0 and r["days"] == 10 and r["per_day"] == 7.5
     assert r["before_total"] == 200.0 and r["before_days"] == 53
     assert r["cumulative"] == [["2026-11-24", 50.0], ["2026-11-25", 75.0]]
+    left = D.since_start(legs, date(2026, 11, 23), date(2026, 12, 2), {"B"})
+    assert left["total"] == 0.0 and left["underlyings"] == [["B", 75.0, True]]
     assert D.since_start([], date(2026, 11, 23), date(2026, 12, 2))["before_per_day"] is None

@@ -490,13 +490,25 @@ def overview(legs: list[tuple[float, float, str]], trades: list[dict]) -> dict:
     }
 
 
-def since_start(legs: list[tuple[float, float, str]], start: date, today: date) -> dict:
+def since_start(
+    legs: list[tuple[float, float, str]],
+    start: date,
+    today: date,
+    excluded: set[str] | None = None,
+) -> dict:
     """Realized P/L from the day you began using the app, against the time before it, so the
     two can be compared. Per day is per calendar day. `cumulative` restarts at zero on the
-    start day. Everything is as legs closed, the same figures as the rest of this page."""
+    start day. Everything is as legs closed, the same figures as the rest of this page.
+    excluded: underlyings left out of the running total (trades the app did not suggest); the
+    `underlyings` list still shows them, worst first, so they can be put back."""
+    excluded = excluded or set()
     cut = datetime(start.year, start.month, start.day, tzinfo=ET).timestamp()
     before = [(t, a) for t, a, _ in legs if t < cut]
-    after = sorted((t, a) for t, a, _ in legs if t >= cut)
+    per_u: dict[str, float] = defaultdict(float)
+    for t, a, u in legs:
+        if t >= cut:
+            per_u[u] += a
+    after = sorted((t, a) for t, a, u in legs if t >= cut and u not in excluded)
     daily: dict[str, float] = defaultdict(float)
     for t, a in after:
         daily[_d(t).isoformat()] += a
@@ -519,6 +531,9 @@ def since_start(legs: list[tuple[float, float, str]], start: date, today: date) 
         "before_days": b_days,
         "before_per_day": round(b_total / b_days, 2) if b_days else None,
         "cumulative": cumulative,
+        "underlyings": sorted(
+            ([u, round(v, 2), u in excluded] for u, v in per_u.items()), key=lambda x: x[1]
+        ),
     }
 
 
@@ -533,6 +548,7 @@ def build(
     include_futures: bool = False,
     closed_by: dict[str, str] | None = None,
     app_start: date | None = None,
+    app_excluded: set[str] | None = None,
     today: date | None = None,
 ) -> dict:
     """closed_by: the automanage rule (its label) that closed each trade, by trade id; the
@@ -557,7 +573,9 @@ def build(
             window_start = None
     legs = leg_totals(chains, sheet_realized, window_start, futures, include_futures)
     return {
-        "since_start": since_start(legs, app_start, today or date.today()) if app_start else None,
+        "since_start": (
+            since_start(legs, app_start, today or date.today(), app_excluded) if app_start else None
+        ),
         "overview": overview(legs, trades),
         "factors": [
             {"key": k, "label": label, "rows": breakdown(trades, k)} for k, label, _ in FACTORS

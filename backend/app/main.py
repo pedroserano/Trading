@@ -3069,6 +3069,19 @@ def create_app(
         except ValueError:
             return APP_START_DEFAULT
 
+    APP_EXCLUDED_KEY = "app_start_excluded"
+
+    @app.post("/api/dashboard/exclude", dependencies=[Depends(require_login)])
+    async def api_dashboard_exclude(body: dict):
+        """Leave an underlying out of (or put it back in) the running total since the start."""
+        sym = str(body.get("symbol") or "").strip().upper()
+        if not sym or len(sym) > 21:
+            raise HTTPException(status_code=400, detail="a symbol is needed")
+        have = set(await store.get_setting(APP_EXCLUDED_KEY) or [])
+        have.add(sym) if body.get("excluded") else have.discard(sym)
+        await store.set_setting(APP_EXCLUDED_KEY, sorted(have))
+        return {"excluded": sorted(have)}
+
     @app.post("/api/dashboard/start", dependencies=[Depends(require_login)])
     async def api_dashboard_start(body: dict):
         try:
@@ -3120,6 +3133,7 @@ def create_app(
             include_futures=futures,
             closed_by={tid: RULES.get(rule, rule) for tid, rule in closed_by_raw.items()},
             app_start=await app_start_date(),
+            app_excluded=set(await store.get_setting(APP_EXCLUDED_KEY) or []),
             today=portfolio.clock().date(),
         )
         out["prices_pending"] = prices_service.status.get("pending")

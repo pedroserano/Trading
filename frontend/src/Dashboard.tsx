@@ -20,6 +20,7 @@ interface SinceStart {
   before_days: number;
   before_per_day: number | null;
   cumulative: [string, number][];
+  underlyings: [string, number, boolean][];
 }
 interface Stats {
   n: number;
@@ -276,6 +277,44 @@ function SinceStartPanel({
         />
       </div>
       <CumulativeChart points={x.cumulative} />
+      <details>
+        <summary>
+          Left out of the running total (
+          {x.underlyings.filter((u) => u[2]).length}): trades the app did not
+          suggest
+        </summary>
+        <table className="positions compact fit">
+          <thead>
+            <tr>
+              <th className="l">Underlying</th>
+              <th>P/L since</th>
+              <th>Counted</th>
+            </tr>
+          </thead>
+          <tbody>
+            {x.underlyings.map(([sym, pl, out]) => (
+              <tr key={sym}>
+                <td className="l">{sym}</td>
+                <td className={pl < 0 ? "neg" : "pos"}>{signed(pl)}</td>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={!out}
+                    aria-label={`Count ${sym}`}
+                    onChange={async (e) => {
+                      await postJson("/api/dashboard/exclude", {
+                        symbol: sym,
+                        excluded: !e.target.checked,
+                      });
+                      onChange();
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </section>
   );
 }
