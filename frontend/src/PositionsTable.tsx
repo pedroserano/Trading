@@ -89,7 +89,10 @@ const HEAD: Record<Col, [string, string?]> = {
     "Day",
     "Today's P/L: held overnight from yesterday's close, opened today from the fill",
   ],
-  pct: ["% max", "P/L as a share of max profit"],
+  pct: [
+    "% max",
+    "P/L as a share of max profit; in brackets, after paying the bid/ask to close",
+  ],
   dbw: [
     "β-Δ",
     "Beta-weighted delta in SPY shares: each position's part of the header's β-Δ",
@@ -701,8 +704,18 @@ function StrategyRows(props: {
         );
       case "pct":
         return (
-          <td key={c}>
+          <td
+            key={c}
+            title={
+              n.pct_after_cost == null
+                ? undefined
+                : `In brackets: after paying half the bid/ask on each leg to close at the natural price (about ${money(n.exit_cost ?? null)})`
+            }
+          >
             {n.pct_max_profit === null || shares ? "" : pct(n.pct_max_profit)}
+            {n.pct_max_profit !== null && !shares && n.pct_after_cost != null
+              ? ` (${pct(n.pct_after_cost)})`
+              : ""}
           </td>
         );
       case "dbw":

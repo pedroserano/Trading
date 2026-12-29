@@ -334,6 +334,9 @@ class PortfolioService:
                 leg.theta = _num(q.get("theta"))
                 leg.vega = _num(q.get("vega"))
                 leg.iv = _num(q.get("volatility"))
+                bid, ask = _num(q.get("bidPrice")), _num(q.get("askPrice"))
+                if bid is not None and ask is not None and ask >= bid:
+                    leg.extra["spread"] = ask - bid
             else:
                 leg.mark = self._price(leg.symbol) or leg.mark
 

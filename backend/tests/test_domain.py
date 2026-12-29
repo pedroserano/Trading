@@ -890,3 +890,20 @@ def test_a_short_box_is_recognised_as_a_loan_not_an_inverted_condor_and_is_not_m
         ]
     )
     assert "Short box" not in [n for n, _ in names(stock)]
+
+
+def test_exit_cost_is_half_each_legs_spread_and_lowers_the_share_kept():
+    legs = [
+        opt("P", 575, -2, 3.40, mark=1.10, delta=-0.18, exp=NEAR),
+        opt("P", 570, 2, 2.35, mark=0.60, delta=-0.12, exp=NEAR),
+    ]
+    for leg in legs:
+        leg.extra["spread"] = 0.10
+    (st,) = group(legs)
+    evaluate(st, TODAY, 590.0, Rules())
+    n = st.numbers
+    assert n["exit_cost"] == 20.0  # 2 legs x 200 shares x 0.10 / 2
+    assert n["pct_after_cost"] == pytest.approx(0.5238 - 20 / 210, abs=1e-4)
+    (bare,) = group([opt("P", 575, -2, 3.40, mark=1.10, exp=NEAR)])
+    evaluate(bare, TODAY, 590.0, Rules())
+    assert bare.numbers["exit_cost"] is None  # no bid/ask known: no figure

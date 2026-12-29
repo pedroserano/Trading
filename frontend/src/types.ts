@@ -26,6 +26,8 @@ export interface StrategyNumbers {
   pl: number | null;
   day_pl?: number | null;
   pct_max_profit: number | null;
+  exit_cost?: number | null;
+  pct_after_cost?: number | null;
   max_profit: number | null;
   max_loss: number | null;
   dte: number | null;

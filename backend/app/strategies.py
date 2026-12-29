@@ -925,6 +925,7 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
     pct = pl / max_profit if (pl is not None and max_profit and max_profit > 0) else None
     upside_risk = downside_risk = None
     option_open = None
+    denom = max_profit  # what the share is of
     if name in COVERED_KINDS:
         # Managed on the option alone: the shares or the ZEBRA stay.
         # A collar's target is on its call alone: the put stays as the floor.
@@ -933,8 +934,10 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         if option_open > 0 and all(x.mark is not None for x in managed):
             opt_pl = sum(x.quantity * x.mark * x.multiplier for x in managed) + option_open
             pct = opt_pl / option_open
+            denom = option_open
     elif name in CALENDARS and open_value < 0 and pl is not None and not pmcc_parts(name, legs):
         pct = pl / -open_value  # a share of the debit paid
+        denom = -open_value
     elif name in ("Jade lizard", "Big lizard"):
         calls = sorted(x.strike for x in opts if x.put_call == "C")
         upside_risk = (calls[-1] - calls[0]) * 100 * contracts - open_value
@@ -942,7 +945,19 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         puts = sorted(x.strike for x in opts if x.put_call == "P")
         downside_risk = (puts[-1] - puts[0]) * 100 * contracts - open_value
 
+    # Closing at the natural price instead of the mid pays half each leg's bid/ask spread
+    # (Taleb: slippage is a real cost of every exit). The share of max profit that would be
+    # kept after paying it.
+    spreads = [x.extra.get("spread") for x in opts]
+    exit_cost = None
+    pct_after_cost = None
+    if opts and all(v is not None for v in spreads):
+        exit_cost = sum(abs(x.quantity) * x.multiplier * x.extra["spread"] / 2 for x in opts)
+        if pct is not None and denom and denom > 0 and pl is not None:
+            pct_after_cost = pct - exit_cost / denom
     st.numbers = {
+        "exit_cost": None if exit_cost is None else round(exit_cost, 2),
+        "pct_after_cost": None if pct_after_cost is None else round(pct_after_cost, 4),
         "open_value": round(open_value, 2),
         "credit": open_value > 0,
         "value": None if value is None else round(value, 2),

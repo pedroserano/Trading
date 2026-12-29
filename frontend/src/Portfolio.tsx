@@ -177,6 +177,14 @@ export default function Portfolio() {
 
   return (
     <div className="portfolio">
+      <p className="sub">
+        What the research says about the risk in selling premium, and the
+        numbers behind these limits:{" "}
+        <a href="/guide/research" target="_blank" rel="noreferrer">
+          Why the app trades this way
+        </a>
+        .
+      </p>
       <div className="stats portfolio-stats">
         <div className="stat">
           <div className="stat-label">BP used</div>
