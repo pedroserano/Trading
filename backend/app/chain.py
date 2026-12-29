@@ -5,6 +5,7 @@ from datetime import date
 
 from .analytics import _valid_vol
 from .options import nonstandard
+from .signals import skew
 
 
 def _f(c: dict, *keys):
@@ -134,6 +135,7 @@ def chain_rows(raw: dict) -> dict:
         "dte": dte,
         "atm_iv": None if atm_iv is None else round(atm_iv, 2),
         "expected_move": None if em is None else round(em, 2),
+        "skew": skew(out),
         "rows": out,
     }
 

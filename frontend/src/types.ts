@@ -273,6 +273,7 @@ export interface Chain {
   dte: number | null;
   atm_iv: number | null;
   expected_move: number | null;
+  skew?: number | null;
   ivr: IvRank | null;
   rows: ChainRow[];
   liquidity?: {

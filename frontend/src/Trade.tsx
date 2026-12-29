@@ -783,6 +783,9 @@ export default function Trade({
               ? Math.round(chain.ivr.rank)
               : "–"}
           </span>
+          <span title="Put skew: the 25-delta put's implied volatility less the 25-delta call's, in volatility points. High means puts are dear relative to calls.">
+            Skew {chain?.skew != null ? signed(chain.skew, 1) : "–"}
+          </span>
           <span className="liq">
             Liquidity{" "}
             <Stars
