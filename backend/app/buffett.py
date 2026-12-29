@@ -11,8 +11,8 @@ How a stock is ranked:
    and not ranked.
 2. Four pillars, each the average of its metrics' z-scores within the stock's sector
    (clipped at 3, scaled 0 to 100 with 50 average, so a sector is never crowded out): Quality
-   35%, Intangible moat 25%, Low risk 20%, Valuation 20%. A sector with fewer than MIN_SECTOR passing stocks is ranked against all
-   of them instead, and says so.
+   35%, Intangible moat 25%, Low risk 20%, Valuation 20%. A sector with fewer than MIN_SECTOR
+   passing stocks is ranked against all of them instead, and says so.
 3. The top GATE_TOP by composite then face the gatekeeper: free cash flow yield at least the
    10-year Treasury yield plus 1.5 points. The moat judgement is yours and is not scored.
 
