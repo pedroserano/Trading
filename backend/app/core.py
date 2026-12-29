@@ -10,6 +10,7 @@ symbol. Net liq, buying power and P/L are unchanged.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from .strategies import COVERED_KINDS
 
@@ -32,10 +33,14 @@ def parse(text: str) -> tuple[dict[str, int], list[str]]:
     return out, bad
 
 
-def excluded(strategies, core: int) -> dict | None:
+LEAPS_MIN_DTE = 180  # a long call this far out, on a core symbol, is a stock stand-in
+
+
+def excluded(strategies, core: int, today: date | None = None) -> dict | None:
     """What is left out for one underlying holding `core` core shares: the shares (no more
-    than are held long) and up to one covered call per 100 of them, with their delta in
-    shares. None when nothing is; delta None when a call's delta is unknown."""
+    than are held long), up to one covered call per 100 of them, and its long calls at least
+    LEAPS_MIN_DTE out (LEAPS used as leveraged stock), with their delta in shares. None when
+    nothing is; delta None when an option's delta is unknown."""
     if core <= 0:
         return None
     held = sum(
@@ -45,9 +50,7 @@ def excluded(strategies, core: int) -> dict | None:
         if not leg.is_option and leg.quantity > 0
     )
     shares = min(core, held)
-    if shares <= 0:
-        return None
-    delta: float | None = float(shares)
+    delta: float | None = float(max(shares, 0))
     room = shares // 100  # calls the core shares cover
     calls = 0
     for st in strategies:
@@ -63,4 +66,24 @@ def excluded(strategies, core: int) -> dict | None:
                 delta = None
             else:
                 delta -= n * leg.delta * leg.multiplier
-    return {"shares": shares, "calls": calls, "delta": None if delta is None else round(delta, 2)}
+    leaps = 0
+    for st in strategies:
+        if st.name != "Long call":
+            continue
+        for leg in st.legs:
+            far = leg.expiration is not None and leg.dte(today or date.today()) >= LEAPS_MIN_DTE
+            if not (leg.is_option and leg.put_call == "C" and leg.quantity > 0 and far):
+                continue
+            leaps += int(leg.quantity)
+            if leg.delta is None or delta is None:
+                delta = None
+            else:
+                delta += leg.quantity * leg.delta * leg.multiplier
+    if shares <= 0 and not leaps:
+        return None
+    return {
+        "shares": max(shares, 0),
+        "calls": calls,
+        "leaps": leaps,
+        "delta": None if delta is None else round(delta, 2),
+    }

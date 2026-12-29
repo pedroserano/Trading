@@ -26,6 +26,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 TREASURY_URL = (
     "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
@@ -692,6 +693,40 @@ def _agent() -> str:
     return os.environ.get("SEC_USER_AGENT") or "TradingApp research client"
 
 
+# SIC code ranges (the SEC's own) for the kinds of company the screen does not score.
+SIC_FINANCIAL = (6000, 6799)  # banks, insurers, brokers, funds, real estate
+SIC_UTILITY = (4900, 4991)  # electric, gas, water and sanitary services
+
+
+def sic_conflict(sic: str | int | None, desc: str | None, sector: str | None) -> str | None:
+    """A note where EDGAR's SIC code and the index's sector disagree about a financial, real
+    estate or utility company, the kinds the screen drops. A cross-check only: it is shown, never
+    used to drop or keep a stock."""
+    if sic in (None, "") or not sector:
+        return None
+    try:
+        code = int(sic)
+    except (TypeError, ValueError):
+        return None
+    kind = (
+        "financial"
+        if SIC_FINANCIAL[0] <= code <= SIC_FINANCIAL[1]
+        else "utility"
+        if SIC_UTILITY[0] <= code <= SIC_UTILITY[1]
+        else None
+    )
+    sec = sector.lower()
+    is_fin = any(k in sec for k in ("financ", "real estate", "finance"))
+    is_util = "utilit" in sec
+    ok = (kind == "financial" and is_fin) or (kind == "utility" and is_util)
+    if kind is None and not (is_fin or is_util):
+        return None
+    if ok:
+        return None
+    what = f"SIC {code}" + (f" ({desc})" if desc else "")
+    return f"{what} disagrees with the index sector {sector}"
+
+
 class Fundamentals:
     """Reads and caches company facts and the Treasury yield. store: the settings store."""
 
@@ -750,6 +785,18 @@ class Fundamentals:
         manual[_norm(symbol)] = [int(c) for c in (earlier or [])] + [int(cik)]
         await self.store.set_setting(CIK_OVERRIDE_KEY, manual)
 
+    async def _sic(self, cik: int) -> dict:
+        """The company's SIC code and what it means, from its submissions file; empty values
+        when SEC does not answer (the cross-check then simply has nothing to say)."""
+        try:
+            resp = await self._get(SUBMISSIONS_URL.format(cik=int(cik)))
+            if resp.status_code < 300:
+                j = resp.json()
+                return {"sic": str(j.get("sic") or ""), "sic_description": j.get("sicDescription")}
+        except Exception as e:  # a cross-check never stops a ranking
+            log.info("SIC lookup for CIK %s failed: %s", cik, e)
+        return {"sic": "", "sic_description": None}
+
     async def facts(self, symbol: str, force: bool = False) -> dict | None:
         """The reduced facts for a symbol, kept until the company's next annual report is due
         (see NEXT_FILING_AFTER_S). None when SEC has no company for the symbol (an ETF, a new
@@ -761,6 +808,10 @@ class Fundamentals:
             if due is None:
                 due = cached.get("at", 0) + FACTS_MAX_AGE_S
             if self.clock() < due:
+                if "sic" not in cached and cached.get("cik"):
+                    # Saved before the SIC cross-check: add the code, one small request.
+                    cached = {**cached, **await self._sic(cached["cik"])}
+                    await self.store.set_setting(key, cached)
                 return cached
         ciks, pinned = await self.ciks(symbol)
         if not ciks:
@@ -798,7 +849,14 @@ class Fundamentals:
             due = now + RECHECK_S  # nothing new filed yet: look again next week
         if due <= now:
             due = now + RECHECK_S
-        out = {**merged, "at": now, "cik": ciks[-1], "newest": newest, "recheck_at": due}
+        out = {
+            **merged,
+            "at": now,
+            "cik": ciks[-1],
+            "newest": newest,
+            "recheck_at": due,
+            **await self._sic(ciks[-1]),
+        }
         await self.store.set_setting(key, out)
         return out
 

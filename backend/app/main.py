@@ -1955,6 +1955,24 @@ def create_app(
                     f"Buying {cost:,.0f} of shares needs cash: {free:,.0f} of cash and sweep is "
                     "free. Core never uses margin."
                 )
+        # The Core lens: an options trade may not use the cash the Reserve still needs.
+        if opening and not t.stock and bp and bp > 0 and acct.get("buying_power") is not None:
+            lens = ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(
+                "enabled"
+            )
+            if lens:
+                sleeves = (await ranker.core_allocation(body.account))["allocation"].get(
+                    "sleeves"
+                ) or {}
+                short = sleeves.get("reserve_short") or 0.0
+                room = acct["buying_power"] - short
+                if short > 0 and bp > room:
+                    errors.append(
+                        f"This trade needs {bp:,.0f} of buying power but only {max(room, 0):,.0f} "
+                        f"is free after the {short:,.0f} the Core lens holds back in cash for "
+                        "its Reserve. Lower the Reserve or hold more reserve fund shares "
+                        "(Settings, Core)."
+                    )
         # Portfolio targets: warn when the trade moves delta or theta further outside its band.
         band_after = None
         if a is not None and nl:

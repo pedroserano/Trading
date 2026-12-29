@@ -176,3 +176,49 @@ def test_rotate_out_sells_fund_shares_for_the_cash_the_stock_buys_lack_only_when
     assert "tax cost" in rot[0]["reasons"][0]
     off = M.propose(holdings, result, alloc, cash(1_000.0), 0.04, ST, 500.0)
     assert not [s for s in off["sells"] if s["symbol"] == "VOO"]
+
+
+def test_derisk_plan_orders_the_steps_and_says_how_much_cash_restores_it():
+    from app import core_derisk as D
+
+    clear = {"floor": 150_000, "equity": 200_000}
+    assert D.needed(clear, 0.10) == 0 and D.plan(clear, 0.10, {}, [], None) is None
+    assert D.needed({"floor": None, "equity": 1.0}, 0.10) == 0  # Reg T: no floor
+    near = {"floor": 150_000, "equity": 160_000}  # floor + 10% is 165,000
+    snap = {
+        "underlyings": [
+            {
+                "symbol": "AAA",
+                "strategies": [
+                    {
+                        "name": "Strangle",
+                        "numbers": {"max_loss": None},
+                        "flags": [],
+                        "legs": [{"kind": "OPTION"}],
+                    },
+                    {
+                        "name": "Short put",
+                        "numbers": {"max_loss": 5_000},
+                        "flags": [{"kind": "tested"}],
+                        "legs": [{"kind": "OPTION"}],
+                    },
+                ],
+            }
+        ]
+    }
+    hold = [
+        {"symbol": "X", "value": 100.0, "over_target": 0.0},
+        {"symbol": "Y", "value": 50.0, "over_target": 20.0},
+    ]
+    p = D.plan(
+        near,
+        0.10,
+        snap,
+        hold,
+        {"ranked": [{"symbol": "X", "score": 80}, {"symbol": "Y", "score": 60}]},
+    )
+    assert p["short_by"] == 5_000
+    assert [s["step"] for s in p["steps"]] == [1, 2, 4, 5]
+    assert "AAA Short put" in p["steps"][1]["detail"].split("AAA Strangle")[0]  # tested first
+    assert "5,000" in p["steps"][2]["detail"]
+    assert p["steps"][3]["detail"].index("Y") < p["steps"][3]["detail"].index("X")

@@ -35,3 +35,15 @@ def test_contracts_cover_the_exposure_within_the_premium_cap_and_cash():
 def test_exposure_needed_and_the_roll_floor():
     assert L.exposure_needed(20_000.0, 5_000.0) == 15_000.0 and L.exposure_needed(1.0, 5.0) == 0.0
     assert L.needs_roll(179) and not L.needs_roll(180)
+
+
+def test_stress_reprices_leaps_at_intrinsic_not_at_linear_delta():
+    # A $100 stock, a 70-strike call worth 33 now, delta 0.85, one contract; a 30% fall to 70.
+    leg = {"contracts": 1, "delta": 0.85, "price": 100.0, "strike": 70.0, "mark": 33.0}
+    exposure, loss = L.stress([leg], 0.30)
+    assert exposure == 8_500.0
+    assert loss == 3_300.0  # worth 0 intrinsic at 70: the whole 33 a share is lost
+    # linear delta would have said 0.85 x 100 x 30 = 2,550: the repriced loss is larger here
+    deep = {**leg, "strike": 40.0, "mark": 62.0}
+    assert L.stress([deep], 0.30)[1] == 3_200.0  # (62 - 30) x 100
+    assert L.stress([], 0.3) == (0.0, 0.0)

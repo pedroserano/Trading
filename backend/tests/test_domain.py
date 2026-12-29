@@ -841,3 +841,16 @@ def test_bob_on_fire_is_recognised_with_its_risk_and_target_and_is_not_defended(
     s2 = group(deep)
     evaluate(s2[0], TODAY, 50.0, Rules())
     assert not [f for f in s2[0].flags if f["kind"] in ("tested", "loss")]
+
+
+def test_long_leaps_calls_on_a_core_symbol_are_left_out_of_the_delta_but_short_ones_are_not():
+    from app import core as core_mod
+
+    far = date(2027, 11, 19)  # 373 days out
+    leaps = group([opt("C", 500, 2, 80.0, 90.0, delta=0.85, exp=far)])
+    assert [n for n, _ in names(leaps)] == ["Long call"]
+    out = core_mod.excluded(leaps, 100, TODAY)
+    assert out["leaps"] == 2 and out["shares"] == 0 and out["delta"] == pytest.approx(170.0)
+    assert core_mod.excluded(leaps, 0, TODAY) is None  # not a core symbol
+    near = group([opt("C", 500, 2, 8.0, 9.0, delta=0.85, exp=NEAR)])
+    assert core_mod.excluded(near, 100, TODAY) is None  # 16 days out: an ordinary long call

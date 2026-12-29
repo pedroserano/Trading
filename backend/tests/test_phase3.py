@@ -1703,3 +1703,25 @@ def test_in_a_bear_the_proposals_look_for_puts_at_the_resume_yield_and_explain_w
     assert p["buys"] == []  # no outright stock buying in a bear
     assert p["entry_prices"][0]["entry_price"] == round(590.0 * 0.07 / 0.08, 2)
     assert p["puts"] == [] and any("SPY" in n for n in p["put_notes"])
+
+
+def test_core_lens_refuses_an_options_trade_that_eats_the_reserve_cash(client, monkeypatch):
+    import anyio
+
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    put = first_put(client)
+    body = {
+        "account": "sim",
+        "intent": "open",
+        "legs": [{"symbol": put, "quantity": -1, "effect": "open"}],
+    }
+    assert client.post("/api/orders/preview", json=body).json()["errors"] == []  # lens off
+    # A Reserve so large that little buying power is left over it.
+    client.post(
+        "/api/core-stocks/settings?account=sim",
+        json={"enabled": True, "reserve_pct": 0.5, "reserve_symbol": "NONE"},
+    )
+    anyio.run(client.app.state.accounts["portfolios"]["sim"].tick)
+    big = {**body, "legs": [{**body["legs"][0], "quantity": -6}]}
+    pv = client.post("/api/orders/preview", json=big).json()
+    assert any("Reserve" in e and "buying power" in e for e in pv["errors"])

@@ -60,6 +60,10 @@ interface View {
     trigger: number;
     resume_yield?: number | null;
   };
+  derisk?: {
+    short_by: number;
+    steps: { step: number; what: string; detail: string }[];
+  } | null;
   leaps: LeapsRow[];
   leaps_notes: string[];
   puts: PutRow[];
@@ -186,6 +190,23 @@ export function Proposals() {
       <Table title="Sell" items={view.sells} sell />
       <Table title="Trim" items={view.trims} sell />
       <Table title="Buy" items={view.buys} />
+      {view.derisk ? (
+        <section className="msg block">
+          <h3>Stress equity is close to the margin floor</h3>
+          <p className="sub">
+            Short by about {money(view.derisk.short_by)}. Working down this
+            order stops at the first step that restores it. All proposals only;
+            nothing is placed for you.
+          </p>
+          <ol>
+            {view.derisk.steps.map((x) => (
+              <li key={x.step} value={x.step}>
+                <b>{x.what}.</b> {x.detail}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
       {view.leaps.length || view.leaps_notes.length ? (
         <section>
           <h3>LEAPS for the leverage target ({view.leaps.length})</h3>

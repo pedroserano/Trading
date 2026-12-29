@@ -221,6 +221,9 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
                 {**base, "reasons": [r.get("note") or "No SEC filings found for this symbol"]}
             )
             continue
+        note = fm.sic_conflict(f.get("sic"), f.get("sic_description"), r.get("sector"))
+        if note and note not in (f.get("flags") or []):
+            f = {**f, "flags": [*(f.get("flags") or []), note]}
         gaps = fm.missing_required(f)
         if gaps:
             excluded.append(

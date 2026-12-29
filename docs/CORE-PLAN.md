@@ -596,3 +596,17 @@ phase 0, and boxes are portfolio margin only); the portfolio margin floor de-ris
 the stressed price; excluding Core LEAPS' delta from the portfolio delta; a leverage target for the
 index fund; the SIC cross-check; the guard that refuses an options trade because Core needs the money;
 Bob on Fire and LEAPS as scanner trade types.
+
+**Last round, built:** (1) A guard in the order check: with the Core lens on, an options trade is
+refused when its buying power would use cash the Reserve still needs (`reserve_short`). (2) SIC cross-check:
+each company's SIC code is read from EDGAR's submissions file (one small request, added to saved
+companies as they are next used) and a disagreement with the index sector, for financial, real estate
+and utility names, is shown as a flag; it never drops or keeps a stock. (3) Long LEAPS calls (180 days
+or more, a single long call) on a core symbol are left out of the portfolio's beta-weighted delta, like
+core shares. (4) The stress test reprices held LEAPS at the stressed price (intrinsic value only, so a
+call that ends out of the money is worth zero) rather than at linear delta (`core_leaps.stress`). (5)
+Portfolio margin only: `core_derisk.py` lists the section 5.5 order when stress equity is within the
+warning buffer of the floor: stop new risk (Proposals shows none), options to close, the cash that would
+restore it, then stock to trim, all proposals. Not built: short box spreads and their roll ladder and
+repayment (steps 3 and 6 of 5.5), which wait on the phase 0 measurement and a portfolio margin account;
+a leverage target for the index fund (the plan does not say what it would do).

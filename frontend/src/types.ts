@@ -108,7 +108,12 @@ export interface UnderlyingView {
   /** Today's change in points. */
   change?: number | null;
   /** Core shares (Settings, Portfolio) left out of the portfolio's delta, with the calls on them. */
-  core?: { shares: number; calls: number; delta: number | null } | null;
+  core?: {
+    shares: number;
+    calls: number;
+    leaps?: number;
+    delta: number | null;
+  } | null;
   beta: number | null;
   ivr: IvRank | null;
   earnings?: EarningsInfo | null;
@@ -141,7 +146,11 @@ export interface Snapshot {
     source?: "stream" | "poll";
     stream_detail?: string | null;
   };
-  market: { vix: number | null; spy: number | null; spy_change_pct: number | null };
+  market: {
+    vix: number | null;
+    spy: number | null;
+    spy_change_pct: number | null;
+  };
   account: {
     last4: string;
     type: string | null;
@@ -266,7 +275,12 @@ export interface Chain {
   expected_move: number | null;
   ivr: IvRank | null;
   rows: ChainRow[];
-  liquidity?: { stars: number | null; spread_pct: number | null; width: number | null; oi: number | null };
+  liquidity?: {
+    stars: number | null;
+    spread_pct: number | null;
+    width: number | null;
+    oi: number | null;
+  };
 }
 
 export interface BuildLeg {
@@ -345,7 +359,10 @@ export interface Preview {
   pop?: number | null;
   breakevens?: number[] | null;
   /** The profit and loss chart at the limit set; opening trades. */
-  payoff?: Pick<Analysis, "curve" | "breakevens" | "dte" | "expected_move"> | null;
+  payoff?: Pick<
+    Analysis,
+    "curve" | "breakevens" | "dte" | "expected_move"
+  > | null;
   defined_risk: boolean;
   bp_used_after: number | null;
   commission: number;
@@ -367,7 +384,8 @@ export interface SimOrder {
   account_name?: string;
   id: number | string;
   created_at: number | null;
-  status: "WORKING" | "FILLED" | "CANCELED" | "EXPIRED" | "REJECTED" | "REPLACED";
+  status:
+    "WORKING" | "FILLED" | "CANCELED" | "EXPIRED" | "REJECTED" | "REPLACED";
   schwab_status?: string;
   placed_by_app?: boolean;
   /** The name of the API key that placed the order, when a key did. */
@@ -389,7 +407,16 @@ export interface SimOrder {
 
 export interface TradeEvent {
   at: number;
-  kind: "open" | "close" | "roll" | "adjust" | "expire" | "settle" | "assign" | "exercise" | "carried";
+  kind:
+    | "open"
+    | "close"
+    | "roll"
+    | "adjust"
+    | "expire"
+    | "settle"
+    | "assign"
+    | "exercise"
+    | "carried";
   order_id: number | string | null;
   group?: string | null;
   note?: string | null;
@@ -502,13 +529,21 @@ export interface AutomationView {
   paused: boolean;
   /** The account's one switch: off, propose, or auto (each rule as set). */
   mode?: "off" | "propose" | "auto";
-  settings: { levels: Record<string, AutoLevel>; window_start: string; window_end: string; daily_cap: number };
+  settings: {
+    levels: Record<string, AutoLevel>;
+    window_start: string;
+    window_end: string;
+    daily_cap: number;
+  };
   rule_labels?: Record<string, string>;
   effective?: Record<string, EffectiveLevel>;
   /** "3 auto · 6 propose", "All propose" or "Off". */
   effective_summary?: string;
   /** view: the trade's own direction for automanage's rolls; absent follows the portfolio bias. */
-  trades: Record<string, { enabled: boolean; view?: "neutral" | "bullish" | "bearish" | "would_own" }>;
+  trades: Record<
+    string,
+    { enabled: boolean; view?: "neutral" | "bullish" | "bearish" | "would_own" }
+  >;
   proposals: AutoProposal[];
   /** Empty when asked with log=0, as the app's own poll does. */
   log: AutoLogEntry[];

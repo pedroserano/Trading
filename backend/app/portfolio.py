@@ -677,8 +677,8 @@ class PortfolioService:
                 if risky:
                     sj["flags"] = [*sj["flags"], dividends.flag(risky, div)]
                 out_strats.append(sj)
-            # Core shares, and the calls on them, are left out of the portfolio's delta.
-            core = core_mod.excluded(strategies, self.core.get(u, 0))
+            # Core shares, the calls on them and long LEAPS calls: left out of the delta.
+            core = core_mod.excluded(strategies, self.core.get(u, 0), today)
             delta_bw = None
             if (
                 not u_missing["delta"]

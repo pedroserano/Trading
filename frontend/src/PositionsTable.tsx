@@ -454,6 +454,9 @@ function UnderGroup(props: {
                       ? `; β-Δ leaves out ${u.core.shares} core shares` +
                         (u.core.calls
                           ? ` and the ${u.core.calls} call${u.core.calls > 1 ? "s" : ""} on them`
+                          : "") +
+                        (u.core.leaps
+                          ? `; and ${u.core.leaps} long LEAPS call${u.core.leaps > 1 ? "s" : ""}`
                           : "")
                       : "")
                   : undefined

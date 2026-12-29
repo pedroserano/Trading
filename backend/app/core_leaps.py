@@ -62,3 +62,48 @@ def size(
 
 def needs_roll(dte: int, floor: int = ROLL_FLOOR_DTE) -> bool:
     return dte < floor
+
+
+def held(snap: dict, min_dte: int = 180) -> list[dict]:
+    """The long calls held (single long calls) at least `min_dte` days out, from the portfolio
+    snapshot: symbol, strike, contracts, dte, mark, delta, underlying price."""
+    out = []
+    for u in snap.get("underlyings", []):
+        for stg in u.get("strategies", []):
+            if stg.get("name") != "Long call":
+                continue
+            for leg in stg.get("legs", []):
+                if (
+                    leg.get("kind") == "OPTION"
+                    and leg.get("put_call") == "C"
+                    and leg.get("quantity", 0) > 0
+                    and (leg.get("dte") or 0) >= min_dte
+                    and u.get("price")
+                ):
+                    out.append(
+                        {
+                            "symbol": u["symbol"],
+                            "strike": leg["strike"],
+                            "contracts": int(leg["quantity"]),
+                            "dte": leg["dte"],
+                            "mark": leg.get("mark"),
+                            "delta": leg.get("delta"),
+                            "price": u["price"],
+                        }
+                    )
+    return out
+
+
+def stress(legs: list[dict], fall: float) -> tuple[float, float]:
+    """(delta-equivalent exposure, the loss in a market fall) of LEAPS held. The loss reprices
+    each call at the stressed price as intrinsic value only (time value taken as lost, the
+    cautious side), never at linear delta: a call out of the money after the fall is worth zero.
+    `fall` is the stressed stock's drop, as a share (the market fall times the stocks' beta)."""
+    exposure = loss = 0.0
+    for x in legs:
+        n = x["contracts"] * 100
+        exposure += (x["delta"] or 0.0) * n * x["price"]
+        now = (x["mark"] or 0.0) * n
+        after = max(x["price"] * (1 - fall) - x["strike"], 0.0) * n
+        loss += max(now - after, 0.0)
+    return exposure, loss

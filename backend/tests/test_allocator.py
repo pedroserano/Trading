@@ -118,3 +118,14 @@ def test_options_bp_counts_trades_with_options_only():
         ]
     }
     assert A.options_bp(snap) == 500.0
+
+
+def test_leaps_held_are_repriced_in_the_stress_not_charged_at_linear_delta():
+    st = A.merged(None, "reg_t")
+    lpd = st["stress_drop"] * st["stress_beta"]
+    plain = A.allocate(100_000, 10_000, 15, st, "reg_t", 20_000)
+    gross = plain["gross_target"]
+    leaps = A.allocate(100_000, 10_000, 15, st, "reg_t", 20_000, 0, None, 0, 8_500.0, 3_300.0)
+    expect = 100_000 - lpd * max(gross - 8_500.0, 20_000) - 3_300.0
+    assert leaps["stress"]["equity"] == pytest.approx(expect, abs=1.0)
+    assert leaps["stress"]["equity"] != plain["stress"]["equity"]

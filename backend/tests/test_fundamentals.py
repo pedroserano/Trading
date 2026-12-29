@@ -144,7 +144,7 @@ async def test_facts_are_fetched_once_cached_and_sent_with_a_declared_agent(monk
     )
     a = await fund.facts("acme")
     assert a["name"] == "Acme" and a["cik"] == 42
-    assert await fund.facts("ACME") == a and len(calls) == 2  # tickers + facts, then cached
+    assert await fund.facts("ACME") == a and len(calls) == 3  # tickers, facts and SIC, then cached
     assert all(agent == "Test Agent test@example.invalid" for _, agent in calls)
     assert await fund.facts("NOPE") is None
 
@@ -261,7 +261,7 @@ async def test_a_pinned_chain_fetches_each_registrant_and_a_thin_history_is_flag
     assert "possible successor registrant, check the predecessor CIK" in thin["flags"]
     await fund.set_cik("PIN", 20, earlier=[10])
     pinned = await fund.facts("PIN")
-    assert [u for u in seen if "CIK00000000" in u][-2:] == [
+    assert [u for u in seen if "companyfacts/CIK00000000" in u][-2:] == [
         "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000010.json",
         "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000020.json",
     ]
@@ -427,3 +427,15 @@ def test_a_company_with_no_share_tag_gets_shares_from_net_income_over_eps_and_sp
     us["NetIncomeLoss"]["units"]["USD"] += ni2
     us["EarningsPerShareDiluted"]["units"]["USD/shares"] += eps2
     assert F.dilution_per_year(F.reduce_facts(raw)) == pytest.approx(-0.03, abs=0.005)
+
+
+def test_sic_cross_check_flags_a_financial_or_utility_the_index_calls_something_else():
+    assert F.sic_conflict("6021", "National Commercial Banks", "Financials") is None
+    assert F.sic_conflict("4911", "Electric Services", "Utilities") is None
+    assert F.sic_conflict("3571", "Computers", "Technology") is None
+    assert "disagrees" in F.sic_conflict("6199", "Finance Services", "Technology")
+    assert "disagrees" in F.sic_conflict("4931", "Electric & Other Services", "Industrials")
+    assert "disagrees" in F.sic_conflict("3711", "Motor Vehicles", "Financials")  # the reverse
+    assert (
+        F.sic_conflict("", None, "Technology") is None and F.sic_conflict("x", None, "Tech") is None
+    )

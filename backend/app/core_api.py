@@ -11,7 +11,8 @@ from . import allocator as alloc_mod
 from . import buffett as buffett_mod
 from . import cash as cash_mod
 from . import chain as chain_mod
-from . import core_bear, core_leaps, core_manage, core_puts
+from . import core as core_mod
+from . import core_bear, core_derisk, core_leaps, core_manage, core_puts
 from . import universe as universe_mod
 from .fundamentals import Fundamentals
 from .strategies import COVERED_KINDS
@@ -104,6 +105,10 @@ def build(
             fund_value,
             index_share,
             (prices.get(st["reserve_symbol"]) or 0.0) * reserve_shares,
+            *core_leaps.stress(
+                core_leaps.held(snap, core_mod.LEAPS_MIN_DTE),
+                st["stress_drop"] * st["stress_beta"],
+            ),
         )
         return {
             "account": account,
@@ -426,10 +431,22 @@ def build(
             leaps, leaps_notes, leaps_rolls = await leaps_plan(
                 account, result, alloc, cash, held, prices, snap
             )
+        derisk = core_derisk.plan(
+            alloc["allocation"].get("stress") or {},
+            alloc["settings"]["pm_warning_buffer"],
+            snap,
+            view["holdings"],
+            result,
+        )
+        if derisk:
+            # Step 1: nothing that opens risk is proposed while the floor is close.
+            out["buys"], puts, leaps = [], [], []
+            out["notes"].insert(0, "Stress equity is close to the portfolio margin floor.")
         return {
             "account": account,
             "ranked_at": saved.get("at"),
             "bear": bear,
+            "derisk": derisk,
             "leaps": leaps,
             "leaps_notes": leaps_notes + leaps_rolls,
             "puts": puts,
@@ -461,6 +478,7 @@ def build(
         await fundamentals.set_cik(body.symbol, body.cik, body.earlier)
         return await ranker.view()
 
+    ranker.core_allocation = core_allocation
     ranker.schedule = core_bear.CoreSchedule(
         store, ranker, schedule_accounts, schedule_summary, notifier
     )

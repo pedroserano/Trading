@@ -220,12 +220,16 @@ def allocate(
     index_value: float = 0.0,
     index_share: float | None = None,
     reserve_value: float = 0.0,
+    leaps_exposure: float = 0.0,
+    leaps_loss: float = 0.0,
 ) -> dict:
     """The sleeves and Core's targets. s: merged settings. core_value: all stock held;
     index_value: the part of it in the index fund; index_share: the fund's share of the stock
     target, when something other than the setting decides (the small-account fallback).
     reserve_value: what the Reserve fund (SGOV) is worth; it counts toward Reserve, so the
-    cash held back for it is only what the fund does not cover."""
+    cash held back for it is only what the fund does not cover. leaps_exposure and leaps_loss:
+    the delta-equivalent dollars of LEAPS held and what a market fall costs them repriced at
+    the stressed price (core_leaps.stress); they replace the linear loss on that exposure."""
     warnings: list[str] = []
     if not nlv or nlv <= 0:
         return {"ok": False, "warnings": ["Net liquidating value is not known yet."]}
@@ -258,20 +262,22 @@ def allocate(
     gross = lev * equity
     # The stress cap: a market fall hits the stock (never the box debt, which is fixed).
     loss_per_dollar = s["stress_drop"] * s["stress_beta"]
-    stress_equity = nlv - loss_per_dollar * max(gross, core_value)
+    stress_equity = nlv - loss_per_dollar * max(gross - leaps_exposure, core_value) - leaps_loss
     floor_note = None
     if pm:
         need = s["pm_floor"]
-        if gross and nlv - loss_per_dollar * gross < need:
-            cap_g = max((nlv - need) / loss_per_dollar, 0.0)
+        if gross and nlv - loss_per_dollar * (gross - leaps_exposure) - leaps_loss < need:
+            cap_g = max((nlv - need - leaps_loss) / loss_per_dollar + leaps_exposure, 0.0)
+            after = nlv - loss_per_dollar * (gross - leaps_exposure) - leaps_loss
             floor_note = (
-                f"A {s['stress_drop']:.0%} fall would take equity to "
-                f"{nlv - loss_per_dollar * gross:,.0f}, under the {need:,.0f} floor, so the stock "
-                f"target is cut to {cap_g:,.0f}."
+                f"A {s['stress_drop']:.0%} fall would take equity to {after:,.0f}, under the "
+                f"{need:,.0f} floor, so the stock target is cut to {cap_g:,.0f}."
             )
             warnings.append(floor_note)
             gross = min(gross, cap_g)
-            stress_equity = nlv - loss_per_dollar * max(gross, core_value)
+            stress_equity = (
+                nlv - loss_per_dollar * max(gross - leaps_exposure, core_value) - leaps_loss
+            )
         if nlv < need * (1 + s["pm_warning_buffer"]):
             warnings.append(
                 f"Net liq {nlv:,.0f} is within {s['pm_warning_buffer']:.0%} of the "
