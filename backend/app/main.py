@@ -237,6 +237,7 @@ class UniverseIn(BaseModel):
 class CikIn(BaseModel):
     symbol: str = Field(max_length=10)
     cik: int
+    earlier: list[int] = Field(default_factory=list, max_length=5)  # predecessors, oldest first
 
 
 class PauseIn(BaseModel):
@@ -2719,7 +2720,7 @@ def create_app(
 
     @app.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
     async def api_core_stocks_cik(body: CikIn):
-        await fundamentals.set_cik(body.symbol, body.cik)
+        await fundamentals.set_cik(body.symbol, body.cik, body.earlier)
         return await ranker.view()
 
     @app.get("/api/scanner", dependencies=[Depends(require_login)])

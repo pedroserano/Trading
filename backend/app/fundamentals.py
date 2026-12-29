@@ -56,6 +56,13 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
     "gross_profit": ("flow", ["GrossProfit"]),
     "operating_income": ("flow", ["OperatingIncomeLoss"]),
     "net_income": ("flow", ["NetIncomeLoss", "ProfitLoss"]),
+    "pretax_income": (
+        "flow",
+        [
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+        ],
+    ),
     "operating_cash_flow": (
         "flow",
         [
@@ -117,12 +124,16 @@ def _day(s: str) -> date:
 
 def reduce_facts(raw: dict) -> dict:
     """One value per fiscal year for each line item, from a company-facts file:
-    {"name": ..., "items": {item: {"2023": value, ...}}}. Annual reports (form 10-K, fiscal
-    year period) only; where a year was filed twice, the latest filing wins."""
+    {"name", "items": {item: {"2023": value}}, "filed": {item: {"2023": "2024-02-01"}},
+    "flags": [...]}. Annual reports (form 10-K, fiscal year period) only; where a year was
+    filed twice, the latest filing wins and its date is kept. Flags say where the figures needed
+    a workaround (CORE-PLAN section 4)."""
     facts = (raw.get("facts") or {}).get("us-gaap") or {}
     items: dict[str, dict[str, float]] = {}
+    filed_on: dict[str, dict[str, str]] = {}
+    flags: list[str] = []
     for item, (kind, names) in CONCEPTS.items():
-        found: list[dict[str, float]] = []
+        found: list[tuple[dict[str, float], dict[str, str]]] = []
         for name in names:
             units = (facts.get(name) or {}).get("units") or {}
             rows = units.get("USD") or units.get("shares") or []
@@ -144,23 +155,59 @@ def reduce_facts(raw: dict) -> dict:
                 # Keyed by the year the fiscal year ends in (a late-January end counts as
                 # the year before).
                 out: dict[str, float] = {}
+                dates: dict[str, str] = {}
                 for e in sorted(best):
                     d = _day(e)
                     year = d.year - 1 if d.month == 1 or (d.month == 2 and d.day <= 7) else d.year
                     out[str(year)] = best[e][1]
-                found.append(out)
+                    dates[str(year)] = best[e][0]
+                found.append((out, dates))
         if not found:
             continue
         # The tag filed most recently wins (companies change tags); a year only an older tag
         # has fills in for flows (a balance's tags mean different things, so never mixed).
-        found.sort(key=lambda o: (max(o), len(o)), reverse=True)
-        merged = dict(found[0])
+        found.sort(key=lambda o: (max(o[0]), len(o[0])), reverse=True)
+        merged, dates = dict(found[0][0]), dict(found[0][1])
+        mixed = False
         if kind == "flow":
-            for other in found[1:]:
+            for other, other_dates in found[1:]:
                 for y, v in other.items():
-                    merged.setdefault(y, v)
-        items[item] = {y: merged[y] for y in sorted(merged)[-YEARS_KEPT:]}
-    return {"name": raw.get("entityName"), "items": items}
+                    if y not in merged:
+                        merged[y], dates[y] = v, other_dates[y]
+                        mixed = True
+        if mixed and item == "diluted_shares":
+            flags.append("mixed share tags")
+        keep = sorted(merged)[-YEARS_KEPT:]
+        items[item] = {y: merged[y] for y in keep}
+        filed_on[item] = {y: dates[y] for y in keep}
+    # No operating income line (oil producers and some others): EBIT is pre-tax income plus
+    # interest expense.
+    if "operating_income" not in items and "pretax_income" in items:
+        interest = items.get("interest_expense", {})
+        items["operating_income"] = {
+            y: v + abs(interest.get(y, 0.0)) for y, v in items["pretax_income"].items()
+        }
+        filed_on["operating_income"] = filed_on["pretax_income"]
+        flags.append("EBIT approximated")
+    return {"name": raw.get("entityName"), "items": items, "filed": filed_on, "flags": flags}
+
+
+def merge_registrants(parts: list[dict]) -> dict:
+    """Facts of a company and its predecessor registrants (oldest first) as one: a year in
+    several takes the newest registrant's figure."""
+    out = {"name": parts[-1].get("name"), "items": {}, "filed": {}, "flags": []}
+    for part in parts:
+        for key in ("items", "filed"):
+            for item, series in (part.get(key) or {}).items():
+                out[key].setdefault(item, {}).update(series)
+        out["flags"] += [f for f in part.get("flags", []) if f not in out["flags"]]
+    for item in out["items"]:
+        keep = sorted(out["items"][item])[-YEARS_KEPT:]
+        out["items"][item] = {y: out["items"][item][y] for y in keep}
+        out["filed"][item] = {y: out["filed"][item][y] for y in keep if y in out["filed"][item]}
+    if len(parts) > 1:
+        out["flags"].append("predecessor registrant merged")
+    return out
 
 
 def _series(f: dict, item: str) -> dict[str, float]:
@@ -284,6 +331,32 @@ def gross_margin_stability(f: dict, years: int = 5) -> float | None:
     return statistics.fmean(margins) / sd if sd > 1e-9 else 100.0
 
 
+def op_margin_stability(f: dict, years: int = 5) -> float | None:
+    """Mean over standard deviation of the operating margin: the stand-in for gross margin
+    stability where a company reports no cost of revenue."""
+    rev, op = _series(f, "revenue"), _series(f, "operating_income")
+    margins = [op[y] / rev[y] for y in sorted(set(rev) & set(op))[-years:] if rev[y] > 0]
+    if len(margins) < 3:
+        return None
+    sd = statistics.pstdev(margins)
+    return statistics.fmean(margins) / sd if sd > 1e-9 else 100.0
+
+
+def op_income_to_assets(f: dict) -> float | None:
+    """Operating income over total assets, latest year: the stand-in for gross profit over
+    assets."""
+    ys = _years(f, "operating_income", "assets")
+    return _series(f, "operating_income")[ys[-1]] / _series(f, "assets")[ys[-1]] if ys else None
+
+
+# Inputs every company needs for any score at all (CORE-PLAN section 4, rule 1).
+REQUIRED = ["revenue", "operating_cash_flow", "capex", "assets", "equity", "diluted_shares"]
+
+
+def missing_required(f: dict) -> list[str]:
+    return [n for n in REQUIRED if not _series(f, n)]
+
+
 def ratio_to_revenue(f: dict, item: str) -> float | None:
     """An expense over revenue, latest year both exist."""
     rev, num = _series(f, "revenue"), _series(f, item)
@@ -386,6 +459,16 @@ def parse_treasury(text: str) -> tuple[str, float] | None:
     return None if best is None else (best[0].isoformat(), best[1])
 
 
+# Registrants that changed: oldest first. SEC's ticker file points at the newest, whose history
+# starts at the reorganisation (ExxonMobil Holdings Corp became the public parent in 2026).
+PREDECESSORS = {"XOM": [34088, 2115436]}
+
+
+def _norm(symbol: str) -> str:
+    """A symbol as SEC's ticker list writes it (BRK-B)."""
+    return symbol.upper().replace("/", "-").replace(".", "-")
+
+
 def _page_title(resp: httpx.Response) -> str:
     """What SEC's refusal page says, as one short line (its HTML title)."""
     text = resp.text or ""
@@ -421,11 +504,8 @@ class Fundamentals:
             return await c.get(url, headers=headers)
 
     async def cik(self, symbol: str) -> int | None:
-        """A symbol's CIK: yours if entered, else from SEC's ticker list (read once a week)."""
-        symbol = symbol.upper().replace("/", "-").replace(".", "-")
-        manual = await self.store.get_setting(CIK_OVERRIDE_KEY) or {}
-        if symbol in manual:
-            return int(manual[symbol])
+        """A symbol's CIK from SEC's ticker list (read once a week)."""
+        symbol = _norm(symbol)
         cache = await self.store.get_setting(TICKERS_KEY) or {}
         if not cache.get("map") or self.clock() - cache.get("at", 0) > 7 * 24 * 3600:
             resp = await self._get(TICKERS_URL)
@@ -443,17 +523,27 @@ class Fundamentals:
             cache = {
                 "at": self.clock(),
                 "map": {
-                    v["ticker"].upper().replace(".", "-"): int(v["cik_str"])
-                    for v in data.values()
-                    if v.get("ticker")
+                    _norm(v["ticker"]): int(v["cik_str"]) for v in data.values() if v.get("ticker")
                 },
             }
             await self.store.set_setting(TICKERS_KEY, cache)
         return cache["map"].get(symbol)
 
-    async def set_cik(self, symbol: str, cik: int) -> None:
+    async def ciks(self, symbol: str) -> tuple[list[int], bool]:
+        """The registrants whose filings make up a symbol's history, oldest first, and whether
+        they were set by hand (or by the built-in table) rather than from SEC's ticker list."""
+        symbol = _norm(symbol)
         manual = await self.store.get_setting(CIK_OVERRIDE_KEY) or {}
-        manual[symbol.upper().replace(".", "-")] = int(cik)
+        chain = manual.get(symbol) or PREDECESSORS.get(symbol)
+        if chain:
+            return [int(c) for c in (chain if isinstance(chain, list) else [chain])], True
+        cik = await self.cik(symbol)
+        return ([] if cik is None else [cik]), False
+
+    async def set_cik(self, symbol: str, cik: int, earlier: list[int] | None = None) -> None:
+        """Pins a symbol's registrants: any earlier ones (oldest first), then the current."""
+        manual = await self.store.get_setting(CIK_OVERRIDE_KEY) or {}
+        manual[_norm(symbol)] = [int(c) for c in (earlier or [])] + [int(cik)]
         await self.store.set_setting(CIK_OVERRIDE_KEY, manual)
 
     async def facts(self, symbol: str, force: bool = False) -> dict | None:
@@ -463,20 +553,29 @@ class Fundamentals:
         cached = await self.store.get_setting(key)
         if cached and not force and self.clock() - cached.get("at", 0) < FACTS_MAX_AGE_S:
             return cached
-        cik = await self.cik(symbol)
-        if cik is None:
+        ciks, pinned = await self.ciks(symbol)
+        if not ciks:
             return None
-        resp = await self._get(FACTS_URL.format(cik=cik))
-        if resp.status_code == 404:
+        parts = []
+        for cik in ciks:
+            resp = await self._get(FACTS_URL.format(cik=cik))
+            if resp.status_code == 404:
+                continue
+            if resp.status_code >= 300:
+                if cached:
+                    return cached  # the old figures beat none
+                raise RuntimeError(
+                    f"SEC company facts for {symbol}: HTTP {resp.status_code} "
+                    f"({_page_title(resp)}); {agent_state()}"
+                )
+            parts.append(reduce_facts(resp.json()))
+        if not parts:
             return None
-        if resp.status_code >= 300:
-            if cached:
-                return cached  # the old figures beat none
-            raise RuntimeError(
-                f"SEC company facts for {symbol}: HTTP {resp.status_code} "
-                f"({_page_title(resp)}); {agent_state()}"
-            )
-        out = {**reduce_facts(resp.json()), "at": self.clock(), "cik": cik}
+        merged = merge_registrants(parts) if len(parts) > 1 else parts[0]
+        known = len(free_cash_flow(merged))
+        if not pinned and known < 10:
+            merged["flags"].append("possible successor registrant, check the predecessor CIK")
+        out = {**merged, "at": self.clock(), "cik": ciks[-1]}
         await self.store.set_setting(key, out)
         return out
 

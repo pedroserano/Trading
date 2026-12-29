@@ -173,3 +173,34 @@ async def test_a_run_stops_at_once_when_sec_refuses_its_ticker_list():
     await ranker.task
     assert Refused.calls == 1
     assert "HTTP 403" in (await ranker.view())["error"]
+
+
+def test_no_gross_profit_uses_operating_figures_and_skips_the_brand_test_with_flags():
+    raw = company()
+    raw["facts"]["us-gaap"].pop("CostOfRevenue")
+    row = {
+        "symbol": "NOGP",
+        "name": "x",
+        "sector": "Industrials",
+        "facts": F.reduce_facts(raw),
+        "price": 50.0,
+        "risk": {"beta": 0.8, "vol": 0.2, "down_capture": 0.8},
+    }
+    out = B.rank([row], 0.04)
+    assert out["ranked"], out["excluded"]
+    got = out["ranked"][0]
+    assert "no gross profit: operating margin used" in got["flags"]
+    assert got["metrics"]["brand"] is None
+    assert got["metrics"]["gp_assets"] == pytest.approx(300 / 1500)
+
+
+def test_a_pillar_needs_two_metrics_and_missing_inputs_are_insufficient_data():
+    one = stock("ONE", risk={"beta": 0.8, "vol": None, "down_capture": None})
+    two = stock("TWO", risk={"beta": 0.8, "vol": 0.2, "down_capture": None})
+    out = B.rank([one, two], 0.04)
+    assert [x["symbol"] for x in out["ranked"]] == ["TWO"]
+    raw = company()
+    raw["facts"]["us-gaap"].pop("Assets")
+    bare = {**stock("BARE"), "facts": F.reduce_facts(raw)}
+    reason = B.rank([bare], 0.04)["excluded"][0]["reasons"][0]
+    assert reason == "Insufficient data: no assets"

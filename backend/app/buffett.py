@@ -123,19 +123,37 @@ METRIC_NAMES = {
 }
 
 
-def metric_values(f: dict, price: float | None, risk: dict) -> dict:
-    """Every metric for one company (None where the figures are missing)."""
+def metric_values(f: dict, price: float | None, risk: dict) -> tuple[dict, list[str]]:
+    """Every metric for one company (None where the figures are missing), and flags for each
+    workaround used (CORE-PLAN section 4)."""
+    flags = list(f.get("flags") or [])
     gm = fm.gross_margin(f)
     sga = fm.ratio_to_revenue(f, "sga_expense")
     val = fm.valuation(f, price)
+    roic = fm.roic_average(f)
+    if roic is None:
+        flags.append("ROIC not meaningful")
+    gp_assets, stability = fm.gross_profit_to_assets(f), fm.gross_margin_stability(f)
+    if gm is None:
+        # No cost of revenue reported: operating figures stand in, and the brand test is skipped.
+        gp_assets, stability = fm.op_income_to_assets(f), fm.op_margin_stability(f)
+        flags.append("no gross profit: operating margin used")
+    rd = fm.ratio_to_revenue(f, "rd_expense")
+    if rd is None:
+        rd = 0.0
+        flags.append("R&D not reported")
+    if not fm._series(f, "interest_expense") and (
+        fm._series(f, "long_debt") or fm._series(f, "short_debt")
+    ):
+        flags.append("interest expense not tagged")
     return {
-        "roic": fm.roic_average(f),
-        "gp_assets": fm.gross_profit_to_assets(f),
+        "roic": roic,
+        "gp_assets": gp_assets,
         "accruals": fm.accruals_ratio(f),
-        "margin_stability": fm.gross_margin_stability(f),
-        "rd_rev": fm.ratio_to_revenue(f, "rd_expense") or 0.0,
+        "margin_stability": stability,
+        "rd_rev": rd,
         # The brand and customer-acquisition moat counts only on a gross margin over 40%.
-        "brand": (sga if sga is not None and gm is not None and gm > 0.40 else 0.0),
+        "brand": (None if gm is None else (sga if sga is not None and gm > 0.40 else 0.0)),
         "asset_light": fm.asset_light(f),
         "beta": risk.get("beta"),
         "vol": risk.get("vol"),
@@ -143,7 +161,7 @@ def metric_values(f: dict, price: float | None, risk: dict) -> dict:
         "adj_fcf_yield": val["adj_fcf_yield"],
         "ebit_ev": val["ebit_ev"],
         "fcf_yield": val["fcf_yield"],
-    }
+    }, flags
 
 
 Z_CLIP = 3.0
@@ -193,12 +211,22 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
                 {**base, "reasons": [r.get("note") or "No SEC filings found for this symbol"]}
             )
             continue
+        gaps = fm.missing_required(f)
+        if gaps:
+            excluded.append(
+                {
+                    **base,
+                    "reasons": [f"Insufficient data: no {', '.join(gaps)}"],
+                    "flags": f.get("flags"),
+                }
+            )
+            continue
         why = fm.exclusions(f)
         if why:
             excluded.append({**base, "reasons": why})
             continue
-        m = metric_values(f, r.get("price"), r.get("risk") or {})
-        pool.append({**base, "price": r.get("price"), "metrics": m})
+        m, flags = metric_values(f, r.get("price"), r.get("risk") or {})
+        pool.append({**base, "price": r.get("price"), "metrics": m, "flags": flags})
     by_sector: dict[str, list[dict]] = {}
     for p in pool:
         by_sector.setdefault(p["sector"] or "Unknown", []).append(p)
@@ -215,8 +243,8 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
             pillars: dict[str, float | None] = {}
             for pillar, metrics in METRICS.items():
                 got = [pcts[p["symbol"]][k] for k, _ in metrics if pcts[p["symbol"]][k] is not None]
-                # A pillar needs more than half its metrics, or the stock is not rated.
-                pillars[pillar] = statistics.fmean(got) if len(got) * 2 > len(metrics) else None
+                # A pillar needs at least two of its metrics, or the stock is not rated.
+                pillars[pillar] = statistics.fmean(got) if len(got) >= 2 else None
             if any(v is None for v in pillars.values()):
                 missing = [PILLAR_NAMES[k] for k, v in pillars.items() if v is None]
                 excluded.append(
@@ -239,6 +267,7 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
                     "pillars": {k: round(v, 1) for k, v in pillars.items()},
                     "metrics": {k: p["metrics"].get(k) for k in p["metrics"]},
                     "ranked_against": "all stocks" if wide else sector,
+                    "flags": p["flags"],
                 }
             )
     ranked.sort(key=lambda x: (-x["score"], x["symbol"]))

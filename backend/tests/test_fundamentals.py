@@ -176,3 +176,86 @@ async def test_treasury_is_cached_and_keeps_the_old_value_if_the_read_fails():
     state["ok"] = False
     now[0] += F.TREASURY_MAX_AGE_S + 1
     assert (await fund.treasury_10y())["yield"] == pytest.approx(0.0504)
+
+
+def test_no_operating_income_line_uses_pretax_income_plus_interest_and_says_so():
+    raw = company()
+    us = raw["facts"]["us-gaap"]
+    us.pop("OperatingIncomeLoss")
+    us.update(
+        flow(
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+            {y: 290.0 for y in YEARS},
+        )
+    )
+    f = F.reduce_facts(raw)
+    assert f["items"]["operating_income"]["2024"] == pytest.approx(290 + 10 * (1 + 9 * 0.05))
+    assert "EBIT approximated" in f["flags"]
+
+
+def test_mixed_share_tags_are_flagged_and_filing_dates_kept():
+    raw = company()
+    us = raw["facts"]["us-gaap"]
+    us.update(
+        flow("WeightedAverageNumberOfSharesOutstandingBasic", {y: 7.0 for y in range(2014, 2015)})
+    )
+    f = F.reduce_facts(raw)
+    assert f["items"]["diluted_shares"]["2014"] == 7.0
+    assert "mixed share tags" in f["flags"]
+    assert f["filed"]["revenue"]["2024"] == "2025-02-01"
+
+
+def test_predecessor_registrants_merge_with_the_newest_winning_a_shared_year():
+    old = F.reduce_facts(company())
+    new_raw = company()
+    new_raw["facts"]["us-gaap"].update(flow("Revenues", {2024: 5.0}))
+    new = F.reduce_facts({**new_raw, "entityName": "Acme Holdings"})
+    for key in list(new["items"]):
+        if key != "revenue":
+            new["items"].pop(key)
+    new["items"]["revenue"] = {"2024": 5.0}
+    merged = F.merge_registrants([old, new])
+    assert merged["name"] == "Acme Holdings" and merged["items"]["revenue"]["2024"] == 5.0
+    assert merged["items"]["revenue"]["2016"] == old["items"]["revenue"]["2016"]
+    assert "predecessor registrant merged" in merged["flags"]
+
+
+@pytest.mark.anyio
+async def test_a_pinned_chain_fetches_each_registrant_and_a_thin_history_is_flagged():
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(str(req.url))
+        if "company_tickers" in str(req.url):
+            return httpx.Response(200, json={"0": {"cik_str": 9, "ticker": "THIN", "title": "x"}})
+        thin = company()
+        for k in list(thin["facts"]["us-gaap"]):
+            for r in thin["facts"]["us-gaap"][k]["units"]["USD"]:
+                r["end"] = r["end"] if r["end"] >= "2022" else "1900-01-01"
+        return httpx.Response(200, json=thin if "CIK0000000009" in str(req.url) else company())
+
+    fund = F.Fundamentals(Mem(), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    thin = await fund.facts("THIN")
+    assert "possible successor registrant, check the predecessor CIK" in thin["flags"]
+    await fund.set_cik("PIN", 20, earlier=[10])
+    pinned = await fund.facts("PIN")
+    assert [u for u in seen if "CIK00000000" in u][-2:] == [
+        "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000010.json",
+        "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000020.json",
+    ]
+    assert "predecessor registrant merged" in pinned["flags"]
+    assert not any("possible successor" in x for x in pinned["flags"])
+    xom, pinned_flag = await fund.ciks("XOM")
+    assert xom == [34088, 2115436] and pinned_flag is True
+
+
+def test_required_inputs_and_the_operating_stand_ins():
+    raw = company()
+    raw["facts"]["us-gaap"].pop("CostOfRevenue")
+    f = F.reduce_facts(raw)
+    assert F.missing_required(f) == []
+    assert F.gross_margin(f) is None
+    assert F.op_income_to_assets(f) == pytest.approx(300 / 1500)
+    assert F.op_margin_stability(f) == 100.0
+    raw["facts"]["us-gaap"].pop("Assets")
+    assert F.missing_required(F.reduce_facts(raw)) == ["assets"]
