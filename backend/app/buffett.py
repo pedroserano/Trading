@@ -13,8 +13,11 @@ How a stock is ranked:
    (clipped at 3, scaled 0 to 100 with 50 average, so a sector is never crowded out): Quality
    35%, Intangible moat 25%, Low risk 20%, Valuation 20%. A sector with fewer than MIN_SECTOR
    passing stocks is ranked against all of them instead, and says so.
-3. The top GATE_TOP by composite then face the gatekeeper: free cash flow yield at least the
-   10-year Treasury yield plus 1.5 points. The moat judgement is yours and is not scored.
+3. Price: every stock is checked for a free cash flow yield (through the cycle) of at least the
+   10-year Treasury yield plus 1.5 points. Only the best by composite (the top GATE_TOP, or the
+   top tenth of a small universe, at least one) can become a candidate, and only if they pass the
+   price check: a cheap price never rescues a business that is not among them. The moat judgement
+   is yours and is not scored.
 
 Financial companies and utilities need other measures (capital ratios, regulated returns), so
 they are listed as not scored rather than judged by figures that do not fit them.
@@ -44,6 +47,7 @@ PILLAR_NAMES = {
 MIN_SECTOR = 5
 GATE_TOP = 30
 GATE_SPREAD = 0.015
+QUALITY_SHARE = 0.10  # of the ranked stocks, up to GATE_TOP
 # Nasdaq's name for banks and insurers, for a stock with no index sector. The universe drops
 # whole GICS sectors (your choice, Financials, Utilities and Real Estate by default) before
 # anything is fetched.
@@ -165,6 +169,7 @@ def metric_values(f: dict, price: float | None, risk: dict) -> tuple[dict, list[
         "adj_fcf_yield": val["adj_fcf_yield"],
         "ebit_ev": val["ebit_ev"],
         "fcf_yield": val["fcf_yield"],
+        "fcf_latest_yield": val.get("fcf_latest_yield"),
     }, flags
 
 
@@ -276,15 +281,19 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
             )
     ranked.sort(key=lambda x: (-x["score"], x["symbol"]))
     need = None if treasury is None else treasury + GATE_SPREAD
+    # Only the best of the pack can become candidates: the top 30, or the top tenth of a small
+    # universe (at least one). A cheap price never rescues a business that is not among them.
+    quality_set = min(GATE_TOP, max(1, math.ceil(len(ranked) * QUALITY_SHARE)))
     for i, x in enumerate(ranked, 1):
         x["rank"] = i
         y = x["metrics"].get("fcf_yield")
-        if i > GATE_TOP:
-            x["gate"] = None
-        elif need is None or y is None:
-            x["gate"] = {"pass": None, "fcf_yield": y, "needed": need}
+        if need is None or y is None:
+            price_ok = None
         else:
-            x["gate"] = {"pass": y >= need, "fcf_yield": y, "needed": need}
+            price_ok = y >= need
+        x["gate"] = {"pass": price_ok, "fcf_yield": y, "needed": need}
+        x["top_quality"] = i <= quality_set
+        x["candidate"] = bool(x["top_quality"] and price_ok)
     excluded.sort(key=lambda x: x["symbol"])
     return {"ranked": ranked, "excluded": excluded}
 

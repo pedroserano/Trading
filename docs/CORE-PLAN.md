@@ -479,3 +479,10 @@ when a required input is missing, and a pillar needs at least two of its metrics
 GICS sectors read from Wikipedia once a week), add symbols by hand, and whole sectors (Financials,
 Utilities and Real Estate by default) are dropped before any SEC or Schwab request. Still open: the
 SIC cross-check, and the Holdings / Rebalance / How it works tabs.
+
+**Gate fix (from a six-stock test):** the gate only tested price, so AAPL and MSFT failed (dear)
+and MU passed (a peak year's free cash flow, and every stock in a small list faced the gate). Now
+(1) the free cash flow yield uses the lower of the latest year and the five-year average, (2) only
+the top 30 (or the top tenth of a small universe, at least one) by composite can be candidates,
+and a cheap price never rescues a stock outside them, (3) the page shows Price (cheap enough / too
+dear) and Verdict (Candidate / wait for the price / not top quality) separately.

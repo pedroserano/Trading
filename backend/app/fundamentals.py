@@ -382,6 +382,9 @@ def asset_light(f: dict) -> float | None:
     return _series(f, "revenue")[ys[-1]] / ppe if ppe > 0 else None
 
 
+NORMAL_YEARS = 5
+
+
 def valuation(f: dict, price: float | None) -> dict:
     """Yields at a price: free cash flow yield (on the market value), the R&D-adjusted yield
     and EBIT over enterprise value. The enterprise value is the diluted share count at the
@@ -397,8 +400,13 @@ def valuation(f: dict, price: float | None) -> dict:
         return out
     fy = sorted(fcf)[-1]
     out["ev"] = ev
-    out["fcf_yield"] = fcf[fy] / (price * sh[y])
-    out["adj_fcf_yield"] = (fcf[fy] + abs(_series(f, "rd_expense").get(fy, 0.0))) / ev
+    # Through the cycle: the lower of the latest year and the average of the last five, so a
+    # peak year (a memory maker's, a miner's) cannot make a stock look cheap.
+    recent = [fcf[k] for k in sorted(fcf)[-NORMAL_YEARS:]]
+    normal = min(fcf[fy], statistics.fmean(recent))
+    out["fcf_latest_yield"] = fcf[fy] / (price * sh[y])
+    out["fcf_yield"] = normal / (price * sh[y])
+    out["adj_fcf_yield"] = (normal + abs(_series(f, "rd_expense").get(fy, 0.0))) / ev
     op = _series(f, "operating_income")
     if fy in op:
         out["ebit_ev"] = op[fy] / ev

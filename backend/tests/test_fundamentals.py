@@ -95,7 +95,13 @@ def test_valuation_at_a_price():
     v = F.valuation(f, 50.0)
     g = 1 + 9 * 0.05
     shares = 100 - 9 * 0.5
-    assert v["fcf_yield"] == pytest.approx((280 - 60) * g / (50 * shares))
+    # Through the cycle: the average of the last five years (growing 5% a year here), not the
+    # latest year alone.
+    latest = (280 - 60) * g
+    average = sum((280 - 60) * (1 + k * 0.05) for k in range(5, 10)) / 5
+    assert v["fcf_latest_yield"] == pytest.approx(latest / (50 * shares))
+    assert v["fcf_yield"] == pytest.approx(average / (50 * shares))
+    assert v["fcf_yield"] < v["fcf_latest_yield"]
     assert v["adj_fcf_yield"] > v["fcf_yield"] and v["ebit_ev"] > 0
     assert F.valuation(f, None)["fcf_yield"] is None
 

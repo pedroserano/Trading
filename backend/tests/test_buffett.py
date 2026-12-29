@@ -206,3 +206,30 @@ def test_a_pillar_needs_two_metrics_and_missing_inputs_are_insufficient_data():
     bare = {**stock("BARE"), "facts": F.reduce_facts(raw)}
     reason = B.rank([bare], 0.04)["excluded"][0]["reasons"][0]
     assert reason == "Insufficient data: no assets"
+
+
+def test_only_the_best_of_the_pack_can_be_a_candidate_however_cheap_the_price():
+    best = stock("BEST", price=10.0)
+    weak = stock("WEAK", price=10.0, risk={"beta": 1.6, "vol": 0.6, "down_capture": 1.5})
+    dear = stock("DEAR", price=5000.0)
+    out = {x["symbol"]: x for x in B.rank([best, weak, dear], 0.04)["ranked"]}
+    assert out["WEAK"]["gate"]["pass"] is True  # cheap enough ...
+    assert out["WEAK"]["top_quality"] is False and out["WEAK"]["candidate"] is False
+    assert out["BEST"]["candidate"] is True
+    assert out["DEAR"]["candidate"] is False
+
+
+def test_the_free_cash_flow_yield_looks_through_the_cycle():
+    raw = company()
+    fcf = F.free_cash_flow(F.reduce_facts(raw))
+    growing = F.valuation(F.reduce_facts(raw), 50.0)
+    assert growing["fcf_yield"] < growing["fcf_latest_yield"]  # the average lags a growing year
+    # a peak last year: capex collapses so the latest free cash flow is far above the average
+    peak = company()
+    us = peak["facts"]["us-gaap"]
+    for r in us["PaymentsToAcquirePropertyPlantAndEquipment"]["units"]["USD"]:
+        if r["end"].startswith(str(max(fcf))):
+            r["val"] = 0.0
+    f = F.reduce_facts(peak)
+    v = F.valuation(f, 50.0)
+    assert v["fcf_latest_yield"] > v["fcf_yield"] > 0

@@ -20,6 +20,8 @@ interface Ranked {
   metrics: Record<string, number | null>;
   ranked_against: string;
   gate: Gate | null;
+  top_quality: boolean;
+  candidate: boolean;
 }
 interface Excluded {
   symbol: string;
@@ -120,7 +122,7 @@ export default function CoreStocks() {
       <h2>Core stocks</h2>
       <p className="sub">
         The Buffett screen: stocks that pass the debt, cash flow and dilution checks are scored within their sector (z-scores, 50 is average) on
-        quality (35%), intangible moat (25%), low risk (20%) and value (20%). The top 30 then need a free cash flow yield at
+        quality (35%), intangible moat (25%), low risk (20%) and value (20%). The best of them (the top 30, or the top tenth of a small list) become candidates only when the free cash flow yield, through the cycle, is at
         least 1.5 points over the 10-year Treasury. The moat itself is your call. This page only reads; it buys nothing.
       </p>
       <Sleeves />
@@ -208,7 +210,12 @@ export default function CoreStocks() {
                     </th>
                   ))}
                   <th title="Free cash flow over market value, at today's price">FCF yield</th>
-                  <th title="Top 30 only: the FCF yield must be at least the 10-year Treasury plus 1.5 points">Gate</th>
+                  <th title="Is the price low enough: free cash flow yield (through the cycle) at least the 10-year Treasury plus 1.5 points?">
+                    Price
+                  </th>
+                  <th title="A candidate is among the best by score AND passes the price test. Great business at a dear price: wait.">
+                    Verdict
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -237,13 +244,16 @@ export default function CoreStocks() {
                           : undefined
                       }
                     >
-                      {x.gate === null ? "" : x.gate.pass === null ? "?" : x.gate.pass ? "Pass" : "Below"}
+                      {x.gate == null || x.gate.pass === null ? "?" : x.gate.pass ? "Cheap enough" : "Too dear"}
+                    </td>
+                    <td className={x.candidate ? "pos" : ""}>
+                      {x.candidate ? "Candidate" : x.top_quality ? "Wait for the price" : "Not top quality"}
                     </td>
                   </tr>
                 ))}
                 {!r.ranked.length ? (
                   <tr>
-                    <td colSpan={9} className="l dim-text">
+                    <td colSpan={10} className="l dim-text">
                       Nothing ranked yet. See why below.
                     </td>
                   </tr>
