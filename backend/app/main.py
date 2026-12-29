@@ -28,6 +28,7 @@ from markupsafe import Markup
 from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.sessions import SessionMiddleware
 
+from . import allocator as alloc_mod
 from . import (
     apikeys,
     combined,
@@ -2664,6 +2665,57 @@ def create_app(
     async def api_core_stocks_run():
         ranker.start()
         return await ranker.view()
+
+    async def core_allocation(account: str) -> dict:
+        """The sleeves and Core's targets for an account, and its settings."""
+        pf = portfolios[account]
+        snap = pf.snapshot or {}
+        acct = snap.get("account") or {}
+        margin = acct.get("margin_type") or "reg_t"
+        saved = (await store.get_setting(alloc_mod.KEY) or {}).get(account)
+        st = alloc_mod.merged(saved, margin)
+        prices = {u["symbol"]: u.get("price") for u in snap.get("underlyings", [])}
+        held = sum(
+            (prices.get(sym) or 0.0) * n for sym, n in (getattr(pf, "core", {}) or {}).items()
+        )
+        out = alloc_mod.allocate(
+            acct.get("net_liq"),
+            alloc_mod.options_bp(snap),
+            (snap.get("market") or {}).get("vix"),
+            st,
+            margin,
+            held,
+        )
+        return {
+            "account": account,
+            "margin_type": margin,
+            "settings": st,
+            "fields": [
+                {"key": k, "label": lb, "low": lo, "high": hi, "kind": kd, "unit": un, "note": nt}
+                for k, lb, lo, hi, kd, un, nt in alloc_mod.FIELDS
+            ],
+            "allocation": out,
+        }
+
+    @app.get("/api/core-stocks/allocation", dependencies=[Depends(require_login)])
+    async def api_core_allocation(account: Acct = "sim"):
+        known(account)
+        return await core_allocation(account)
+
+    @app.post("/api/core-stocks/settings", dependencies=[Depends(require_login)])
+    async def api_core_settings(body: dict, account: Acct = "sim"):
+        known(account)
+        margin = ((portfolios[account].snapshot or {}).get("account") or {}).get(
+            "margin_type"
+        ) or "reg_t"
+        try:
+            clean_in = alloc_mod.validate(body, margin)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        everyone = dict(await store.get_setting(alloc_mod.KEY) or {})
+        everyone[account] = {**(everyone.get(account) or {}), **clean_in}
+        await store.set_setting(alloc_mod.KEY, everyone)
+        return await core_allocation(account)
 
     @app.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
     async def api_core_stocks_cik(body: CikIn):

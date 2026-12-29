@@ -1044,3 +1044,12 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .core-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
 .core-stocks details { margin: 10px 0; }
 .core-stocks textarea { display: block; width: 100%; margin: 8px 0; }
+.sleeves { margin: 14px 0; }
+.sleeve-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); margin: 8px 0; }
+.sleeve-bar span { display: block; height: 100%; }
+.s-reserve { background: #8b949e; }
+.s-options { background: #58a6ff; }
+.s-core { background: #3fb950; }
+.core-settings .settings-fields td { padding: 6px 8px; vertical-align: top; }
+.core-settings input[type=number] { width: 8em; }
+.wrap-ok { white-space: normal; min-width: 14em; }

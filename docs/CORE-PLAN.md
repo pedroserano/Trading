@@ -457,3 +457,15 @@ Departures to resolve, in the order they matter:
    Phase 0, the 1-lot box measurement, is still the first gate for any leverage work.
 7. An earlier, simpler note proposed a fixed 60% Core share. Superseded by section 5.1: Core
    gets what is left after Reserve, the Options sleeve and the box requirement.
+
+**Phase 1 (allocator), built:** `backend/app/allocator.py` works out Reserve, Options (open
+options buying power plus the larger of the minimum room and the room under the VIX ceiling),
+the box requirement (zero and off until measured), Core equity E, the gross stock target G = L x
+E, the financing needed, per-name dollar bands and caps in net-liq terms, the modelled stress
+equity and the portfolio margin floor cut. Per-account settings live in Settings, Core stocks;
+the figures show on the Core page under Sleeves. It is read only: no guard hook exists yet
+because no Core buy exists yet (the hook lands with phase 5), so options behave exactly as
+before. Defaults that are the app's own choices: reserve 15% (Reg T) or 5% (PM), least options
+room 10% of net liq, stress beta 0.75. Open: the plan's Reg T and PM leverage caps are applied
+(1.25x with LEAPS, 1.50x only once a box is measured and allowed), but LEAPS sizing itself waits
+for phase 7.

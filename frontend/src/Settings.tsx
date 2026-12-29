@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CoreSettingsTab } from "./CoreSleeves";
 import { QuotesTab } from "./Quotes";
 
 /**
@@ -11,6 +12,7 @@ import { QuotesTab } from "./Quotes";
 
 type Tab = { key: string; label: string };
 const QUOTES_TAB: Tab = { key: "quotes", label: "Quotes" };
+const CORE_TAB: Tab = { key: "core", label: "Core stocks" };
 
 function inputs(root: ParentNode): (HTMLInputElement | HTMLSelectElement)[] {
   return Array.from(root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-default]"));
@@ -82,8 +84,12 @@ export default function Settings({ section }: { section: string | null }) {
     if (!html || !el) return;
     const panels = Array.from(el.querySelectorAll<HTMLElement>(".tab-panel"));
     // Quotes is the app's own tab, after the server's.
-    setTabs([...panels.map((p) => ({ key: p.dataset.tab ?? "", label: p.dataset.label ?? "" })), QUOTES_TAB]);
+    setTabs([...panels.map((p) => ({ key: p.dataset.tab ?? "", label: p.dataset.label ?? "" })), CORE_TAB, QUOTES_TAB]);
     let pick = panels[0]?.dataset.tab ?? null;
+    if (section === CORE_TAB.key) {
+      setActive(CORE_TAB.key);
+      return;
+    }
     if (section === QUOTES_TAB.key) {
       setActive(QUOTES_TAB.key);
       markChanged(el);
@@ -245,6 +251,7 @@ export default function Settings({ section }: { section: string | null }) {
           ))}
         </div>
       ) : null}
+      {active === CORE_TAB.key ? <CoreSettingsTab /> : null}
       {active === QUOTES_TAB.key ? <QuotesTab /> : null}
       {/* Server-rendered by this app with every value escaped. */}
       <div className="settings-page" ref={page} dangerouslySetInnerHTML={{ __html: html }} />

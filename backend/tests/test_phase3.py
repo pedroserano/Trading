@@ -1469,3 +1469,16 @@ def test_core_stock_universe_is_saved_and_listed(client):
     assert out["universe"] == ["AAPL", "MSFT"] and out["result"] is None
     assert client.get("/api/core-stocks").json()["universe"] == ["AAPL", "MSFT"]
     assert client.post("/api/core-stocks/cik", json={"symbol": "x", "cik": 5}).status_code == 200
+
+
+def test_core_allocation_and_its_settings(client):
+    out = client.get("/api/core-stocks/allocation?account=sim").json()
+    assert out["settings"]["enabled"] is False  # no snapshot yet: the sleeves wait for net liq
+    assert out["allocation"]["ok"] is False and out["allocation"]["warnings"]
+    assert any(f["key"] == "reserve_pct" for f in out["fields"])
+    saved = client.post("/api/core-stocks/settings?account=sim", json={"reserve_pct": 0.2}).json()
+    assert saved["settings"]["reserve_pct"] == 0.2
+    bad = client.post("/api/core-stocks/settings?account=sim", json={"leverage_target": 9})
+    assert bad.status_code == 400 and "Leverage target" in bad.json()["detail"]
+    box = client.post("/api/core-stocks/settings?account=sim", json={"box_enabled": True})
+    assert box.status_code == 400

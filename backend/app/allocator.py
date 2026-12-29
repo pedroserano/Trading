@@ -1,0 +1,265 @@
+"""The capital allocator for the core stock lens (docs/CORE-PLAN.md section 5).
+
+One pool of money, three sleeves. Reserve (T-bills or a money fund) is a share of net liq.
+Options keeps the buying power its open trades hold plus room for new ones. Whatever is left is
+Core's base equity E; with a leverage target L, Core's gross stock target is G = L x E.
+
+This module only works the numbers out and warns. It places nothing and changes no options rule:
+until Core buys exist, it is a read-only view. Every figure marked "modelled" is the app's own
+estimate, never a broker requirement; where the plan says Schwab's number is needed (a box
+spread's buying power), the allocator treats it as unknown and keeps boxes off.
+"""
+
+from . import analytics
+
+KEY = "core_settings"  # {account key: {field: value}}
+
+# Defaults that are the app's own choices (marked in CORE-PLAN.md section 11), by margin type.
+MARGIN_DEFAULTS = {
+    "reg_t": {"reserve_pct": 0.15, "max_leverage": 1.25},
+    "pm": {"reserve_pct": 0.05, "max_leverage": 1.50},
+}
+DEFAULTS = {
+    "enabled": False,  # nothing in the Core lens acts until this is on
+    "leverage_target": 1.0,
+    "min_options_reserve_pct": 0.10,  # least options headroom, share of net liq
+    "pm_floor": 150000.0,  # equity floor under portfolio margin (Schwab keeps PM at 100,000)
+    "pm_warning_buffer": 0.10,  # warn when stress equity is within this share of the floor
+    "name_no_buy_pct": 0.10,  # no new buying in a name above this share of net liq
+    "name_hard_pct": 0.15,  # a name above this share of net liq is proposed for trimming
+    "stress_drop": 0.40,  # the market fall modelled
+    "stress_beta": 0.75,  # how much of it the core stocks take (low-beta stocks)
+    "names_min": 15,
+    "names_max": 20,
+    "box_enabled": False,  # portfolio margin only; stays off until a requirement is measured
+    "box_requirement": None,  # buying power a box takes, dollars, once measured (phase 0)
+}
+
+# (key, label, low, high, kind, unit, note)
+FIELDS = [
+    ("reserve_pct", "Reserve (T-bills or money fund)", 0.0, 0.5, "percent", "% of net liq", ""),
+    (
+        "leverage_target",
+        "Leverage target",
+        1.0,
+        1.5,
+        "float",
+        "× equity",
+        "Gross stock exposure over Core's base equity. 1.0 is no leverage.",
+    ),
+    (
+        "min_options_reserve_pct",
+        "Least room kept for options",
+        0.0,
+        0.8,
+        "percent",
+        "% of net liq",
+        "Core never takes the buying power options may need; the larger of this and the room "
+        "under the VIX ceiling is kept.",
+    ),
+    (
+        "pm_floor",
+        "Portfolio margin equity floor",
+        100000.0,
+        10000000.0,
+        "float",
+        "$",
+        "Schwab needs $100,000 to keep portfolio margin ($125,000 to open). Nothing that opens "
+        "risk is proposed if modelled stress equity would fall below this.",
+    ),
+    (
+        "pm_warning_buffer",
+        "Warn when stress equity is within",
+        0.0,
+        1.0,
+        "percent",
+        "of the floor",
+        "",
+    ),
+    (
+        "name_no_buy_pct",
+        "No new buying in a name above",
+        0.01,
+        1.0,
+        "percent",
+        "% of net liq",
+        "Leverage magnifies concentration, and Schwab can call it the same day, so caps are in "
+        "net liq terms.",
+    ),
+    ("name_hard_pct", "Propose trimming a name above", 0.01, 1.0, "percent", "% of net liq", ""),
+    ("stress_drop", "Market fall to model", 0.05, 0.9, "percent", "%", ""),
+    ("stress_beta", "Core stocks' beta in that fall", 0.1, 2.0, "float", "", ""),
+    ("names_min", "Holdings, at least", 5, 40, "int", "names", ""),
+    ("names_max", "Holdings, at most", 5, 40, "int", "names", ""),
+]
+
+
+def merged(saved: dict | None, margin_type: str) -> dict:
+    """The settings: the margin type's defaults, the common ones, then what was saved."""
+    out = {**DEFAULTS, **MARGIN_DEFAULTS.get(margin_type, MARGIN_DEFAULTS["reg_t"])}
+    out.update({k: v for k, v in (saved or {}).items() if k in out})
+    return out
+
+
+def validate(form: dict, margin_type: str) -> dict:
+    """The saved form as settings; ValueError names the field that is wrong."""
+    out: dict = {}
+    for key, label, lo, hi, kind, _unit, _note in FIELDS:
+        if key not in form:
+            continue
+        try:
+            v = float(form[key])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"{label}: a number") from e
+        if not lo <= v <= hi:
+            raise ValueError(f"{label}: between {lo:g} and {hi:g}")
+        out[key] = int(v) if kind == "int" else v
+    for key in ("enabled", "box_enabled"):
+        if key in form:
+            out[key] = bool(form[key])
+    if "box_requirement" in form:
+        v = form["box_requirement"]
+        if v in (None, ""):
+            out["box_requirement"] = None
+        else:
+            try:
+                out["box_requirement"] = max(float(v), 0.0)
+            except (TypeError, ValueError) as e:
+                raise ValueError("Box requirement: a number of dollars") from e
+    if out.get("box_enabled") and margin_type != "pm":
+        raise ValueError("Box spreads: portfolio margin accounts only")
+    merged_now = {**DEFAULTS, **out}
+    if merged_now["names_min"] > merged_now["names_max"]:
+        raise ValueError("Holdings: the least cannot be over the most")
+    if merged_now["name_no_buy_pct"] > merged_now["name_hard_pct"]:
+        raise ValueError("Names: the no-buying limit cannot be over the trimming limit")
+    return out
+
+
+def options_bp(snap: dict) -> float:
+    """Buying power the open options trades hold (the Portfolio screen's own figure per trade);
+    trades of shares alone are left out. Modelled where the trade is undefined risk."""
+    from .portfolio_view import strategy_bp
+
+    total = 0.0
+    for u in snap.get("underlyings", []):
+        for st in u.get("strategies") or []:
+            if not any(x["kind"] == "OPTION" for x in st.get("legs") or []):
+                continue
+            total += strategy_bp(st, u.get("price")) or 0.0
+    return total
+
+
+def allocate(
+    nlv: float | None,
+    opt_bp: float,
+    vix: float | None,
+    s: dict,
+    margin_type: str,
+    core_value: float = 0.0,
+) -> dict:
+    """The sleeves and Core's targets. s: merged settings. core_value: what Core stock is held."""
+    warnings: list[str] = []
+    if not nlv or nlv <= 0:
+        return {"ok": False, "warnings": ["Net liquidating value is not known yet."]}
+    pm = margin_type == "pm"
+    reserve = s["reserve_pct"] * nlv
+    ceiling = analytics.bp_ceiling(vix, 0.5 if pm else 1.0)
+    ceiling_room = max(ceiling * nlv - opt_bp, 0.0) if ceiling is not None else 0.0
+    headroom = max(s["min_options_reserve_pct"] * nlv, ceiling_room)
+    options = opt_bp + headroom
+    box_on = bool(pm and s["box_enabled"] and s["box_requirement"] is not None)
+    box_req = float(s["box_requirement"]) if box_on else 0.0
+    if pm and s["box_enabled"] and s["box_requirement"] is None:
+        warnings.append(
+            "Box spreads are switched on, but the buying power a box takes has not been measured "
+            "(CORE-PLAN phase 0), so none are used."
+        )
+    equity = nlv - reserve - options - box_req
+    if equity <= 0:
+        warnings.append("Reserve and options leave nothing for Core stock.")
+        equity = 0.0
+    cap = s["max_leverage"] if (not pm or box_on) else min(s["max_leverage"], 1.25)
+    lev = min(s["leverage_target"], cap)
+    if s["leverage_target"] > cap + 1e-9:
+        warnings.append(
+            f"Leverage target {s['leverage_target']:.2f}× is over what this account can use "
+            f"({cap:.2f}×: "
+            + ("deep in-the-money LEAPS only" if not box_on else "the cap")
+            + "); using the cap."
+        )
+    gross = lev * equity
+    # The stress cap: a market fall hits the stock (never the box debt, which is fixed).
+    loss_per_dollar = s["stress_drop"] * s["stress_beta"]
+    stress_equity = nlv - loss_per_dollar * max(gross, core_value)
+    floor_note = None
+    if pm:
+        need = s["pm_floor"]
+        if gross and nlv - loss_per_dollar * gross < need:
+            cap_g = max((nlv - need) / loss_per_dollar, 0.0)
+            floor_note = (
+                f"A {s['stress_drop']:.0%} fall would take equity to "
+                f"{nlv - loss_per_dollar * gross:,.0f}, under the {need:,.0f} floor, so the stock "
+                f"target is cut to {cap_g:,.0f}."
+            )
+            warnings.append(floor_note)
+            gross = min(gross, cap_g)
+            stress_equity = nlv - loss_per_dollar * max(gross, core_value)
+        if nlv < need * (1 + s["pm_warning_buffer"]):
+            warnings.append(
+                f"Net liq {nlv:,.0f} is within {s['pm_warning_buffer']:.0%} of the "
+                f"{need:,.0f} portfolio margin floor: nothing that opens risk is proposed."
+            )
+        elif stress_equity < need * (1 + s["pm_warning_buffer"]):
+            warnings.append(
+                f"Modelled stress equity {stress_equity:,.0f} is close to the {need:,.0f} floor."
+            )
+    elif stress_equity <= 0:
+        warnings.append("Modelled stress equity is not positive; the stock target is too high.")
+    financing = max(gross - equity, 0.0)
+    n_lo, n_hi = s["names_min"], s["names_max"]
+    per_hi = gross / n_lo if n_lo else 0.0
+    per_lo = gross / n_hi if n_hi else 0.0
+    out = {
+        "ok": True,
+        "nlv": round(nlv, 2),
+        "sleeves": {
+            "reserve": round(reserve, 2),
+            "options_used": round(opt_bp, 2),
+            "options_headroom": round(headroom, 2),
+            "options": round(options, 2),
+            "box": round(box_req, 2),
+            "core_equity": round(equity, 2),
+        },
+        "shares_of_nlv": {
+            "reserve": round(reserve / nlv, 4),
+            "options": round(options / nlv, 4),
+            "box": round(box_req / nlv, 4),
+            "core": round(equity / nlv, 4),
+        },
+        "leverage": round(lev, 3),
+        "gross_target": round(gross, 2),
+        "financing": round(financing, 2),
+        "financing_by": (None if financing <= 0 else "box" if box_on else "LEAPS"),
+        "core_value": round(core_value, 2),
+        "buy_room": round(max(gross - core_value, 0.0), 2),
+        "per_name": {"low": round(per_lo, 2), "high": round(per_hi, 2)},
+        "name_limits": {
+            "no_buy": round(s["name_no_buy_pct"] * nlv, 2),
+            "trim": round(s["name_hard_pct"] * nlv, 2),
+        },
+        "stress": {
+            "drop": s["stress_drop"],
+            "equity": round(stress_equity, 2),
+            "floor": s["pm_floor"] if pm else None,
+            "cut_to_floor": floor_note is not None,
+        },
+        "vix_ceiling": ceiling,
+        "warnings": warnings,
+    }
+    if core_value > gross + 1e-9 and gross >= 0:
+        out["warnings"].append(
+            "Core stock held is above the target. A lower target never causes a sale; it only "
+            "stops new Core buying."
+        )
+    return out

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { getJson, postJson } from "./api";
 import { num, pct } from "./format";
+import { Sleeves } from "./CoreSleeves";
 import { usePolling } from "./usePolling";
 
 interface Gate {
@@ -87,6 +88,7 @@ export default function CoreStocks() {
         quality (35%), intangible moat (25%), low risk (20%) and value (20%). The top 30 then need a free cash flow yield at
         least 1.5 points over the 10-year Treasury. The moat itself is your call. This page only reads; it buys nothing.
       </p>
+      <Sleeves />
       {error ? <div className="banner warn">{error}</div> : null}
       {view.error ? <div className="msg warn">The ranking stopped: {view.error}</div> : null}
       <div className="core-bar">
