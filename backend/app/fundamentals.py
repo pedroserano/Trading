@@ -19,7 +19,7 @@ import math
 import os
 import statistics
 import time
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 
@@ -38,7 +38,12 @@ CACHE_PREFIX = "fund2:"
 TICKERS_KEY = "fund_tickers"
 CIK_OVERRIDE_KEY = "fund_cik"
 TREASURY_KEY = "fund_treasury"
-FACTS_MAX_AGE_S = 90 * 24 * 3600  # re-read once a quarter
+FACTS_MAX_AGE_S = 90 * 24 * 3600  # entries saved before the next-filing rule: a quarter
+# Annual figures change only when a company files its next 10-K, about a year after the last.
+# A saved company is kept until just before then (11 months after its latest filing), then read
+# again; if nothing new has been filed, it is checked again a week later.
+NEXT_FILING_AFTER_S = 330 * 24 * 3600
+RECHECK_S = 7 * 24 * 3600
 TREASURY_MAX_AGE_S = 12 * 3600
 YEARS_KEPT = 11  # ten full years and the one in progress
 
@@ -696,12 +701,17 @@ class Fundamentals:
         await self.store.set_setting(CIK_OVERRIDE_KEY, manual)
 
     async def facts(self, symbol: str, force: bool = False) -> dict | None:
-        """The reduced facts for a symbol, from the cache when under a quarter old. None when
-        SEC has no company for the symbol (an ETF, a new listing)."""
+        """The reduced facts for a symbol, kept until the company's next annual report is due
+        (see NEXT_FILING_AFTER_S). None when SEC has no company for the symbol (an ETF, a new
+        listing)."""
         key = CACHE_PREFIX + symbol.upper()
         cached = await self.store.get_setting(key)
-        if cached and not force and self.clock() - cached.get("at", 0) < FACTS_MAX_AGE_S:
-            return cached
+        if cached and not force:
+            due = cached.get("recheck_at")
+            if due is None:
+                due = cached.get("at", 0) + FACTS_MAX_AGE_S
+            if self.clock() < due:
+                return cached
         ciks, pinned = await self.ciks(symbol)
         if not ciks:
             return None
@@ -724,7 +734,21 @@ class Fundamentals:
         known = len(free_cash_flow(merged))
         if not pinned and known < 10:
             merged["flags"].append("possible successor registrant, check the predecessor CIK")
-        out = {**merged, "at": self.clock(), "cik": ciks[-1]}
+        now = self.clock()
+        newest = max(
+            (d for series in merged["filed"].values() for d in series.values()), default=""
+        )
+        due = (
+            datetime.strptime(newest[:10], "%Y-%m-%d").replace(tzinfo=UTC).timestamp()
+            + NEXT_FILING_AFTER_S
+            if newest
+            else 0
+        )
+        if cached and newest and newest <= (cached.get("newest") or ""):
+            due = now + RECHECK_S  # nothing new filed yet: look again next week
+        if due <= now:
+            due = now + RECHECK_S
+        out = {**merged, "at": now, "cik": ciks[-1], "newest": newest, "recheck_at": due}
         await self.store.set_setting(key, out)
         return out
 

@@ -1,4 +1,5 @@
 import math
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -136,7 +137,8 @@ async def test_facts_are_fetched_once_cached_and_sent_with_a_declared_agent(monk
             return httpx.Response(200, json=company())
         return httpx.Response(404)
 
-    now = [1000.0]
+    day = 24 * 3600
+    now = [datetime(2025, 3, 1, tzinfo=UTC).timestamp()]  # a month after the 10-K was filed
     fund = F.Fundamentals(
         Mem(), httpx.AsyncClient(transport=httpx.MockTransport(handler)), lambda: now[0]
     )
@@ -145,9 +147,23 @@ async def test_facts_are_fetched_once_cached_and_sent_with_a_declared_agent(monk
     assert await fund.facts("ACME") == a and len(calls) == 2  # tickers + facts, then cached
     assert all(agent == "Test Agent test@example.invalid" for _, agent in calls)
     assert await fund.facts("NOPE") is None
-    now[0] += F.FACTS_MAX_AGE_S + 1
+
+    def reads():
+        return len([u for u, _ in calls if "companyfacts" in u])
+
+    now[0] += 200 * day
     await fund.facts("ACME")
-    assert len(calls) == 4  # the quarter passed: facts read again, ticker list still fresh
+    assert reads() == 1  # the company's figures are still kept
+    now[0] += 110 * day  # 340 days after the filing: the next 10-K may be out
+    await fund.facts("ACME")
+    assert reads() == 2  # facts read again
+    # Nothing new was filed (the same company file): looked at again a week later, not daily.
+    now[0] += 3 * day
+    await fund.facts("ACME")
+    assert reads() == 2
+    now[0] += 5 * day
+    await fund.facts("ACME")
+    assert reads() == 3
 
 
 @pytest.mark.anyio
