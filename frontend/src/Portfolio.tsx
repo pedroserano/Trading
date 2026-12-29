@@ -49,7 +49,13 @@ interface Rung {
 interface Week {
   week: string;
   label: string;
-  trades: { underlying: string; name: string; expiration: string; dte: number | null; crosses: string }[];
+  trades: {
+    underlying: string;
+    name: string;
+    expiration: string;
+    dte: number | null;
+    crosses: string;
+  }[];
 }
 interface PortfolioData {
   net_liq: number | null;
@@ -70,15 +76,32 @@ interface PortfolioData {
   manage_dte: number;
   underlyings: Row[];
   sectors: SectorRow[];
-  look_through?: { symbol: string; direct_bp: number; via_bp: number; total_pct: number | null; via: string[] }[];
+  look_through?: {
+    symbol: string;
+    direct_bp: number;
+    via_bp: number;
+    total_pct: number | null;
+    via: string[];
+  }[];
   look_through_as_of?: string;
   positions: Position[];
   ladder: Rung[];
   calendar: Week[];
 }
 
-function Bar({ value, max, warn }: { value: number | null; max: number; warn?: boolean }) {
-  const w = value === null || max <= 0 ? 0 : Math.min(100, (Math.abs(value) / max) * 100);
+function Bar({
+  value,
+  max,
+  warn,
+}: {
+  value: number | null;
+  max: number;
+  warn?: boolean;
+}) {
+  const w =
+    value === null || max <= 0
+      ? 0
+      : Math.min(100, (Math.abs(value) / max) * 100);
   return (
     <span className="meter wide">
       <span className={warn ? "over" : ""} style={{ width: `${w}%` }} />
@@ -86,7 +109,15 @@ function Bar({ value, max, warn }: { value: number | null; max: number; warn?: b
   );
 }
 
-function BandLine({ label, b, digits }: { label: string; b: Band | undefined; digits: number }) {
+function BandLine({
+  label,
+  b,
+  digits,
+}: {
+  label: string;
+  b: Band | undefined;
+  digits: number;
+}) {
   if (!b) return null;
   const out = b.state === "below" || b.state === "above";
   return (
@@ -111,28 +142,37 @@ export default function Portfolio() {
 
   const load = useCallback(
     async (current: () => boolean) => {
-    try {
-      const d = await getJson<PortfolioData>(`/api/portfolio?account=${account}`);
-      if (!current()) return;
-      setData(d);
-      setError(null);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  },
+      try {
+        const d = await getJson<PortfolioData>(
+          `/api/portfolio?account=${account}`,
+        );
+        if (!current()) return;
+        setData(d);
+        setError(null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
     [account],
   );
 
   useEffect(() => setData(null), [account]);
   usePolling(load, 10000);
 
-  if (error) return <div className="msg bad">Portfolio could not be loaded: {error}</div>;
+  if (error)
+    return (
+      <div className="msg bad">Portfolio could not be loaded: {error}</div>
+    );
   if (!data) return <div className="empty">Loading…</div>;
-  if (!data.underlyings.length) return <div className="empty">No open positions.</div>;
+  if (!data.underlyings.length)
+    return <div className="empty">No open positions.</div>;
 
   const maxBp = Math.max(0.0001, ...data.underlyings.map((r) => r.bp_pct ?? 0));
   const maxSec = Math.max(0.0001, ...data.sectors.map((s) => s.bp_pct ?? 0));
-  const maxDelta = Math.max(1, ...data.positions.map((p) => Math.abs(p.delta_bw ?? 0)));
+  const maxDelta = Math.max(
+    1,
+    ...data.positions.map((p) => Math.abs(p.delta_bw ?? 0)),
+  );
   const maxTheta = Math.max(1, ...data.ladder.map((r) => Math.abs(r.theta)));
 
   return (
@@ -141,7 +181,13 @@ export default function Portfolio() {
         <div className="stat">
           <div className="stat-label">BP used</div>
           <div className="stat-value">
-            <span className={(data.bp_used_pct ?? 0) > (data.bp_ceiling_pct ?? 1) ? "warn-text" : ""}>
+            <span
+              className={
+                (data.bp_used_pct ?? 0) > (data.bp_ceiling_pct ?? 1)
+                  ? "warn-text"
+                  : ""
+              }
+            >
               {pct(data.bp_used_pct)}
             </span>
             <span className="sub"> ceiling {pct(data.bp_ceiling_pct)}</span>
@@ -157,7 +203,9 @@ export default function Portfolio() {
             <span className="sub">
               {" "}
               cash {money(data.cash ?? 0)} + sweep {money(data.sweep ?? 0)}
-              {data.margin_balance ? ` · margin loan ${money(data.margin_balance)}` : ""}
+              {data.margin_balance
+                ? ` · margin loan ${money(data.margin_balance)}`
+                : ""}
             </span>
           </div>
         </div>
@@ -168,8 +216,13 @@ export default function Portfolio() {
           >
             <div className="stat-label">Defined risk</div>
             <div className="stat-value">
-              <span className={data.risk_mix.over ? "warn-text" : ""}>{pct(data.risk_mix.defined_share)}</span>
-              <span className="sub"> of short premium, at most {pct(data.risk_mix.max_defined_share)}</span>
+              <span className={data.risk_mix.over ? "warn-text" : ""}>
+                {pct(data.risk_mix.defined_share)}
+              </span>
+              <span className="sub">
+                {" "}
+                of short premium, at most {pct(data.risk_mix.max_defined_share)}
+              </span>
             </div>
           </div>
         ) : null}
@@ -196,7 +249,10 @@ export default function Portfolio() {
                 {data.underlyings.map((r) => (
                   <tr key={r.symbol}>
                     <td className="l">
-                      <a className="sym" href={`#/trade/${encodeURIComponent(r.symbol)}`}>
+                      <a
+                        className="sym"
+                        href={`#/trade/${encodeURIComponent(r.symbol)}`}
+                      >
                         {r.symbol}
                       </a>
                     </td>
@@ -206,7 +262,9 @@ export default function Portfolio() {
                       {pct(r.bp_pct, 1)}
                       <Bar value={r.bp_pct} max={maxBp} />
                     </td>
-                    <td className={tone(r.delta_bw)}>{signed(r.delta_bw, 0)}</td>
+                    <td className={tone(r.delta_bw)}>
+                      {signed(r.delta_bw, 0)}
+                    </td>
                     <td className={tone(r.theta)}>{signed(r.theta, 0)}</td>
                   </tr>
                 ))}
@@ -214,8 +272,9 @@ export default function Portfolio() {
             </table>
           </div>
           <p className="footnote">
-            Buying power is each trade's max loss when defined, otherwise the Reg T estimate;
-            Schwab's maintenance requirement in the header is the figure that counts.
+            Buying power is each trade's max loss when defined, otherwise the
+            Reg T estimate; Schwab's maintenance requirement in the header is
+            the figure that counts.
           </p>
         </section>
         <section>
@@ -239,7 +298,9 @@ export default function Portfolio() {
                       {pct(s.bp_pct, 1)}
                       <Bar value={s.bp_pct} max={maxSec} />
                     </td>
-                    <td className={tone(s.delta_bw)}>{signed(s.delta_bw, 0)}</td>
+                    <td className={tone(s.delta_bw)}>
+                      {signed(s.delta_bw, 0)}
+                    </td>
                     <td className={tone(s.theta)}>{signed(s.theta, 0)}</td>
                     <td className="l dim-text">{s.symbols.join(", ")}</td>
                   </tr>
@@ -301,7 +362,12 @@ export default function Portfolio() {
                   <tr key={`${p.trade_id ?? p.underlying}-${i}`}>
                     <td className="l">
                       {p.underlying} {p.name}
-                      {p.flags.length ? <span className="dim-text"> · {p.flags.join(", ")}</span> : null}
+                      {p.flags.length ? (
+                        <span className="dim-text">
+                          {" "}
+                          · {p.flags.join(", ")}
+                        </span>
+                      ) : null}
                     </td>
                     <td>{p.dte ?? ""}</td>
                     <td className={tone(p.delta_bw)}>
@@ -337,7 +403,15 @@ export default function Portfolio() {
                 {data.ladder.map((r) => (
                   <tr key={r.expiration}>
                     <td className="l">{shortDate(r.expiration)}</td>
-                    <td className={r.dte !== null && r.dte <= data.manage_dte ? "warn-text" : ""}>{r.dte ?? "–"}</td>
+                    <td
+                      className={
+                        r.dte !== null && r.dte <= data.manage_dte
+                          ? "warn-text"
+                          : ""
+                      }
+                    >
+                      {r.dte ?? "–"}
+                    </td>
                     <td>{r.trades}</td>
                     <td className={tone(r.theta)}>
                       {signed(r.theta, 1)}
@@ -360,14 +434,26 @@ export default function Portfolio() {
           {data.calendar
             .filter((w) => w.week !== "later" || w.trades.length)
             .map((w) => (
-              <div key={w.week} className={`week ${w.week === "now" && w.trades.length ? "due" : ""}`}>
+              <div
+                key={w.week}
+                className={`week ${w.week === "now" && w.trades.length ? "due" : ""}`}
+              >
                 <div className="week-label">
-                  {w.week === "now" || w.week === "later" ? w.label : `Week of ${shortDate(w.week)}`}
+                  {w.week === "now" || w.week === "later"
+                    ? w.label
+                    : `Week of ${shortDate(w.week)}`}
                 </div>
                 {w.trades.length ? (
                   w.trades.map((t, i) => (
-                    <div key={i} className="week-trade" title={`Reaches ${data.manage_dte} DTE on ${t.crosses}`}>
-                      {t.underlying} {t.name} <span className="dim-text">{shortDate(t.expiration)}</span>
+                    <div
+                      key={i}
+                      className="week-trade"
+                      title={`Reaches ${data.manage_dte} DTE on ${t.crosses}`}
+                    >
+                      {t.underlying} {t.name}{" "}
+                      <span className="dim-text">
+                        {shortDate(t.expiration)}
+                      </span>
                     </div>
                   ))
                 ) : (

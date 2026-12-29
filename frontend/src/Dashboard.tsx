@@ -1,4 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { getJson } from "./api";
 import { ViewContext } from "./context";
 import { pct, signed } from "./format";
@@ -63,13 +70,33 @@ interface DashData {
   findings: Finding[];
   mechanics: { followed: Stats; not_followed: Stats };
 }
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 const GAIN = "#4493f8";
 const LOSS = "#e5534b";
 
 function compact(v: number): string {
   const a = Math.abs(v);
-  const s = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(a / 1e3)}K` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}K` : a.toFixed(0);
+  const s =
+    a >= 1e6
+      ? `${(a / 1e6).toFixed(1)}M`
+      : a >= 1e4
+        ? `${Math.round(a / 1e3)}K`
+        : a >= 1e3
+          ? `${(a / 1e3).toFixed(1)}K`
+          : a.toFixed(0);
   return (v < 0 ? "−" : "") + s;
 }
 
@@ -85,7 +112,10 @@ export default function Dashboard({ tab }: { tab: Tab }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const q = account !== "sim" ? `account=${encodeURIComponent(account)}&futures=${futures}` : "account=sim";
+      const q =
+        account !== "sim"
+          ? `account=${encodeURIComponent(account)}&futures=${futures}`
+          : "account=sim";
       setData(await getJson<DashData>(`/api/dashboard?${q}`));
       setError(null);
     } catch (e) {
@@ -105,7 +135,12 @@ export default function Dashboard({ tab }: { tab: Tab }) {
         {account !== "sim" ? (
           <>
             <label className="check">
-              <input type="checkbox" checked={futures} onChange={(e) => setFutures(e.target.checked)} /> Include futures options in totals
+              <input
+                type="checkbox"
+                checked={futures}
+                onChange={(e) => setFutures(e.target.checked)}
+              />{" "}
+              Include futures options in totals
             </label>
           </>
         ) : (
@@ -115,7 +150,10 @@ export default function Dashboard({ tab }: { tab: Tab }) {
       </div>
       {error ? <div className="banner warn">{error}</div> : null}
       {data && data.prices_pending ? (
-        <div className="msg">Loading price history for the analysis: {data.prices_pending} symbols to go. VIX and underlying-move breakdowns fill in as it arrives.</div>
+        <div className="msg">
+          Loading price history for the analysis: {data.prices_pending} symbols
+          to go. VIX and underlying-move breakdowns fill in as it arrives.
+        </div>
       ) : null}
       {!data ? (
         <div className="empty">{loading ? "Loading…" : "No data."}</div>
@@ -142,8 +180,18 @@ function ExportForm({ account }: { account: string }) {
       }}
     >
       <span className="dim-text">Export in the spreadsheet's format</span>
-      <input type="date" value={start} onChange={(e) => setStart(e.target.value)} aria-label="From" />
-      <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="To" />
+      <input
+        type="date"
+        value={start}
+        onChange={(e) => setStart(e.target.value)}
+        aria-label="From"
+      />
+      <input
+        type="date"
+        value={end}
+        onChange={(e) => setEnd(e.target.value)}
+        aria-label="To"
+      />
       <button type="submit" className="small">
         Download .xlsx
       </button>
@@ -153,7 +201,15 @@ function ExportForm({ account }: { account: string }) {
 
 // Overview -----------------------------------------------------------------------------
 
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Tile({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+}) {
   return (
     <div className="tile">
       <div className="tile-label">{label}</div>
@@ -169,14 +225,30 @@ function Overview({ d }: { d: DashData }) {
   return (
     <>
       <div className="tiles">
-        <Tile label="Realized P/L" value={signed(o.total)} sub="as each leg closed" />
-        <Tile label="Closed trades" value={t.n.toLocaleString("en-US")} sub="counting rolls as one trade" />
+        <Tile
+          label="Realized P/L"
+          value={signed(o.total)}
+          sub="as each leg closed"
+        />
+        <Tile
+          label="Closed trades"
+          value={t.n.toLocaleString("en-US")}
+          sub="counting rolls as one trade"
+        />
         <Tile
           label="Win rate"
           value={pct(t.win_rate)}
-          sub={t.breakeven !== null && t.breakeven !== undefined ? `needs ${pct(t.breakeven)} to break even` : undefined}
+          sub={
+            t.breakeven !== null && t.breakeven !== undefined
+              ? `needs ${pct(t.breakeven)} to break even`
+              : undefined
+          }
         />
-        <Tile label="Average winner" value={signed(t.avg_win)} sub={`average loser ${signed(t.avg_loss)}`} />
+        <Tile
+          label="Average winner"
+          value={signed(t.avg_win)}
+          sub={`average loser ${signed(t.avg_loss)}`}
+        />
         <Tile label="P/L per day held" value={signed(t.per_day, 2)} />
       </div>
       <h3>Cumulative realized P/L</h3>
@@ -216,33 +288,59 @@ function CumulativeChart({ points }: { points: [string, number][] }) {
     const pad = (hi - lo) * 0.06 || 1;
     lo -= pad;
     hi += pad;
-    const sx = (v: number) => P.l + ((v - x0) / (x1 - x0 || 1)) * (W - P.l - P.r);
-    const sy = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
+    const sx = (v: number) =>
+      P.l + ((v - x0) / (x1 - x0 || 1)) * (W - P.l - P.r);
+    const sy = (v: number) =>
+      P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
     const step = niceStep((hi - lo) / 4);
     const ticks: number[] = [];
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
     const years: number[] = [];
-    for (let y = new Date(x0).getFullYear() + 1; y <= new Date(x1).getFullYear(); y++) years.push(y);
+    for (
+      let y = new Date(x0).getFullYear() + 1;
+      y <= new Date(x1).getFullYear();
+      y++
+    )
+      years.push(y);
     return { xs, ys, sx, sy, ticks, years };
   }, [points]);
-  if (!geo) return <div className="empty">Not enough closed trades to chart.</div>;
+  if (!geo)
+    return <div className="empty">Not enough closed trades to chart.</div>;
   const { xs, ys, sx, sy, ticks, years } = geo;
-  const line = xs.map((x, i) => `${i ? "L" : "M"}${sx(x).toFixed(1)},${sy(ys[i]).toFixed(1)}`).join("");
+  const line = xs
+    .map(
+      (x, i) => `${i ? "L" : "M"}${sx(x).toFixed(1)},${sy(ys[i]).toFixed(1)}`,
+    )
+    .join("");
   const area = `${line}L${sx(xs[xs.length - 1]).toFixed(1)},${sy(0).toFixed(1)}L${sx(xs[0]).toFixed(1)},${sy(0).toFixed(1)}Z`;
   const onMove = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
     let best = 0;
-    for (let i = 1; i < xs.length; i++) if (Math.abs(sx(xs[i]) - px) < Math.abs(sx(xs[best]) - px)) best = i;
+    for (let i = 1; i < xs.length; i++)
+      if (Math.abs(sx(xs[i]) - px) < Math.abs(sx(xs[best]) - px)) best = i;
     setHover(best);
   };
   const last = ys[ys.length - 1];
   return (
     <div className="chart cum">
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Cumulative realized P/L over time" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+      <svg
+        ref={ref}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label="Cumulative realized P/L over time"
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
+      >
         {ticks.map((v) => (
           <g key={v}>
-            <line x1={P.l} x2={W - P.r} y1={sy(v)} y2={sy(v)} className={v === 0 ? "zero" : "grid"} />
+            <line
+              x1={P.l}
+              x2={W - P.r}
+              y1={sy(v)}
+              y2={sy(v)}
+              className={v === 0 ? "zero" : "grid"}
+            />
             <text x={P.l - 6} y={sy(v) + 4} className="axis" textAnchor="end">
               {compact(v)}
             </text>
@@ -257,12 +355,39 @@ function CumulativeChart({ points }: { points: [string, number][] }) {
           );
         })}
         <path d={area} fill={last >= 0 ? GAIN : LOSS} opacity={0.1} />
-        <path d={line} fill="none" stroke={last >= 0 ? GAIN : LOSS} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={sx(xs[xs.length - 1])} cy={sy(last)} r={4} fill={last >= 0 ? GAIN : LOSS} stroke="var(--bg)" strokeWidth={2} />
+        <path
+          d={line}
+          fill="none"
+          stroke={last >= 0 ? GAIN : LOSS}
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        <circle
+          cx={sx(xs[xs.length - 1])}
+          cy={sy(last)}
+          r={4}
+          fill={last >= 0 ? GAIN : LOSS}
+          stroke="var(--bg)"
+          strokeWidth={2}
+        />
         {hover !== null ? (
           <g>
-            <line x1={sx(xs[hover])} x2={sx(xs[hover])} y1={P.t} y2={H - P.b} className="cross" />
-            <circle cx={sx(xs[hover])} cy={sy(ys[hover])} r={4} fill={ys[hover] >= 0 ? GAIN : LOSS} stroke="var(--bg)" strokeWidth={2} />
+            <line
+              x1={sx(xs[hover])}
+              x2={sx(xs[hover])}
+              y1={P.t}
+              y2={H - P.b}
+              className="cross"
+            />
+            <circle
+              cx={sx(xs[hover])}
+              cy={sy(ys[hover])}
+              r={4}
+              fill={ys[hover] >= 0 ? GAIN : LOSS}
+              stroke="var(--bg)"
+              strokeWidth={2}
+            />
           </g>
         ) : null}
       </svg>
@@ -270,7 +395,13 @@ function CumulativeChart({ points }: { points: [string, number][] }) {
         {hover !== null ? (
           <>
             <b>{signed(ys[hover])}</b>
-            <span>{new Date(xs[hover]).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+            <span>
+              {new Date(xs[hover]).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
+            </span>
           </>
         ) : (
           <span>
@@ -294,7 +425,11 @@ function cellStyle(v: number | undefined, max: number): React.CSSProperties {
   return { background: `rgba(${rgb},${(0.12 + 0.5 * a).toFixed(3)})` };
 }
 
-function MonthTable({ months }: { months: Record<string, Record<string, number>> }) {
+function MonthTable({
+  months,
+}: {
+  months: Record<string, Record<string, number>>;
+}) {
   const years = Object.keys(months).sort();
   const vals = years.flatMap((y) => Object.values(months[y]));
   const max = Math.max(1, ...vals.map(Math.abs));
@@ -317,7 +452,11 @@ function MonthTable({ months }: { months: Record<string, Record<string, number>>
               {years.map((y) => {
                 const v = months[y][String(i + 1)];
                 return (
-                  <td key={y} style={cellStyle(v, max)} title={v === undefined ? "" : `${m} ${y}: ${signed(v)}`}>
+                  <td
+                    key={y}
+                    style={cellStyle(v, max)}
+                    title={v === undefined ? "" : `${m} ${y}: ${signed(v)}`}
+                  >
                     {v === undefined ? "" : signed(v)}
                   </td>
                 );
@@ -327,7 +466,9 @@ function MonthTable({ months }: { months: Record<string, Record<string, number>>
           <tr className="total">
             <td className="l">Year</td>
             {years.map((y) => (
-              <td key={y}>{signed(Object.values(months[y]).reduce((a, b) => a + b, 0))}</td>
+              <td key={y}>
+                {signed(Object.values(months[y]).reduce((a, b) => a + b, 0))}
+              </td>
             ))}
           </tr>
         </tbody>
@@ -341,7 +482,12 @@ function BarList({ rows }: { rows: [string, number][] }) {
   return (
     <div className="barlist">
       {rows.map(([label, v]) => (
-        <div key={label} className="bar-row" tabIndex={0} title={`${label}: ${signed(v)}`}>
+        <div
+          key={label}
+          className="bar-row"
+          tabIndex={0}
+          title={`${label}: ${signed(v)}`}
+        >
           <span className="bar-label">{label}</span>
           <span className="bar-track">
             <span className="bar-mid" />
@@ -380,15 +526,29 @@ function StatsTable({ rows, label }: { rows: Bucket[]; label: string }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.bucket} className={r.n < 10 ? "thin" : ""} title={r.n < 10 ? "Fewer than 10 trades: too few to read much into" : ""}>
+            <tr
+              key={r.bucket}
+              className={r.n < 10 ? "thin" : ""}
+              title={
+                r.n < 10
+                  ? "Fewer than 10 trades: too few to read much into"
+                  : ""
+              }
+            >
               <td className="l">{r.bucket}</td>
               <td>{r.n}</td>
               <td
                 className={below(r) ? "warn-text" : ""}
-                title={r.breakeven !== null && r.breakeven !== undefined ? `With these average wins and losses, ${pct(r.breakeven)} is needed to break even` : undefined}
+                title={
+                  r.breakeven !== null && r.breakeven !== undefined
+                    ? `With these average wins and losses, ${pct(r.breakeven)} is needed to break even`
+                    : undefined
+                }
               >
                 {pct(r.win_rate)}
-                {r.breakeven !== null && r.breakeven !== undefined ? <span className="sub"> needs {pct(r.breakeven)}</span> : null}
+                {r.breakeven !== null && r.breakeven !== undefined ? (
+                  <span className="sub"> needs {pct(r.breakeven)}</span>
+                ) : null}
               </td>
               <td className="l avgbar">
                 <span className="mini-track">
@@ -398,7 +558,10 @@ function StatsTable({ rows, label }: { rows: Bucket[]; label: string }) {
                     style={{
                       background: (r.avg ?? 0) >= 0 ? GAIN : LOSS,
                       width: `${(Math.abs(r.avg ?? 0) / max) * 50}%`,
-                      left: (r.avg ?? 0) >= 0 ? "50%" : `${50 - (Math.abs(r.avg ?? 0) / max) * 50}%`,
+                      left:
+                        (r.avg ?? 0) >= 0
+                          ? "50%"
+                          : `${50 - (Math.abs(r.avg ?? 0) / max) * 50}%`,
                     }}
                   />
                 </span>
@@ -428,7 +591,9 @@ function TradesTable({ trades }: { trades: Trade[] }) {
             <th>DTE in</th>
             <th>Days</th>
             <th>Rolls</th>
-            <th title="Short strike's distance out of the money at entry">OTM in</th>
+            <th title="Short strike's distance out of the money at entry">
+              OTM in
+            </th>
             <th>VIX in</th>
             <th>Move</th>
             <th className="l">How it ended</th>
@@ -461,7 +626,12 @@ function TradesTable({ trades }: { trades: Trade[] }) {
 
 /** A win rate under what its own wins and losses need. */
 function below(r: Stats): boolean {
-  return r.win_rate !== null && r.breakeven !== null && r.breakeven !== undefined && r.win_rate < r.breakeven;
+  return (
+    r.win_rate !== null &&
+    r.breakeven !== null &&
+    r.breakeven !== undefined &&
+    r.win_rate < r.breakeven
+  );
 }
 
 // What worked --------------------------------------------------------------------------
@@ -482,43 +652,83 @@ function Worked({ d }: { d: DashData }) {
                 {x.better ? "▲" : "▼"}
               </span>
               <span>
-                <b>{x.factor}: {x.bucket}.</b> {x.n} trades averaged <b>{signed(x.avg)}</b> against {signed(x.avg_rest)} for the rest; win rate {pct(x.win_rate)} against{" "}
-                {pct(x.win_rate_rest)}. <span className="sub">{x.strength === "strong" ? "Strong difference" : "Moderate difference"}</span>
+                <b>
+                  {x.factor}: {x.bucket}.
+                </b>{" "}
+                {x.n} trades averaged <b>{signed(x.avg)}</b> against{" "}
+                {signed(x.avg_rest)} for the rest; win rate {pct(x.win_rate)}{" "}
+                against {pct(x.win_rate_rest)}.{" "}
+                <span className="sub">
+                  {x.strength === "strong"
+                    ? "Strong difference"
+                    : "Moderate difference"}
+                </span>
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="dim-text">No factor stands out yet: either there are too few closed trades, or results do not differ by more than chance would explain.</p>
+        <p className="dim-text">
+          No factor stands out yet: either there are too few closed trades, or
+          results do not differ by more than chance would explain.
+        </p>
       )}
-      <p className="dim-text">These show what went with better or worse results in past trades. They do not prove why; a pattern in a small group can be luck.</p>
+      <p className="dim-text">
+        These show what went with better or worse results in past trades. They
+        do not prove why; a pattern in a small group can be luck.
+      </p>
 
       <h3>Followed the mechanics?</h3>
-      <p className="dim-text">Opened at 30–60 DTE and closed before expiration, compared with every other credit trade.</p>
+      <p className="dim-text">
+        Opened at 30–60 DTE and closed before expiration, compared with every
+        other credit trade.
+      </p>
       <div className="tiles">
-        <Tile label="Followed" value={signed(m.followed.avg)} sub={`average over ${m.followed.n} trades · win rate ${pct(m.followed.win_rate)}`} />
-        <Tile label="Did not" value={signed(m.not_followed.avg)} sub={`average over ${m.not_followed.n} trades · win rate ${pct(m.not_followed.win_rate)}`} />
+        <Tile
+          label="Followed"
+          value={signed(m.followed.avg)}
+          sub={`average over ${m.followed.n} trades · win rate ${pct(m.followed.win_rate)}`}
+        />
+        <Tile
+          label="Did not"
+          value={signed(m.not_followed.avg)}
+          sub={`average over ${m.not_followed.n} trades · win rate ${pct(m.not_followed.win_rate)}`}
+        />
       </div>
 
       <h3>Break down by</h3>
       <div className="chips factor-chips" role="tablist" aria-label="Factor">
         {d.factors.map((x) => (
-          <button key={x.key} role="tab" aria-selected={x.key === factor} onClick={() => setFactor(x.key)}>
+          <button
+            key={x.key}
+            role="tab"
+            aria-selected={x.key === factor}
+            onClick={() => setFactor(x.key)}
+          >
             {x.label}
           </button>
         ))}
       </div>
       {covered !== undefined && covered < d.count ? (
         <p className="dim-text">
-          Known for {covered.toLocaleString("en-US")} of {d.count.toLocaleString("en-US")} trades.
-          {factor === "earnings_days" ? " Older trades have no earnings date; trades placed through the app record it." : ""}
-          {factor === "ivr" || factor === "pop" ? " Older trades have it only for SPX and SPY, estimated from VIX; trades placed through the app record it." : ""}
-          {factor === "vix" || factor === "move" ? " Fills in as price history loads." : ""}
+          Known for {covered.toLocaleString("en-US")} of{" "}
+          {d.count.toLocaleString("en-US")} trades.
+          {factor === "earnings_days"
+            ? " Older trades have no earnings date; trades placed through the app record it."
+            : ""}
+          {factor === "ivr" || factor === "pop"
+            ? " Older trades have it only for SPX and SPY, estimated from VIX; trades placed through the app record it."
+            : ""}
+          {factor === "vix" || factor === "move"
+            ? " Fills in as price history loads."
+            : ""}
         </p>
       ) : null}
-      {f.rows.length ? <StatsTable rows={f.rows} label={f.label} /> : <div className="empty">No trades with this information yet.</div>}
+      {f.rows.length ? (
+        <StatsTable rows={f.rows} label={f.label} />
+      ) : (
+        <div className="empty">No trades with this information yet.</div>
+      )}
     </>
   );
 }
-
-

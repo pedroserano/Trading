@@ -1,6 +1,6 @@
-# How Core stocks works
+# How Core Stocks works
 
-Core stocks is the app's second way of investing, beside the options lens: own a few excellent
+Core Stocks is the app's second way of investing, beside the options lens: own a few excellent
 businesses, bought only when the price is right, held for years. It never borrows from the broker,
 never short, and only places an order when you press Place. Sections 1 to 8 of `CORE-PLAN.md` hold
 the full design; this page says what the app does and which numbers are the app's own choice rather
@@ -12,8 +12,8 @@ One pool of money, three sleeves. **Reserve** (default 15% of net liq on Reg T, 
 margin) stays in cash or T-bills. **Options** keeps the buying power the open options trades hold,
 plus room for new ones (at least 10% of net liq, or what the VIX ceiling allows). **Core** gets
 what is left. With a leverage target of 1.0 the stock target is that equity; nothing is borrowed.
-Core buys only with cash and sweep, less Reserve and the cash unprotected short puts would need if
-assigned. The Sleeves panel on the Core page shows every figure.
+Core Stocks buys only with cash and sweep, less Reserve and the cash unprotected short puts would need if
+assigned. The Sleeves panel on the Core Stocks page shows every figure.
 
 ## Choosing stocks
 
@@ -34,7 +34,7 @@ assigned. The Sleeves panel on the Core page shows every figure.
 Equal shares of the stock target, in whole shares rounded down, with a band of 15 to 20 names.
 Caps are in net-liq terms: no new buying in a name above 10% of net liq, and a trim back to 15%.
 Winners that drift above the band are not trimmed unless a cap or sell rule applies. An index fund
-(Settings, Core stocks) can take any share of Core; it is exempt from the caps and never sold. A
+(Settings, Core Stocks) can take any share of Core; it is exempt from the caps and never sold. A
 small account that cannot fund 10 names in the bands uses the fund instead.
 
 ## Buying and selling
@@ -47,7 +47,7 @@ past the hard cap. Stocks that were never ranked (funds, anything you added else
 
 ## Bear markets
 
-When the S&P 500 is 20% below its two-year high (a setting), Core buys nothing, except top-quality
+When the S&P 500 is 20% below its two-year high (a setting), Core Stocks buys nothing, except top-quality
 stocks whose yield has reached the Treasury plus 4 points. Selling goes on. The Proposals tab shows
 the price at which each top-quality stock reaches that yield. Cash-secured puts at those prices are
 proposed when the put plan is on (see CORE-PLAN.md section 6).

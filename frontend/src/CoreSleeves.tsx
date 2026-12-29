@@ -76,7 +76,7 @@ function useAllocation(): [View | null, string | null, (v: View) => void] {
   return [view, error, setView];
 }
 
-/** Core stocks page: how the account's money splits between Reserve, Options and Core stocks. */
+/** Core Stocks page: how the account's money splits between Reserve, Options and Core Stocks. */
 export function Sleeves() {
   const [view, error] = useAllocation();
   const accounts = useContext(AccountsContext);
@@ -94,7 +94,7 @@ export function Sleeves() {
           <span className="sub">
             {" "}
             · Reserve {money(a.sleeves.reserve)} · Options{" "}
-            {money(a.sleeves.options)} · Core stocks{" "}
+            {money(a.sleeves.options)} · Core Stocks{" "}
             {money(a.sleeves.core_equity)}
           </span>
         ) : null}
@@ -104,7 +104,7 @@ export function Sleeves() {
           <div
             className="sleeve-bar"
             role="img"
-            aria-label="Reserve, options and Core stocks, as shares of net liq"
+            aria-label="Reserve, options and Core Stocks, as shares of net liq"
           >
             <span
               className="s-reserve"
@@ -119,7 +119,7 @@ export function Sleeves() {
             <span
               className="s-core"
               style={{ width: `${a.shares_of_nlv.core * 100}%` }}
-              title="Core stocks"
+              title="Core Stocks"
             />
           </div>
           <div className="table-wrap">
@@ -163,7 +163,7 @@ export function Sleeves() {
                     className="l"
                     title="Net liq less Reserve, Options and any box requirement"
                   >
-                    Core equity
+                    Core Stocks equity
                   </td>
                   <td>
                     <b>{money(a.sleeves.core_equity)}</b>
@@ -175,7 +175,7 @@ export function Sleeves() {
                 <tr>
                   <td
                     className="l"
-                    title="Leverage × Core equity: the stock (and LEAPS exposure) Core aims to hold"
+                    title="Leverage × Core Stocks equity: the stock (and LEAPS exposure) Core aims to hold"
                   >
                     Stock target ({num(a.leverage, 2)}×)
                   </td>
@@ -230,8 +230,8 @@ export function Sleeves() {
         </div>
       ))}
       <p className="sub">
-        The account's money is shared: Core stocks buys only with what is left
-        after Reserve and Options. Settings, Core stocks changes the figures.
+        The account's money is shared: Core Stocks buys only with what is left
+        after Reserve and Options. Settings, Core Stocks changes the figures.
       </p>
     </details>
   );
@@ -307,12 +307,12 @@ export function CoreSettingsTab() {
   const pm = view.margin_type === "pm";
   return (
     <div className="core-settings">
-      <h2>Core stocks</h2>
+      <h2>Core Stocks</h2>
       <p className="sub">
         For the account in use (
         {view.margin_type === "pm" ? "portfolio margin" : "Reg T margin"}; set
-        in Settings, Portfolio targets). Core never borrows from the brokerage.
-        See docs/CORE-PLAN.md.
+        in Settings, Portfolio targets). Core Stocks never borrows from the
+        brokerage. See docs/CORE-PLAN.md.
       </p>
       {err ? <div className="msg warn">{err}</div> : null}
       {msg ? <div className="msg ok">{msg}</div> : null}
@@ -322,7 +322,7 @@ export function CoreSettingsTab() {
           checked={Boolean(form.enabled)}
           onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
         />{" "}
-        Turn Core stocks on for this account (it only proposes; every order is
+        Turn Core Stocks on for this account (it only proposes; every order is
         placed by you)
       </label>
       <div>
@@ -379,8 +379,8 @@ export function CoreSettingsTab() {
         />
         <div className="sub">
           What you hold of it counts toward Reserve, so cash is held back only
-          for what it does not cover. It is not Core stock and is never ranked,
-          bought or sold here.
+          for what it does not cover. It is not a Core Stocks holding and is
+          never ranked, bought or sold here.
         </div>
       </div>
       <h3>Index fund</h3>

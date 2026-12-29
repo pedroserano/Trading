@@ -1,6 +1,6 @@
 """Core buy and sell proposals: what the plan would do today, with a reason for each.
 
-Reads only. It never places an order; the Core page lists what it would do and why. The rules
+Reads only. It never places an order; the Core Stocks page lists what it would do and why. The rules
 are the blueprint's (CORE-PLAN sections 2, 5.2 and 5.3):
 
 - Buy only with cash the account really holds, after Reserve and the cash that would be needed
@@ -120,7 +120,7 @@ def propose(
         if not (alloc.get("index") or {}).get("on"):
             notes.append("The allocator has no stock target yet, so nothing is bought.")
         else:
-            notes.append("All of Core is in the index fund, so no stocks are bought.")
+            notes.append("All of Core Stocks is in the index fund, so no stocks are bought.")
     else:
         left = cash["spendable"]
         room = alloc.get("buy_room") or 0.0

@@ -200,9 +200,12 @@ export default function Scanner() {
           {last && last.took_s != null ? (
             <>
               {" "}
-              Last scan took {dur(last.took_s)}: {last.schwab_requests ?? 0} Schwab
-              request{last.schwab_requests === 1 ? "" : "s"}
-              {last.waited_s ? `, ${dur(last.waited_s)} of it waiting for Schwab's request limit` : ""}.
+              Last scan took {dur(last.took_s)}: {last.schwab_requests ?? 0}{" "}
+              Schwab request{last.schwab_requests === 1 ? "" : "s"}
+              {last.waited_s
+                ? `, ${dur(last.waited_s)} of it waiting for Schwab's request limit`
+                : ""}
+              .
             </>
           ) : null}
           {last && last.skipped.length ? (
@@ -300,7 +303,9 @@ export default function Scanner() {
                   <div className="find-detail dim-text">{c.detail}</div>
                 ) : null}
                 {c.setup_note ? (
-                  <div className="find-detail dim-text">Tried first: {c.setup_note}.</div>
+                  <div className="find-detail dim-text">
+                    Tried first: {c.setup_note}.
+                  </div>
                 ) : null}
               </li>
             );

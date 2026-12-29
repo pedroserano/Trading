@@ -16,7 +16,7 @@ import math
 MIN_DELTA = 0.80
 DTE_RANGE = (365, 730)
 TARGET_DTE = 540
-PREMIUM_SHARE = 0.10  # of Core equity E, the most premium LEAPS may hold
+PREMIUM_SHARE = 0.10  # of Core Stocks equity E, the most premium LEAPS may hold
 ROLL_FLOOR_DTE = 180
 
 

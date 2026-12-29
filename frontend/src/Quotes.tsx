@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { deleteJson, getJson, postJson } from "./api";
 import { usePolling } from "./usePolling";
 
-export type Quote = { id: number; author: string; quote: string; category: string };
+export type Quote = {
+  id: number;
+  author: string;
+  quote: string;
+  category: string;
+};
 type QuoteList = { quotes: Quote[]; categories: string[] };
 type Moment = { show: boolean; reason: string | null; quote: Quote | null };
 
@@ -88,12 +93,16 @@ export function QuotesTab() {
   const [draft, setDraft] = useState({ author: "", quote: "", category: "" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    getJson<QuoteList>("/api/quotes").then(setList, (e) => setError(String(e.message)));
+    getJson<QuoteList>("/api/quotes").then(setList, (e) =>
+      setError(String(e.message)),
+    );
   }, []);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (list?.quotes ?? []).filter(
-      (x) => (!cat || x.category === cat) && (!q || `${x.quote} ${x.author}`.toLowerCase().includes(q)),
+      (x) =>
+        (!cat || x.category === cat) &&
+        (!q || `${x.quote} ${x.author}`.toLowerCase().includes(q)),
     );
   }, [list, cat, search]);
   const run = async (p: Promise<QuoteList>) => {
@@ -111,18 +120,26 @@ export function QuotesTab() {
   };
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (await run(postJson<QuoteList>("/api/quotes", draft))) setDraft({ author: draft.author, quote: "", category: draft.category });
+    if (await run(postJson<QuoteList>("/api/quotes", draft)))
+      setDraft({ author: draft.author, quote: "", category: draft.category });
   };
   const remove = (q: Quote) => {
-    if (window.confirm(`Remove this quote by ${q.author}?\n\n“${q.quote}”`)) run(deleteJson<QuoteList>(`/api/quotes/${q.id}`));
+    if (window.confirm(`Remove this quote by ${q.author}?\n\n“${q.quote}”`))
+      run(deleteJson<QuoteList>(`/api/quotes/${q.id}`));
   };
-  if (!list) return error ? <div className="banner warn">{error}</div> : <div className="empty">Loading…</div>;
+  if (!list)
+    return error ? (
+      <div className="banner warn">{error}</div>
+    ) : (
+      <div className="empty">Loading…</div>
+    );
   return (
     <section className="quotes-tab">
       <h2>Quotes</h2>
       <p className="dim small">
-        One shows on a hard day: the S&amp;P down more than 1%, or the VIX up 15% or more. At most once a day, from
-        Volatility and Market Perspective first.
+        One shows on a hard day: the S&amp;P down more than 1%, or the VIX up
+        15% or more. At most once a day, from Volatility and Market Perspective
+        first.
       </p>
       <div className="quote-filters">
         <div className="seg" role="group" aria-label="Category">
@@ -130,12 +147,23 @@ export function QuotesTab() {
             All {list.quotes.length}
           </button>
           {list.categories.map((c) => (
-            <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}>
+            <button
+              key={c}
+              type="button"
+              aria-pressed={cat === c}
+              onClick={() => setCat(c)}
+            >
               {c} {list.quotes.filter((x) => x.category === c).length}
             </button>
           ))}
         </div>
-        <input type="search" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search quotes" />
+        <input
+          type="search"
+          placeholder="Search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search quotes"
+        />
       </div>
       {error ? <div className="banner warn">{error}</div> : null}
       <ul className="quote-list">
@@ -144,7 +172,12 @@ export function QuotesTab() {
             <blockquote>“{q.quote}”</blockquote>
             <div className="quote-by">
               {q.author} · <span className="dim-text">{q.category}</span>
-              <button type="button" className="link danger-text" disabled={busy} onClick={() => remove(q)}>
+              <button
+                type="button"
+                className="link danger-text"
+                disabled={busy}
+                onClick={() => remove(q)}
+              >
                 Remove
               </button>
             </div>
@@ -163,7 +196,13 @@ export function QuotesTab() {
           onChange={(e) => setDraft({ ...draft, quote: e.target.value })}
         />
         <div className="quote-add-row">
-          <input required maxLength={80} placeholder="Author" value={draft.author} onChange={(e) => setDraft({ ...draft, author: e.target.value })} />
+          <input
+            required
+            maxLength={80}
+            placeholder="Author"
+            value={draft.author}
+            onChange={(e) => setDraft({ ...draft, author: e.target.value })}
+          />
           <input
             required
             maxLength={40}

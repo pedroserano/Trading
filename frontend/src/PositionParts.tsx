@@ -11,7 +11,11 @@ export function Flags({ st }: { st: StrategyView }) {
   return (
     <span className="flags">
       {st.flags.map((f, i) => (
-        <span key={`${f.kind}-${i}`} className={`flag ${f.kind}`} title={f.detail}>
+        <span
+          key={`${f.kind}-${i}`}
+          className={`flag ${f.kind}`}
+          title={f.detail}
+        >
           {f.label}
         </span>
       ))}
@@ -25,7 +29,13 @@ export function lotText(lot: StrategyView): string {
 }
 
 /** The buttons under an opened position: close, roll, its history, automanage. */
-export function Actions({ st, under }: { st: StrategyView; under: string | undefined }) {
+export function Actions({
+  st,
+  under,
+}: {
+  st: StrategyView;
+  under: string | undefined;
+}) {
   const open = useContext(TicketContext);
   // Under All, the trade's own account.
   const picked = useContext(AccountContext);
@@ -42,31 +52,57 @@ export function Actions({ st, under }: { st: StrategyView; under: string | undef
   return (
     <>
       {shares && account !== "sim" ? (
-        <button type="button" className="small" onClick={() => open(closeStockSpec(st, under, account))}>
+        <button
+          type="button"
+          className="small"
+          onClick={() => open(closeStockSpec(st, under, account))}
+        >
           Close shares
         </button>
       ) : null}
       {acts.close.map((side) => (
-        <button key={`c${side}`} type="button" className="small" onClick={() => open(closeSpec(st, under, account, side))}>
+        <button
+          key={`c${side}`}
+          type="button"
+          className="small"
+          onClick={() => open(closeSpec(st, under, account, side))}
+        >
           Close{side === "P" ? " puts" : side === "C" ? " calls" : ""}
         </button>
       ))}
       {(ns ? [] : acts.roll).map((side) => (
-        <button key={`r${side}`} type="button" className="small" onClick={() => open(rollSpec(st, under, account, side))}>
+        <button
+          key={`r${side}`}
+          type="button"
+          className="small"
+          onClick={() => open(rollSpec(st, under, account, side))}
+        >
           Roll{side === "P" ? " puts" : side === "C" ? " calls" : ""}
         </button>
       ))}
       {options && !ns && acts.roll.length === 0 ? (
-        <span className="sub" title="Schwab accepts at most four legs in one order">
+        <span
+          className="sub"
+          title="Schwab accepts at most four legs in one order"
+        >
           No roll: it would need more than four legs.{" "}
         </span>
       ) : null}
       {histories
         .filter((h) => h.trade_id !== null)
         .map((h) => (
-          <button key={String(h.trade_id)} type="button" className="small" onClick={() => setHistory(h)}>
+          <button
+            key={String(h.trade_id)}
+            type="button"
+            className="small"
+            onClick={() => setHistory(h)}
+          >
             History
-            {st.lots ? ` · ${lotText(h)}` : h.rolls ? ` · ${h.rolls} roll${h.rolls > 1 ? "s" : ""}` : ""}
+            {st.lots
+              ? ` · ${lotText(h)}`
+              : h.rolls
+                ? ` · ${h.rolls} roll${h.rolls > 1 ? "s" : ""}`
+                : ""}
           </button>
         ))}
       {history && history.trade_id !== null ? (

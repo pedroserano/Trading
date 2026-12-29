@@ -5,7 +5,8 @@ Options keeps the buying power its open trades hold plus room for new ones. What
 Core's base equity E; with a leverage target L, Core's gross stock target is G = L x E.
 
 This module only works the numbers out and warns. It places nothing and changes no options rule:
-until Core buys exist, it is a read-only view. Every figure marked "modelled" is the app's own
+until Core Stocks buys exist, it is a read-only view. Every figure marked "modelled" is the
+app's own
 estimate, never a broker requirement; where the plan says Schwab's number is needed (a box
 spread's buying power), the allocator treats it as unknown and keeps boxes off.
 """
@@ -22,7 +23,7 @@ MARGIN_DEFAULTS = {
     "pm": {"reserve_pct": 0.05, "max_leverage": 1.50},
 }
 DEFAULTS = {
-    "enabled": False,  # nothing in the Core lens acts until this is on
+    "enabled": False,  # nothing in the Core Stocks acts until this is on
     "leverage_target": 1.0,
     "min_options_reserve_pct": 0.10,  # least options headroom, share of net liq
     "pm_floor": 150000.0,  # equity floor under portfolio margin (Schwab keeps PM at 100,000)
@@ -33,7 +34,7 @@ DEFAULTS = {
     "stress_beta": 0.75,  # how much of it the core stocks take (low-beta stocks)
     "names_min": 15,
     "names_max": 20,
-    "bear_trigger": 0.20,  # the S&P 500 this far below its high pauses Core stock buying
+    "bear_trigger": 0.20,  # the S&P 500 this far below its high pauses Core Stocks buying
     "bear_resume_spread": 0.04,  # ...until a top stock's FCF yield is the Treasury plus this
     "rebalance_days": 90,  # how often a Notify account has the ranking read again
     "core_level": "off",  # off or notify (every order is placed by you, so there is no auto)
@@ -87,7 +88,8 @@ FIELDS = [
         0.8,
         "percent",
         "% of net liq",
-        "Core never takes the buying power options may need; the larger of this and the room "
+        "Core Stocks never takes the buying power options may need; the larger of this and the "
+        "room "
         "under the VIX ceiling is kept.",
     ),
     (
@@ -121,7 +123,7 @@ FIELDS = [
     ),
     ("name_hard_pct", "Propose trimming a name above", 0.01, 1.0, "percent", "% of net liq", ""),
     ("stress_drop", "Market fall to model", 0.05, 0.9, "percent", "%", ""),
-    ("stress_beta", "Core stocks' beta in that fall", 0.1, 2.0, "float", "", ""),
+    ("stress_beta", "Core Stocks' beta in that fall", 0.1, 2.0, "float", "", ""),
     ("names_min", "Holdings, at least", 5, 40, "int", "names", ""),
     ("names_max", "Holdings, at most", 5, 40, "int", "names", ""),
     (
@@ -131,7 +133,7 @@ FIELDS = [
         0.6,
         "percent",
         "from its high",
-        "Core stock buying pauses when the S&P 500 is this far below its high. It resumes for "
+        "Core Stocks buying pauses when the S&P 500 is this far below its high. It resumes for "
         "top-quality stocks whose free cash flow yield reaches the Treasury plus the spread below.",
     ),
     (
@@ -278,7 +280,7 @@ def allocate(
         )
     equity = nlv - reserve - options - box_req
     if equity <= 0:
-        warnings.append("Reserve and options leave nothing for Core stock.")
+        warnings.append("Reserve and options leave nothing for Core Stocks.")
         equity = 0.0
     cap = s["max_leverage"] if (not pm or box_on) else min(s["max_leverage"], 1.25)
     lev = min(s["leverage_target"], cap)
@@ -383,7 +385,7 @@ def allocate(
     }
     if core_value > gross + 1e-9 and gross >= 0:
         out["warnings"].append(
-            "Core stock held is above the target. A lower target never causes a sale; it only "
-            "stops new Core buying."
+            "Core Stocks held is above the target. A lower target never causes a sale; it only "
+            "stops new Core Stocks buying."
         )
     return out

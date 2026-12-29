@@ -6,7 +6,13 @@ import type { SimTrade } from "./types";
 
 export function when(ts: number | null): string {
   if (!ts) return "–";
-  return new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", year: "2-digit", hour: "numeric", minute: "2-digit" });
+  return new Date(ts * 1000).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "2-digit",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export function legText(symbol: string, quantity: number): string {
@@ -30,12 +36,23 @@ const KIND: Record<string, string> = {
 };
 
 /** The roll history of one trade chain, oldest first, with a running total. */
-export function ChainTimeline({ chain, account, onChanged }: { chain: SimTrade; account: string; onChanged?: () => void }) {
+export function ChainTimeline({
+  chain,
+  account,
+  onChanged,
+}: {
+  chain: SimTrade;
+  account: string;
+  onChanged?: () => void;
+}) {
   const [error, setError] = useState<string | null>(null);
   let running = 0;
   const split = async (group: string) => {
     try {
-      await postJson(`/api/chains/split?account=${encodeURIComponent(account)}`, { group });
+      await postJson(
+        `/api/chains/split?account=${encodeURIComponent(account)}`,
+        { group },
+      );
       onChanged?.();
     } catch (e) {
       setError((e as Error).message);
@@ -53,7 +70,8 @@ export function ChainTimeline({ chain, account, onChanged }: { chain: SimTrade; 
                 <span className="ev-kind">{KIND[e.kind] ?? e.kind}</span>
                 <span className="dim-text">{when(e.at)}</span>
                 <span className={`ev-net ${tone(e.net)}`}>
-                  {signed(e.net)} <span className="sub">{e.net >= 0 ? "credit" : "debit"}</span>
+                  {signed(e.net)}{" "}
+                  <span className="sub">{e.net >= 0 ? "credit" : "debit"}</span>
                 </span>
                 <span className="sub">fees {money(e.commission, 2)}</span>
                 <span className="ev-run">
@@ -70,8 +88,14 @@ export function ChainTimeline({ chain, account, onChanged }: { chain: SimTrade; 
               {e.note ? (
                 <div className="ev-note">
                   {e.note}
-                  {account !== "sim" && e.group && (e.auto_linked || e.note === "Linked by you") ? (
-                    <button type="button" className="small" onClick={() => split(String(e.group))}>
+                  {account !== "sim" &&
+                  e.group &&
+                  (e.auto_linked || e.note === "Linked by you") ? (
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => split(String(e.group))}
+                    >
                       Split into its own trade
                     </button>
                   ) : null}
@@ -111,12 +135,25 @@ interface Covered {
   per_share: number;
   adjusted: number;
   since: number | null;
-  chains: { id: string | number; strategy: string; opened_at: number; closed_at: number | null; status: string; net: number }[];
+  chains: {
+    id: string | number;
+    strategy: string;
+    opened_at: number;
+    closed_at: number | null;
+    status: string;
+    net: number;
+  }[];
 }
 
 /** Shares' history: what covered calls (covered puts, on short shares) have done to the cost
  * basis, and each of them, one tap from its own history. */
-function CoveredBasis({ c, onOpen }: { c: Covered; onOpen: (id: string | number) => void }) {
+function CoveredBasis({
+  c,
+  onOpen,
+}: {
+  c: Covered;
+  onOpen: (id: string | number) => void;
+}) {
   const short = c.side === "short";
   const what = short ? "Covered puts" : "Covered calls";
   // Lower is better for long shares; higher is better for short ones.
@@ -125,15 +162,21 @@ function CoveredBasis({ c, onOpen }: { c: Covered; onOpen: (id: string | number)
     <div className="covered">
       <div className="ticket-sum">
         <span>
-          <span className="lbl">{short ? "Sold at" : "Average paid"}</span> {c.avg_price.toFixed(2)}
+          <span className="lbl">{short ? "Sold at" : "Average paid"}</span>{" "}
+          {c.avg_price.toFixed(2)}
         </span>
         <span>
-          <span className="lbl">{what}</span> <span className={tone(c.premium)}>{signed(c.premium)}</span>{" "}
+          <span className="lbl">{what}</span>{" "}
+          <span className={tone(c.premium)}>{signed(c.premium)}</span>{" "}
           <span className="sub">({c.chains.length})</span>
         </span>
         <span>
-          <span className="lbl">{short ? "Effective sale" : "Adjusted basis"}</span>{" "}
-          <b className={c.chains.length ? (good ? "pos" : "neg") : ""}>{c.adjusted.toFixed(2)}</b>{" "}
+          <span className="lbl">
+            {short ? "Effective sale" : "Adjusted basis"}
+          </span>{" "}
+          <b className={c.chains.length ? (good ? "pos" : "neg") : ""}>
+            {c.adjusted.toFixed(2)}
+          </b>{" "}
           <span className="sub">
             ({signed(short ? c.per_share : -c.per_share, 2)} a share)
           </span>
@@ -143,7 +186,11 @@ function CoveredBasis({ c, onOpen }: { c: Covered; onOpen: (id: string | number)
         <ul className="covered-list">
           {c.chains.map((x) => (
             <li key={String(x.id)}>
-              <button type="button" className="link" onClick={() => onOpen(x.id)}>
+              <button
+                type="button"
+                className="link"
+                onClick={() => onOpen(x.id)}
+              >
                 <span>{x.strategy}</span>
                 <span className="dim-text">
                   {when(x.opened_at)}
@@ -156,7 +203,9 @@ function CoveredBasis({ c, onOpen }: { c: Covered; onOpen: (id: string | number)
         </ul>
       ) : (
         <p className="dim-text">
-          No {what.toLowerCase()} written against these shares yet. Premium from them lowers the basis as each is sold; a buyback or roll for a debit raises it again.
+          No {what.toLowerCase()} written against these shares yet. Premium from
+          them lowers the basis as each is sold; a buyback or roll for a debit
+          raises it again.
         </p>
       )}
     </div>
@@ -185,12 +234,18 @@ export default function ChainHistory({
 
   const load = async () => {
     try {
-      const c = await getJson<SimTrade>(`/api/chains/${encodeURIComponent(String(id))}?account=${account}`);
+      const c = await getJson<SimTrade>(
+        `/api/chains/${encodeURIComponent(String(id))}?account=${account}`,
+      );
       setChain(c);
       setCovered(null);
       if (shares && trail.length === 1 && c.status === "open") {
         try {
-          setCovered(await getJson<Covered>(`/api/covered?account=${account}&symbol=${encodeURIComponent(c.underlying)}`));
+          setCovered(
+            await getJson<Covered>(
+              `/api/covered?account=${account}&symbol=${encodeURIComponent(c.underlying)}`,
+            ),
+          );
         } catch {
           /* no covered-call figures: the timeline still shows */
         }
@@ -209,17 +264,40 @@ export default function ChainHistory({
   // Drawn at the page's root: opened from a sticky button row, it would otherwise sit in that
   // row's layer, and other positions' rows would show through it.
   return createPortal(
-    <div className="ticket-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="ticket history" role="dialog" aria-modal="true" aria-label="Trade history" tabIndex={-1} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div
+      className="ticket-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="ticket history"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Trade history"
+        tabIndex={-1}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+      >
         <div className="ticket-head">
           {trail.length > 1 ? (
-            <button type="button" className="link back" onClick={() => setTrail(trail.slice(0, -1))}>
+            <button
+              type="button"
+              className="link back"
+              onClick={() => setTrail(trail.slice(0, -1))}
+            >
               ‹ Shares
             </button>
           ) : null}
-          <strong>{chain ? `${chain.underlying} ${chain.strategy}` : "Trade history"}</strong>
-          <span className={`badge ${account === "sim" ? "sim" : "live"}`}>{account === "sim" ? "SIMULATED" : "SCHWAB"}</span>
-          <button type="button" className="x" aria-label="Close" onClick={onClose}>
+          <strong>
+            {chain ? `${chain.underlying} ${chain.strategy}` : "Trade history"}
+          </strong>
+          <span className={`badge ${account === "sim" ? "sim" : "live"}`}>
+            {account === "sim" ? "SIMULATED" : "SCHWAB"}
+          </span>
+          <button
+            type="button"
+            className="x"
+            aria-label="Close"
+            onClick={onClose}
+          >
             ×
           </button>
         </div>
@@ -228,10 +306,15 @@ export default function ChainHistory({
           <>
             <div className="ticket-sum">
               <span>
-                <span className="lbl">Opened</span> {chain.carried_in ? `before ${when(chain.opened_at)}` : when(chain.opened_at)}
+                <span className="lbl">Opened</span>{" "}
+                {chain.carried_in
+                  ? `before ${when(chain.opened_at)}`
+                  : when(chain.opened_at)}
               </span>
               <span>
-                <span className="lbl">{chain.status === "open" ? "Days in trade" : "Days held"}</span>{" "}
+                <span className="lbl">
+                  {chain.status === "open" ? "Days in trade" : "Days held"}
+                </span>{" "}
                 {chain.carried_in ? "≥ " : ""}
                 {Math.max(0, Math.round(sum.days))}
               </span>
@@ -239,23 +322,34 @@ export default function ChainHistory({
                 <span className="lbl">Rolls</span> {sum.rolls}
               </span>
               <span>
-                <span className="lbl">Net so far</span> <span className={tone(sum.net)}>{signed(sum.net)}</span>
+                <span className="lbl">Net so far</span>{" "}
+                <span className={tone(sum.net)}>{signed(sum.net)}</span>
               </span>
               <span>
                 <span className="lbl">Fees</span> {money(sum.fees, 2)}
               </span>
               {chain.realized_pl !== null ? (
                 <span>
-                  <span className="lbl">Realized</span> <span className={tone(chain.realized_pl)}>{signed(chain.realized_pl)}</span>
+                  <span className="lbl">Realized</span>{" "}
+                  <span className={tone(chain.realized_pl)}>
+                    {signed(chain.realized_pl)}
+                  </span>
                 </span>
               ) : null}
             </div>
             {chain.status === "open" ? (
               <p className="dim-text">
-                Net so far is every credit and debit in the chain, including rolls. Open P/L on the Positions screen adds the current value of the legs still held.
+                Net so far is every credit and debit in the chain, including
+                rolls. Open P/L on the Positions screen adds the current value
+                of the legs still held.
               </p>
             ) : null}
-            {covered ? <CoveredBasis c={covered} onOpen={(x) => setTrail([...trail, x])} /> : null}
+            {covered ? (
+              <CoveredBasis
+                c={covered}
+                onOpen={(x) => setTrail([...trail, x])}
+              />
+            ) : null}
             <ChainTimeline chain={chain} account={account} onChanged={load} />
           </>
         ) : null}

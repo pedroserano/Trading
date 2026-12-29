@@ -80,7 +80,7 @@ class PortfolioService:
         # Which account, for notification keys and titles (empty: the first Schwab account
         # or the simulated one, whose keys predate several accounts).
         self.account = account
-        self.core: dict[str, int] = {}  # core symbols (the Core lens)
+        self.core: dict[str, int] = {}  # core symbols (the Core Stocks)
         self.name = name
         self.source = source
         self.store = store

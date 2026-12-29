@@ -1,7 +1,8 @@
-"""The bear protocol and the quarterly schedule for the Core lens (CORE-PLAN section 6).
+"""The bear protocol and the quarterly schedule for the Core Stocks (CORE-PLAN section 6).
 
 Bear: the S&P 500 (SPY) is down by the trigger (default 20%) from its high of the last two years.
-While it is, Core buys no stock, except top-quality stocks whose free cash flow yield has reached
+While it is, Core Stocks buys no stock, except top-quality stocks whose free cash flow
+yield has reached
 the Treasury plus 4 points (the resume rule). Selling rules and trims go on as usual. The price
 at which a stock would reach that yield is shown, as the strike a cash-secured put would target;
 the app places no puts for it.
@@ -93,7 +94,7 @@ class CoreSchedule:
             state["notified_at"] = at
             await self.store.set_setting(STATE_KEY, state)
             if lines:
-                await self.notifier.send("Core rebalance", "\n".join(lines))
+                await self.notifier.send("Core Stocks rebalance", "\n".join(lines))
                 return "notified"
             return "nothing to do"
         if now - at >= every and now - state.get("attempt_at", 0) >= RETRY_S:

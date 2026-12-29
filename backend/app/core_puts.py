@@ -1,6 +1,7 @@
-"""Cash-secured puts on Core stocks in a bear market (CORE-PLAN section 6).
+"""Cash-secured puts on Core Stocks in a bear market (CORE-PLAN section 6).
 
-While the bear protocol is on, Core buys no stock outright, but may sell a cash-secured put on a
+While the bear protocol is on, Core Stocks buys no stock outright, but may sell a
+cash-secured put on a
 top-quality stock at the strike where its free cash flow yield reaches the resume yield
 (Treasury plus 4 points): if assigned, the buy rule was met. Sized by how far the market has
 fallen (scale in at -20, -30 and -40%), capped per name and in total, and only ever for cash and

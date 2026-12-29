@@ -289,4 +289,4 @@ def test_the_research_notes_are_a_guide_linked_from_settings(env):
 def test_the_core_stocks_explainer_is_a_guide(env):
     c, _, _, _ = env
     html = c.get("/guide/buffett").text
-    assert "How Core stocks works" in html and "Bear markets" in html
+    assert "How Core Stocks works" in html and "Bear markets" in html

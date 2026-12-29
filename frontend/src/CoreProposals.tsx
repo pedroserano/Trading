@@ -178,7 +178,7 @@ export function Proposals() {
         .{" "}
         {view.level === "notify"
           ? `The ranking is read again every ${view.rebalance_days} days and you are messaged what the plan would do.`
-          : "Quarterly re-ranking is off for this account (Settings, Core stocks, Automation level)."}{" "}
+          : "Quarterly re-ranking is off for this account (Settings, Core Stocks, Automation level)."}{" "}
         {view.bear.known
           ? `The S&P 500 is ${pct(view.bear.drawdown ?? 0, 1)} below its high; the bear protocol starts at ${pct(view.bear.trigger, 0)}.`
           : "The S&P 500 drawdown is not known yet."}

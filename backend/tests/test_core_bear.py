@@ -111,7 +111,7 @@ async def test_the_quarterly_check_starts_a_ranking_then_tells_what_the_plan_wou
     assert await sched.check() is None  # not again for six hours: the first may still be running
     store.d["buffett_scores"] = {"result": {"ranked": []}, "at": now[0]}
     assert await sched.check() == "notified"
-    assert note.sent == [("Core rebalance", "sim: 2 to buy, 0 to sell, 0 to trim.")]
+    assert note.sent == [("Core Stocks rebalance", "sim: 2 to buy, 0 to sell, 0 to trim.")]
     assert await sched.check() is None  # a fresh ranking, already told
     now[0] += 91 * 86400
     assert await sched.check() == "ranking started" and ranker.started == 2

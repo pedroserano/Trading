@@ -8,7 +8,8 @@ price: (face / credit) ** (365 / days) - 1. European and cash-settled, so no ear
 Portfolio margin only, and only once the buying power a box takes has been measured on the
 account (the plan's phase 0) and the settings say so; the allocator keeps boxes off otherwise.
 This module prices, sizes, ladders, and plans rolls and repayment. It places nothing: every
-order is a tap on the Core page. What it cannot know, and says so: what Schwab's margin system
+order is a tap on the Core Stocks page. What it cannot know, and says so: what Schwab's
+margin system
 will charge, which the measured requirement stands in for.
 """
 

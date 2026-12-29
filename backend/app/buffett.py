@@ -442,7 +442,7 @@ def holdings_view(
         if fund:
             ix = alloc["index"]
             notes.append(
-                f"index fund: {ix['share']:.0%} of Core is {ix['target']:,.0f}, "
+                f"index fund: {ix['share']:.0%} of Core Stocks is {ix['target']:,.0f}, "
                 f"held {ix['held']:,.0f}"
                 if ix["on"]
                 else "index fund (the fund setting is off): left alone, no bands or caps"
@@ -515,7 +515,7 @@ def holdings_view(
         )
     if target and total > target:
         warnings.append(
-            f"Core holds {total:,.0f}, over its {target:,.0f} target: "
+            f"Core Stocks holds {total:,.0f}, over its {target:,.0f} target: "
             "no new buying until it is back inside"
         )
     return {

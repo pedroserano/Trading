@@ -588,7 +588,7 @@ function Nav({ route }: { route: Route }) {
     <nav className="tabs">
       {tab("positions", "#/", "Positions")}
       {tab("watchlist", "#/watchlist", "Watchlist")}
-      {tab("core", "#/core", "Core stocks")}
+      {tab("core", "#/core", "Core Stocks")}
       {tab(
         "trade",
         route.page === "trade" ? `#/trade/${route.symbol}` : "#/trade/SPY",

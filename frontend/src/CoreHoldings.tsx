@@ -64,8 +64,8 @@ export function Holdings() {
   if (!view.holdings.length)
     return (
       <p className="dim-text">
-        This account holds no shares. Core is read straight from the broker:
-        every long share position the account holds.
+        This account holds no shares. Core Stocks is read straight from the
+        broker: every long share position the account holds.
       </p>
     );
   return (

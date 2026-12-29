@@ -4,7 +4,7 @@ Portfolio margin accounts only. When stress equity is within the warning buffer 
 the app works down an order and stops at the first step that restores it. Everything here is
 a proposal, never an order: nothing is sold or closed without a tap.
 
-1. Stop new risk (Core buys, new options, put entries): the Proposals tab shows none.
+1. Stop new risk (Core Stocks buys, new options, put entries): the Proposals tab shows none.
 2. Close options risk: the trades using the most buying power first, tested ones before others.
 3. Protect the box roll: boxes inside their roll window, from core_box.roll_plan.
 4. Add cash: say how much would restore it. This sells nothing.
@@ -38,7 +38,8 @@ def plan(
         {
             "step": 1,
             "what": "Stop new risk",
-            "detail": "No Core buys, LEAPS, puts or new options are proposed while this holds.",
+            "detail": "No Core Stocks buys, LEAPS, puts or new options are proposed while "
+            "this holds.",
         }
     ]
     trades = []
@@ -106,7 +107,7 @@ def plan(
             "what": "Trim stock last",
             "detail": "Over-weight names first, then the lowest score, selling only what is "
             "needed: "
-            + (", ".join(h["symbol"] for h in over[:5]) or "no Core stock held")
+            + (", ".join(h["symbol"] for h in over[:5]) or "no Core Stocks held")
             + ". Check the tax lots in thinkorswim first.",
         }
     )

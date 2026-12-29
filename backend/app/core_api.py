@@ -60,8 +60,8 @@ def build(
 
     async def stock_held(account: str) -> tuple[dict, dict, dict, float]:
         """(prices, long shares held, shares with covered calls, shares of the Reserve holding)
-        read from the account. The Reserve holding (SGOV or the like) is not Core stock, so it
-        is left out of the shares held."""
+        read from the account. The Reserve holding (SGOV or the like) is not a Core Stocks
+        holding, so it is left out of the shares held."""
         snap = portfolios[account].snapshot or {}
         saved = (await store.get_setting(alloc_mod.KEY) or {}).get(account) or {}
         reserve_sym = saved.get("reserve_symbol") or alloc_mod.DEFAULTS["reserve_symbol"]
@@ -486,7 +486,7 @@ def build(
         if alloc["margin_type"] != "pm":
             out["why_off"].append("Box spreads are for portfolio margin accounts only.")
         if not st["box_enabled"]:
-            out["why_off"].append("Switched off (Settings, Core stocks).")
+            out["why_off"].append("Switched off (Settings, Core Stocks).")
         if st["box_requirement"] is None:
             out["why_off"].append(
                 "The buying power a box takes has not been measured (CORE-PLAN phase 0): place a "

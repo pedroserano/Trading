@@ -19,7 +19,10 @@ type Item = {
 function priceText(i: Item): string {
   if (i.price === null) return "–";
   const d = i.price < 0.1 ? 6 : i.price < 10 ? 4 : 2;
-  return i.price.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  return i.price.toLocaleString("en-US", {
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
+  });
 }
 
 /** Shown while the strip is folded: the market as a whole and its fear gauge. */
@@ -51,7 +54,9 @@ export default function MarketStrip() {
 
   const loadMarket = useCallback(async (current: () => boolean) => {
     try {
-      const r = await getJson<{ items: Item[]; at: number | null }>("/api/market");
+      const r = await getJson<{ items: Item[]; at: number | null }>(
+        "/api/market",
+      );
       if (current()) {
         setItems(r.items);
         setAt(r.at);
@@ -68,69 +73,88 @@ export default function MarketStrip() {
   const charted = chartOf ? items.find((i) => i.label === chartOf) : undefined;
   return (
     <>
-    <div className={`market-strip ${open ? "open" : "folded"}`} aria-label="Markets">
-      {shown.map((i) => {
-        const tone = i.change_pct === null ? "" : i.change_pct > 0 ? "pos" : i.change_pct < 0 ? "neg" : "";
-        const title =
-          `${i.label}: ${i.fallback ? `${i.symbol} (standing in: the future could not be quoted)` : i.contract}` +
-          (i.change !== null ? `, ${i.change > 0 ? "+" : ""}${i.change} on the day` : "") +
-          (at ? `. As of ${clock(at)}.` : "");
-        return (
+      <div
+        className={`market-strip ${open ? "open" : "folded"}`}
+        aria-label="Markets"
+      >
+        {shown.map((i) => {
+          const tone =
+            i.change_pct === null
+              ? ""
+              : i.change_pct > 0
+                ? "pos"
+                : i.change_pct < 0
+                  ? "neg"
+                  : "";
+          const title =
+            `${i.label}: ${i.fallback ? `${i.symbol} (standing in: the future could not be quoted)` : i.contract}` +
+            (i.change !== null
+              ? `, ${i.change > 0 ? "+" : ""}${i.change} on the day`
+              : "") +
+            (at ? `. As of ${clock(at)}.` : "");
+          return (
+            <button
+              type="button"
+              key={i.label}
+              className={`mkt ${chartOf === i.label ? "charted" : ""}`}
+              title={`${title.replace(/\.$/, "")}. Tap for a chart.`}
+              aria-pressed={chartOf === i.label}
+              onClick={() => setChartOf(chartOf === i.label ? null : i.label)}
+            >
+              <span className="mkt-label">
+                {i.label}
+                {i.fallback ? "*" : ""}
+              </span>
+              <span className="mkt-price">{priceText(i)}</span>
+              <span className={`mkt-chg ${tone}`}>
+                {i.change_pct === null
+                  ? ""
+                  : `${i.change_pct > 0 ? "+" : ""}${i.change_pct.toFixed(2)}%`}
+              </span>
+            </button>
+          );
+        })}
+        {pinned.length ? (
           <button
             type="button"
-            key={i.label}
-            className={`mkt ${chartOf === i.label ? "charted" : ""}`}
-            title={`${title.replace(/\.$/, "")}. Tap for a chart.`}
-            aria-pressed={chartOf === i.label}
-            onClick={() => setChartOf(chartOf === i.label ? null : i.label)}
+            className="mkt mkt-more"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            title={
+              open ? "Show only the S&P, Nasdaq and VIX" : "Show every market"
+            }
           >
-            <span className="mkt-label">
-              {i.label}
-              {i.fallback ? "*" : ""}
-            </span>
-            <span className="mkt-price">{priceText(i)}</span>
-            <span className={`mkt-chg ${tone}`}>
-              {i.change_pct === null ? "" : `${i.change_pct > 0 ? "+" : ""}${i.change_pct.toFixed(2)}%`}
-            </span>
+            {open ? "Fewer ▴" : `${items.length - pinned.length} more ▾`}
           </button>
-        );
-      })}
-      {pinned.length ? (
-        <button
-          type="button"
-          className="mkt mkt-more"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          title={open ? "Show only the S&P, Nasdaq and VIX" : "Show every market"}
-        >
-          {open ? "Fewer ▴" : `${items.length - pinned.length} more ▾`}
-        </button>
+        ) : null}
+      </div>
+      {charted ? (
+        <section className="market-chart">
+          <div className="market-chart-head">
+            <strong>{charted.label}</strong>
+            <span className="dim-text">{chartSource(charted)}</span>
+            <button
+              type="button"
+              className="link"
+              onClick={() => setChartOf(null)}
+              aria-label="Close the chart"
+            >
+              ×
+            </button>
+          </div>
+          <Suspense fallback={<div className="dim-text">Loading chart…</div>}>
+            <PriceChart
+              key={charted.label}
+              symbol={charted.label}
+              spot={null}
+              expiration={null}
+              expectedMove={null}
+              url={`/api/market/chart?label=${encodeURIComponent(charted.label)}`}
+              plain
+            />
+          </Suspense>
+        </section>
       ) : null}
-    </div>
-    {charted ? (
-      <section className="market-chart">
-        <div className="market-chart-head">
-          <strong>{charted.label}</strong>
-          <span className="dim-text">
-            {chartSource(charted)}
-          </span>
-          <button type="button" className="link" onClick={() => setChartOf(null)} aria-label="Close the chart">
-            ×
-          </button>
-        </div>
-        <Suspense fallback={<div className="dim-text">Loading chart…</div>}>
-          <PriceChart
-            key={charted.label}
-            symbol={charted.label}
-            spot={null}
-            expiration={null}
-            expectedMove={null}
-            url={`/api/market/chart?label=${encodeURIComponent(charted.label)}`}
-            plain
-          />
-        </Suspense>
-      </section>
-    ) : null}
     </>
   );
 }

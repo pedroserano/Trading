@@ -1,6 +1,6 @@
 """Core stock: held apart from options trading, left out of the portfolio's delta.
 
-With the Core lens on for an account, the shares it holds of the stocks the screen ranks (and
+With the Core Stocks on for an account, the shares it holds of the stocks the screen ranks (and
 of its index and reserve funds), the covered calls written on them (one per 100) and its long
 LEAPS calls are left out of the beta-weighted delta: the header's figure, the delta band, the
 scanner's lean and automanage's portfolio view. Every other option on the symbol still counts.
@@ -15,7 +15,7 @@ from .strategies import COVERED_KINDS
 
 
 async def auto(store, account: str) -> dict[str, int]:
-    """Core symbols for an account, with no cap on shares: when the Core lens is on for it, the
+    """Core symbols for an account, with no cap on shares: when the Core Stocks is on for it, the
     stocks the screen ranks, the index fund and the reserve fund. Shares held of these (and the
     covered calls and LEAPS on them) are left out of the portfolio's delta. Nothing is typed in."""
     from . import allocator, buffett

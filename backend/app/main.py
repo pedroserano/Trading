@@ -185,9 +185,9 @@ class OrderIn(BaseModel):
     proposal_id: str | None = Field(None, max_length=64)
     # A working order this one replaces (changed on the ticket from History).
     replaces: int | str | None = None
-    # Placed from the Core page: shares may be bought to open (never short), cash only.
+    # Placed from the Core Stocks page: shares may be bought to open (never short), cash only.
     core: bool = False
-    # Placed from the Core page's boxes: a short SPX box, a loan, not sized by buying power.
+    # Placed from the Core Stocks page's boxes: a short SPX box, a loan, not sized by buying power.
     box: bool = False
 
 
@@ -1910,8 +1910,8 @@ def create_app(
         }
         nonstandard_checks(t, held_ns, errors, warnings)
         if t.stock and t.intent == "open":
-            # Core buys: cash only, never margin (CORE-PLAN hard rule 1), and only where the
-            # Core lens is switched on for the account.
+            # Core Stocks buys: cash only, never margin (CORE-PLAN hard rule 1), and only where the
+            # Core Stocks is switched on for the account.
             cost = abs(t.legs[0].quantity) * abs(t.limit_net or 0.0)
             # The simulator's own cash is exact; the snapshot can lag a refresh behind.
             free = (
@@ -1920,17 +1920,17 @@ def create_app(
                 else cash_mod.free_cash(acct)
             )
             if not body.core:
-                errors.append("Shares are opened from the Core stocks page only")
+                errors.append("Shares are opened from the Core Stocks page only")
             elif not ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(
                 "enabled"
             ):
                 errors.append(
-                    "Core stocks is switched off for this account (Settings, Core stocks)"
+                    "Core Stocks is switched off for this account (Settings, Core Stocks)"
                 )
             if cost > free + 1e-9:
                 errors.append(
                     f"Buying {cost:,.0f} of shares needs cash: {free:,.0f} of cash and sweep is "
-                    "free. Core never uses margin."
+                    "free. Core Stocks never uses margin."
                 )
         if body.box:
             # A short box is Core's financing: portfolio margin, measured, and switched on.
@@ -1961,11 +1961,11 @@ def create_app(
             if not cfg.get("box_enabled") or cfg.get("box_requirement") is None:
                 errors.append(
                     "Boxes are off until the buying power a box takes is measured and entered "
-                    "(Settings, Core stocks)"
+                    "(Settings, Core Stocks)"
                 )
             if (nl or 0) < 100_000:
                 errors.append("Net liq is under the portfolio margin minimum: closing trades only")
-        # The Core lens: an options trade may not use the cash the Reserve still needs.
+        # The Core Stocks: an options trade may not use the cash the Reserve still needs.
         if opening and not t.stock and bp and bp > 0 and acct.get("buying_power") is not None:
             lens = ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(
                 "enabled"
@@ -1979,9 +1979,9 @@ def create_app(
                 if short > 0 and bp > room:
                     errors.append(
                         f"This trade needs {bp:,.0f} of buying power but only {max(room, 0):,.0f} "
-                        f"is free after the {short:,.0f} Core stocks holds back in cash for "
+                        f"is free after the {short:,.0f} Core Stocks holds back in cash for "
                         "its Reserve. Lower the Reserve or hold more reserve fund shares "
-                        "(Settings, Core stocks)."
+                        "(Settings, Core Stocks)."
                     )
         # Portfolio targets: warn when the trade moves delta or theta further outside its band.
         band_after = None

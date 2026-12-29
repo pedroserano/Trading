@@ -18,7 +18,9 @@ function net(v: number | null): string {
 function legsLine(legs: { symbol: string; quantity: number }[]): string {
   const byExp = new Map<string, string[]>();
   for (const l of legs) {
-    const m = l.symbol.match(/^(.{1,6}?)\s*(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/);
+    const m = l.symbol.match(
+      /^(.{1,6}?)\s*(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/,
+    );
     const q = Math.abs(l.quantity);
     const sign = l.quantity < 0 ? "−" : "+";
     if (!m) {
@@ -26,16 +28,23 @@ function legsLine(legs: { symbol: string; quantity: number }[]): string {
       byExp.set(k, [...(byExp.get(k) ?? []), `${sign}${q} sh`]);
       continue;
     }
-    const exp = new Date(`20${m[2]}-${m[3]}-${m[4]}T12:00:00`).toLocaleDateString("en-US", {
+    const exp = new Date(
+      `20${m[2]}-${m[3]}-${m[4]}T12:00:00`,
+    ).toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "2-digit",
     });
     const k = exp.replace(/, (\d{2})$/, " '$1");
     const strike = Number(m[6]) / 1000;
-    byExp.set(k, [...(byExp.get(k) ?? []), `${sign}${q > 1 ? `${q}×` : ""}${strike}${m[5]}`]);
+    byExp.set(k, [
+      ...(byExp.get(k) ?? []),
+      `${sign}${q > 1 ? `${q}×` : ""}${strike}${m[5]}`,
+    ]);
   }
-  return [...byExp.entries()].map(([k, v]) => (k ? `${k}: ${v.join(" ")}` : v.join(" "))).join(" · ");
+  return [...byExp.entries()]
+    .map(([k, v]) => (k ? `${k}: ${v.join(" ")}` : v.join(" ")))
+    .join(" · ");
 }
 
 /** "pending activation" → "pending"; the full status stays in the tooltip. */
@@ -59,13 +68,25 @@ function WorkingCompact({
   return (
     <ul className="work-list">
       {orders.map((o) => (
-        <li key={o.id} className="tappable" title={CHANGE} onClick={() => onOpen(o)}>
+        <li
+          key={o.id}
+          className="tappable"
+          title={CHANGE}
+          onClick={() => onOpen(o)}
+        >
           <div className="work-line">
             <span className="sym-inline">{o.underlying}</span>
             <span className="work-what">{o.intent}</span>
-            {o.account_name ? <span className="acct-tag">{o.account_name}</span> : null}
+            {o.account_name ? (
+              <span className="acct-tag">{o.account_name}</span>
+            ) : null}
             <span className="work-limit">{net(o.limit_net)}</span>
-            <span className={`work-status status ${o.status.toLowerCase()}`} title={(o.schwab_status ?? o.status).toLowerCase().replace(/_/g, " ")}>
+            <span
+              className={`work-status status ${o.status.toLowerCase()}`}
+              title={(o.schwab_status ?? o.status)
+                .toLowerCase()
+                .replace(/_/g, " ")}
+            >
               {shortStatus(o)}
             </span>
             <button
@@ -80,7 +101,8 @@ function WorkingCompact({
             </button>
           </div>
           <div className="work-legs">
-            {legsLine(o.legs)} · {o.duration === "GTC_EXT" ? "GTC EXTO" : o.duration}
+            {legsLine(o.legs)} ·{" "}
+            {o.duration === "GTC_EXT" ? "GTC EXTO" : o.duration}
           </div>
         </li>
       ))}
@@ -100,15 +122,17 @@ export default function Activity() {
 
   const load = useCallback(
     async (current: () => boolean = () => true) => {
-    try {
-      const d = await getJson<ActivityData>(`/api/activity?account=${account}&limit=${limit}`);
-      if (!current()) return;
-      setData(d);
-      setError(null);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  },
+      try {
+        const d = await getJson<ActivityData>(
+          `/api/activity?account=${account}&limit=${limit}`,
+        );
+        if (!current()) return;
+        setData(d);
+        setError(null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
     [account, limit],
   );
 
@@ -120,25 +144,47 @@ export default function Activity() {
   const openTicket = useContext(TicketContext);
   const change = async (o: SimOrder) => {
     const acct = o.account ?? account;
-    let entry = { automanage: false, view: null as string | null, play: null as string | null };
+    let entry = {
+      automanage: false,
+      view: null as string | null,
+      play: null as string | null,
+    };
     try {
-      entry = await getJson(`/api/orders/${encodeURIComponent(String(o.id))}/entry?account=${acct}`);
+      entry = await getJson(
+        `/api/orders/${encodeURIComponent(String(o.id))}/entry?account=${acct}`,
+      );
     } catch {
       /* the ticket's own default */
     }
     const opens = o.legs.some((l) => l.effect === "open");
     const closes = o.legs.some((l) => l.effect === "close");
     const intent = (
-      ["open", "close", "roll", "adjust"].includes(o.intent) ? o.intent : opens && closes ? "roll" : closes ? "close" : "open"
+      ["open", "close", "roll", "adjust"].includes(o.intent)
+        ? o.intent
+        : opens && closes
+          ? "roll"
+          : closes
+            ? "close"
+            : "open"
     ) as TicketSpec["intent"];
-    const verb = { open: "Open", close: "Close", roll: "Roll", adjust: "Adjust" }[intent];
+    const verb = {
+      open: "Open",
+      close: "Close",
+      roll: "Roll",
+      adjust: "Adjust",
+    }[intent];
     openTicket({
-      title: `Replace #${o.id}: ${verb} ${o.underlying} ${o.strategy ?? ""}`.trim(),
+      title:
+        `Replace #${o.id}: ${verb} ${o.underlying} ${o.strategy ?? ""}`.trim(),
       account: acct,
       intent,
       underlying: o.underlying,
       tradeId: o.trade_id,
-      legs: o.legs.map((l) => ({ symbol: l.symbol, quantity: l.quantity, effect: l.effect })),
+      legs: o.legs.map((l) => ({
+        symbol: l.symbol,
+        quantity: l.quantity,
+        effect: l.effect,
+      })),
       replaces: o.id,
       limit: o.limit_net,
       duration: o.duration,
@@ -154,7 +200,8 @@ export default function Activity() {
   const cancel = async (o: SimOrder) => {
     try {
       const acct = o.account ?? account;
-      if (acct !== "sim" && !window.confirm(`Cancel order #${o.id} at Schwab?`)) return;
+      if (acct !== "sim" && !window.confirm(`Cancel order #${o.id} at Schwab?`))
+        return;
       await postJson(`/api/orders/${o.id}/cancel?account=${acct}`, {});
       load();
     } catch (e) {
@@ -162,7 +209,12 @@ export default function Activity() {
     }
   };
 
-  if (!data) return error ? <div className="banner warn">{error}</div> : <div className="empty">Loading…</div>;
+  if (!data)
+    return error ? (
+      <div className="banner warn">{error}</div>
+    ) : (
+      <div className="empty">Loading…</div>
+    );
   const live = data.account !== "sim";
   const working = data.orders.filter((o) => o.status === "WORKING");
   const done = data.orders.filter((o) => o.status !== "WORKING").slice(0, 50);
@@ -173,14 +225,21 @@ export default function Activity() {
       {error ? <div className="banner warn">{error}</div> : null}
       {live ? (
         <div className="sim-summary">
-          <span className="badge live">{all ? "ALL SCHWAB ACCOUNTS" : "SCHWAB ACCOUNT"}</span>
-          <span>
-            <span className="lbl">History synced</span> {data.synced_at ? when(data.synced_at) : "not yet"}
+          <span className="badge live">
+            {all ? "ALL SCHWAB ACCOUNTS" : "SCHWAB ACCOUNT"}
           </span>
           <span>
-            <span className="lbl">Realized</span> <span className={tone(realized)}>{signed(realized)}</span>
+            <span className="lbl">History synced</span>{" "}
+            {data.synced_at ? when(data.synced_at) : "not yet"}
           </span>
-          <span className="dim-text">Built from Schwab's transactions, including trades placed in thinkorswim.</span>
+          <span>
+            <span className="lbl">Realized</span>{" "}
+            <span className={tone(realized)}>{signed(realized)}</span>
+          </span>
+          <span className="dim-text">
+            Built from Schwab's transactions, including trades placed in
+            thinkorswim.
+          </span>
         </div>
       ) : (
         <div className="sim-summary">
@@ -193,17 +252,28 @@ export default function Activity() {
           </span>
           <span>
             <span className="lbl">Since start</span>{" "}
-            <span className={tone(data.net_liq == null || data.start_cash == null ? null : data.net_liq - data.start_cash)}>
-              {data.net_liq == null || data.start_cash == null ? "–" : signed(data.net_liq - data.start_cash)}
+            <span
+              className={tone(
+                data.net_liq == null || data.start_cash == null
+                  ? null
+                  : data.net_liq - data.start_cash,
+              )}
+            >
+              {data.net_liq == null || data.start_cash == null
+                ? "–"
+                : signed(data.net_liq - data.start_cash)}
             </span>
           </span>
           <span>
-            <span className="lbl">Realized</span> <span className={tone(realized)}>{signed(realized)}</span>
+            <span className="lbl">Realized</span>{" "}
+            <span className={tone(realized)}>{signed(realized)}</span>
           </span>
         </div>
       )}
 
-      {live && data.error ? <div className="msg warn">History sync: {data.error}</div> : null}
+      {live && data.error ? (
+        <div className="msg warn">History sync: {data.error}</div>
+      ) : null}
       {live && !all && data.live ? (
         <div className={`msg ${data.live.on ? "warn" : ""}`}>
           Live trading is <b>{data.live.on ? "on" : "off"}</b>
@@ -211,7 +281,12 @@ export default function Activity() {
             ? `: ${data.live.all_symbols ? "any underlying" : data.live.symbols.length ? data.live.symbols.join(", ") : "no underlyings allowed"}, up to ${data.live.max_contracts} contract${data.live.max_contracts > 1 ? "s" : ""} per leg.`
             : ": LIVE_TRADING=true is not set in the server's .env file."}{" "}
           <a href="#/settings/live">Schwab limits</a>
-          {data.live.error ? <span className="sub"> Reading orders from Schwab: {data.live.error}</span> : null}
+          {data.live.error ? (
+            <span className="sub">
+              {" "}
+              Reading orders from Schwab: {data.live.error}
+            </span>
+          ) : null}
         </div>
       ) : null}
       <h3>{live ? "Working orders at Schwab" : "Working orders"}</h3>
@@ -233,12 +308,15 @@ export default function Activity() {
       {live && data.trades_shown_of ? (
         <div className="toolbar">
           <span className="dim-text">
-            Showing {data.trades.length.toLocaleString("en-US")} of {data.trades_shown_of.toLocaleString("en-US")}: open
-            trades first, then the most recently closed.
+            Showing {data.trades.length.toLocaleString("en-US")} of{" "}
+            {data.trades_shown_of.toLocaleString("en-US")}: open trades first,
+            then the most recently closed.
           </span>
         </div>
       ) : null}
-      {live && data.sheet?.error ? <div className="msg warn">{data.sheet.error}</div> : null}
+      {live && data.sheet?.error ? (
+        <div className="msg warn">{data.sheet.error}</div>
+      ) : null}
       {data.trades.length ? (
         <div className="table-wrap">
           <table className="positions fit oneline">
@@ -276,11 +354,21 @@ export default function Activity() {
           </table>
         </div>
       ) : (
-        <p className="dim-text">{live ? "No trades found in the Schwab history yet." : "No trades yet."}</p>
+        <p className="dim-text">
+          {live
+            ? "No trades found in the Schwab history yet."
+            : "No trades yet."}
+        </p>
       )}
-      {live && data.trades_shown_of && data.trades.length < data.trades_shown_of ? (
+      {live &&
+      data.trades_shown_of &&
+      data.trades.length < data.trades_shown_of ? (
         <p>
-          <button type="button" className="small" onClick={() => setLimit(limit + 500)}>
+          <button
+            type="button"
+            className="small"
+            onClick={() => setLimit(limit + 500)}
+          >
             Show 500 more
           </button>
         </p>
@@ -310,7 +398,9 @@ export default function Activity() {
                   <td className={tone(s.total_pl)}>{signed(s.total_pl)}</td>
                   <td className={tone(s.avg_pl)}>{signed(s.avg_pl)}</td>
                   <td>{s.avg_days}</td>
-                  <td className={tone(s.pl_per_day)}>{signed(s.pl_per_day, 2)}</td>
+                  <td className={tone(s.pl_per_day)}>
+                    {signed(s.pl_per_day, 2)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -323,7 +413,11 @@ export default function Activity() {
       {live && !all ? <OrderCheck /> : null}
 
       <h3>{live ? "Orders at Schwab, last 7 days" : "Order history"}</h3>
-      {done.length ? <OrderTable orders={done} /> : <p className="dim-text">No orders yet.</p>}
+      {done.length ? (
+        <OrderTable orders={done} />
+      ) : (
+        <p className="dim-text">No orders yet.</p>
+      )}
     </div>
   );
 }
@@ -362,21 +456,36 @@ function OrderTable({
               <td className="l">{o.id}</td>
               <td className="l">
                 <span className="sym-inline">{o.underlying}</span>
-                {[o.intent, o.strategy, o.duration === "GTC_EXT" ? "GTC EXTO" : o.duration].filter(Boolean).join(" · ")}
-                {o.account_name ? <span className="acct-tag">{o.account_name}</span> : null}
+                {[
+                  o.intent,
+                  o.strategy,
+                  o.duration === "GTC_EXT" ? "GTC EXTO" : o.duration,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {o.account_name ? (
+                  <span className="acct-tag">{o.account_name}</span>
+                ) : null}
                 {o.placed_by_key ? (
-                  <span className="badge ai" title="Placed through the app's API with this key (Settings, Connection, AI access)">
+                  <span
+                    className="badge ai"
+                    title="Placed through the app's API with this key (Settings, Connection, AI access)"
+                  >
                     AI key: {o.placed_by_key}
                   </span>
                 ) : o.placed_by_app ? (
                   <span className="sub"> · placed by the app</span>
                 ) : null}
-                {o.reason ? <span className="sub ph-off"> · {o.reason}</span> : null}
+                {o.reason ? (
+                  <span className="sub ph-off"> · {o.reason}</span>
+                ) : null}
               </td>
               <td>{net(o.limit_net)}</td>
               <td className={`l status ${o.status.toLowerCase()}`}>
                 {(o.schwab_status ?? o.status).toLowerCase().replace(/_/g, " ")}
-                {o.filled_at ? <span className="sub ph-off"> {when(o.filled_at)}</span> : null}
+                {o.filled_at ? (
+                  <span className="sub ph-off"> {when(o.filled_at)}</span>
+                ) : null}
               </td>
               <td>
                 {onCancel ? (
@@ -409,35 +518,60 @@ function OrderTable({
   );
 }
 
-function TradeRows(props: { t: SimTrade; account: string; open: boolean; toggle: () => void; onChanged: () => void }) {
+function TradeRows(props: {
+  t: SimTrade;
+  account: string;
+  open: boolean;
+  toggle: () => void;
+  onChanged: () => void;
+}) {
   const { t, open, toggle } = props;
   const sum = chainSummary(t);
   return (
     <>
-      <tr className="strat" onClick={toggle} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && toggle()} aria-expanded={open}>
+      <tr
+        className="strat"
+        onClick={toggle}
+        tabIndex={0}
+        onKeyDown={(e) => e.key === "Enter" && toggle()}
+        aria-expanded={open}
+      >
         <td className="l name">
           <span className="caret">{open ? "▾" : "▸"}</span>
           <span className="sym-inline">{t.underlying}</span>
           {t.strategy}
-          {t.account_name ? <span className="acct-tag">{t.account_name}</span> : null}
+          {t.account_name ? (
+            <span className="acct-tag">{t.account_name}</span>
+          ) : null}
           {t.carried_in ? (
-            <span className="sub" title="Held before the transaction history starts">
+            <span
+              className="sub"
+              title="Held before the transaction history starts"
+            >
               {" "}
               carried in
             </span>
           ) : null}
         </td>
         <td className={tone(sum.net)}>{signed(sum.net)}</td>
-        <td className={tone(t.realized_pl)}>{t.realized_pl === null ? "" : signed(t.realized_pl)}</td>
+        <td className={tone(t.realized_pl)}>
+          {t.realized_pl === null ? "" : signed(t.realized_pl)}
+        </td>
         <td className="l">{t.status}</td>
-        <td>{t.carried_in ? `before ${when(t.opened_at)}` : when(t.opened_at)}</td>
+        <td>
+          {t.carried_in ? `before ${when(t.opened_at)}` : when(t.opened_at)}
+        </td>
         <td>{when(t.closed_at)}</td>
         <td>{sum.rolls}</td>
       </tr>
       {open ? (
         <tr className="leg">
           <td colSpan={7} className="l">
-            <ChainTimeline chain={t} account={props.account} onChanged={props.onChanged} />
+            <ChainTimeline
+              chain={t}
+              account={props.account}
+              onChanged={props.onChanged}
+            />
           </td>
         </tr>
       ) : null}

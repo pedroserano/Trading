@@ -1,10 +1,26 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { getJson, postJson } from "./api";
 import PayoffChart from "./PayoffChart";
 
 const PriceChart = lazy(() => import("./PriceChart"));
 import { money, num, pct, shortDate, signed, strike } from "./format";
-import type { Chain, Expiration, OrderLeg, Preview, ProposalBody, SimOrder, StrategyView } from "./types";
+import type {
+  Chain,
+  Expiration,
+  OrderLeg,
+  Preview,
+  ProposalBody,
+  SimOrder,
+  StrategyView,
+} from "./types";
 
 export interface TicketSpec {
   title: string;
@@ -33,19 +49,37 @@ export interface TicketSpec {
 
 /** A proposed order (from automanage or the scanner) as a ticket, to read in full first. */
 export function proposalSpec(
-  p: { id?: string | null; underlying: string; strategy: string; trade_id?: string | null; automanage?: boolean; view?: string | null; play?: string | null },
+  p: {
+    id?: string | null;
+    underlying: string;
+    strategy: string;
+    trade_id?: string | null;
+    automanage?: boolean;
+    view?: string | null;
+    play?: string | null;
+  },
   body: ProposalBody,
   account: string,
 ): TicketSpec {
-  const intent = (["open", "close", "roll", "adjust"].includes(body.intent) ? body.intent : "open") as TicketSpec["intent"];
-  const verb = { open: "Open", close: "Close", roll: "Roll", adjust: "Adjust" }[intent];
+  const intent = (
+    ["open", "close", "roll", "adjust"].includes(body.intent)
+      ? body.intent
+      : "open"
+  ) as TicketSpec["intent"];
+  const verb = { open: "Open", close: "Close", roll: "Roll", adjust: "Adjust" }[
+    intent
+  ];
   return {
     title: `${verb} ${p.underlying} ${p.strategy}`,
     account,
     intent,
     underlying: p.underlying,
     tradeId: !p.trade_id || p.trade_id.startsWith("new:") ? null : p.trade_id,
-    legs: body.legs.map((l) => ({ symbol: l.symbol, quantity: l.quantity, effect: l.effect === "close" ? "close" : "open" })),
+    legs: body.legs.map((l) => ({
+      symbol: l.symbol,
+      quantity: l.quantity,
+      effect: l.effect === "close" ? "close" : "open",
+    })),
     proposalId: p.id ?? undefined,
     automanage: p.automanage,
     view: p.view,
@@ -75,7 +109,11 @@ interface CopyResult {
 
 /** Why a copy can't be placed: its own guards, its live gate, or no size. */
 function copyStops(c: CopyRow): string[] {
-  return [...c.errors, ...(c.preview?.errors ?? []), ...(c.account !== "sim" ? (c.preview?.live_blocks ?? []) : [])];
+  return [
+    ...c.errors,
+    ...(c.preview?.errors ?? []),
+    ...(c.account !== "sim" ? (c.preview?.live_blocks ?? []) : []),
+  ];
 }
 
 function netLabel(v: number | null): string {
@@ -89,7 +127,9 @@ export const MAX_LEGS = 4;
 export type Side = "P" | "C" | null;
 
 function sideLegs(st: StrategyView, side: Side) {
-  return st.legs.filter((l) => l.kind === "OPTION" && (side === null || l.put_call === side));
+  return st.legs.filter(
+    (l) => l.kind === "OPTION" && (side === null || l.put_call === side),
+  );
 }
 
 function sideName(side: Side): string {
@@ -97,19 +137,32 @@ function sideName(side: Side): string {
 }
 
 /** Close the option legs of a strategy, or of one side of it. */
-export function closeSpec(st: StrategyView, underlying: string, account: string, side: Side = null): TicketSpec {
+export function closeSpec(
+  st: StrategyView,
+  underlying: string,
+  account: string,
+  side: Side = null,
+): TicketSpec {
   return {
     title: `Close ${underlying} ${st.name}${sideName(side)}`,
     account,
     intent: "close",
     underlying,
     tradeId: st.trade_id,
-    legs: sideLegs(st, side).map((l) => ({ symbol: l.symbol, quantity: -l.quantity, effect: "close" as const })),
+    legs: sideLegs(st, side).map((l) => ({
+      symbol: l.symbol,
+      quantity: -l.quantity,
+      effect: "close" as const,
+    })),
   };
 }
 
 /** Close the shares of a strategy (Schwab account only): an order of their own. */
-export function closeStockSpec(st: StrategyView, underlying: string, account: string): TicketSpec {
+export function closeStockSpec(
+  st: StrategyView,
+  underlying: string,
+  account: string,
+): TicketSpec {
   const shares = st.legs.filter((l) => l.kind === "EQUITY");
   return {
     title: `Close ${underlying} shares`,
@@ -117,12 +170,21 @@ export function closeStockSpec(st: StrategyView, underlying: string, account: st
     intent: "close",
     underlying,
     tradeId: st.trade_id,
-    legs: shares.map((l) => ({ symbol: l.symbol, quantity: -l.quantity, effect: "close" as const })),
+    legs: shares.map((l) => ({
+      symbol: l.symbol,
+      quantity: -l.quantity,
+      effect: "close" as const,
+    })),
   };
 }
 
 /** Roll the option legs of a strategy, or of one side of it (closing and opening legs count toward the limit). */
-export function rollSpec(st: StrategyView, underlying: string, account: string, side: Side = null): TicketSpec {
+export function rollSpec(
+  st: StrategyView,
+  underlying: string,
+  account: string,
+  side: Side = null,
+): TicketSpec {
   return {
     ...closeSpec(st, underlying, account, side),
     title: `Roll ${underlying} ${st.name}${sideName(side)}`,
@@ -137,17 +199,36 @@ export function actionsFor(st: StrategyView): { close: Side[]; roll: Side[] } {
   if (all === 0) return { close: [], roll: [] }; // shares only
   const puts = sideLegs(st, "P").length;
   const calls = sideLegs(st, "C").length;
-  const close: Side[] = all <= MAX_LEGS ? [null] : ([puts && puts <= MAX_LEGS ? "P" : null, calls && calls <= MAX_LEGS ? "C" : null].filter(Boolean) as Side[]);
+  const close: Side[] =
+    all <= MAX_LEGS
+      ? [null]
+      : ([
+          puts && puts <= MAX_LEGS ? "P" : null,
+          calls && calls <= MAX_LEGS ? "C" : null,
+        ].filter(Boolean) as Side[]);
   // A roll closes and reopens every leg, so it doubles the leg count.
   const roll: Side[] =
-    all * 2 <= MAX_LEGS ? [null] : ([puts && puts * 2 <= MAX_LEGS ? "P" : null, calls && calls * 2 <= MAX_LEGS ? "C" : null].filter(Boolean) as Side[]);
+    all * 2 <= MAX_LEGS
+      ? [null]
+      : ([
+          puts && puts * 2 <= MAX_LEGS ? "P" : null,
+          calls && calls * 2 <= MAX_LEGS ? "C" : null,
+        ].filter(Boolean) as Side[]);
   return { close, roll };
 }
 
 /** An OCC option symbol read back: expiration (ISO), put or call, strike. */
-function parseOcc(sym: string): { exp: string; pc: "P" | "C"; strike: number } | null {
+function parseOcc(
+  sym: string,
+): { exp: string; pc: "P" | "C"; strike: number } | null {
   const m = /^.{6}(\d{2})(\d{2})(\d{2})([PC])(\d{8})$/.exec(sym);
-  return m ? { exp: `20${m[1]}-${m[2]}-${m[3]}`, pc: m[4] as "P" | "C", strike: Number(m[5]) / 1000 } : null;
+  return m
+    ? {
+        exp: `20${m[1]}-${m[2]}-${m[3]}`,
+        pc: m[4] as "P" | "C",
+        strike: Number(m[5]) / 1000,
+      }
+    : null;
 }
 
 /** Days from one ISO date to another. */
@@ -165,12 +246,22 @@ function ExpSelect(props: {
   short?: boolean;
 }) {
   return (
-    <select value={props.value ?? ""} onChange={(e) => props.onChange(e.target.value)}>
+    <select
+      value={props.value ?? ""}
+      onChange={(e) => props.onChange(e.target.value)}
+    >
       {props.value ? null : <option value="">…</option>}
       {props.exps.map((e) => (
         <option key={e.date} value={e.date}>
-          {shortDate(e.date)} · {e.dte}d{e.monthly && !props.short ? " · monthly" : ""}
-          {e.date === props.current ? (props.short ? " · now" : " · current") : e.date < props.current ? " · in" : ""}
+          {shortDate(e.date)} · {e.dte}d
+          {e.monthly && !props.short ? " · monthly" : ""}
+          {e.date === props.current
+            ? props.short
+              ? " · now"
+              : " · current"
+            : e.date < props.current
+              ? " · in"
+              : ""}
         </option>
       ))}
     </select>
@@ -199,15 +290,24 @@ export default function OrderTicket({
   }, [spec.legs]);
   const [lots, setLots] = useState(lotBase);
   const lotsEditable =
-    spec.intent === "open" && !spec.roll && spec.replaces === undefined && spec.legs.every((l) => l.effect === "open");
+    spec.intent === "open" &&
+    !spec.roll &&
+    spec.replaces === undefined &&
+    spec.legs.every((l) => l.effect === "open");
   const setLotCount = (n: number) => {
     const v = Math.max(1, Math.min(999, Math.round(n) || 1));
     setLots(v);
-    setLegs(spec.legs.map((l) => ({ ...l, quantity: (l.quantity / lotBase) * v })));
+    setLegs(
+      spec.legs.map((l) => ({ ...l, quantity: (l.quantity / lotBase) * v })),
+    );
   };
-  const [duration, setDuration] = useState<"DAY" | "GTC" | "GTC_EXT">(spec.duration ?? "DAY");
+  const [duration, setDuration] = useState<"DAY" | "GTC" | "GTC_EXT">(
+    spec.duration ?? "DAY",
+  );
   // Shares only: good till cancelled with the extended sessions too (Schwab's EXTO).
-  const sharesOnly = legs.length > 0 && legs.every((l) => !/\d{6}[CP]\d{8}$/.test(l.symbol.replace(/\s+/g, "")));
+  const sharesOnly =
+    legs.length > 0 &&
+    legs.every((l) => !/\d{6}[CP]\d{8}$/.test(l.symbol.replace(/\s+/g, "")));
   // "Automanage on fill": the default comes from Settings, Automation. The Profit target rule
   // then closes the trade at its target (50%, 25% for straddles), at the level set there.
   const [manage, setManage] = useState(false);
@@ -216,9 +316,9 @@ export default function OrderTicket({
   const [profitLevel, setProfitLevel] = useState<string | null>(null);
   useEffect(() => {
     if (spec.intent !== "open") return;
-    getJson<{ settings: { ticket_automanage?: boolean; levels: Record<string, string> } }>(
-      `/api/automation?account=${spec.account}`,
-    )
+    getJson<{
+      settings: { ticket_automanage?: boolean; levels: Record<string, string> };
+    }>(`/api/automation?account=${spec.account}`)
       .then((v) => {
         setProfitLevel(v.settings.levels.profit ?? null);
         setManage(spec.automanage ?? !!v.settings.ticket_automanage);
@@ -230,7 +330,8 @@ export default function OrderTicket({
   const [busy, setBusy] = useState(false);
   const [placed, setPlaced] = useState<SimOrder | null>(null);
   // Copies of an opening order to the other accounts, each sized to its own net liq.
-  const canCopy = spec.intent === "open" && !spec.roll && spec.replaces === undefined;
+  const canCopy =
+    spec.intent === "open" && !spec.roll && spec.replaces === undefined;
   const [copies, setCopies] = useState<CopyRow[]>([]);
   const [copyOn, setCopyOn] = useState<Record<string, boolean>>({});
   const [copyUnits, setCopyUnits] = useState<Record<string, number>>({});
@@ -245,12 +346,34 @@ export default function OrderTicket({
   const editLegs = useMemo(() => {
     if (spec.roll)
       return spec.roll.legs
-        .filter((l) => l.kind === "OPTION" && l.strike !== null && l.put_call !== null && l.expiration)
-        .map((l) => ({ symbol: l.symbol, put_call: l.put_call!, strike: l.strike!, quantity: l.quantity, expiration: l.expiration!, delta: l.delta }));
+        .filter(
+          (l) =>
+            l.kind === "OPTION" &&
+            l.strike !== null &&
+            l.put_call !== null &&
+            l.expiration,
+        )
+        .map((l) => ({
+          symbol: l.symbol,
+          put_call: l.put_call!,
+          strike: l.strike!,
+          quantity: l.quantity,
+          expiration: l.expiration!,
+          delta: l.delta,
+        }));
     if (spec.replaces === undefined) return [];
-    const opens = spec.legs.filter((l) => l.effect === "open").map((l) => ({ l, o: parseOcc(l.symbol) }));
+    const opens = spec.legs
+      .filter((l) => l.effect === "open")
+      .map((l) => ({ l, o: parseOcc(l.symbol) }));
     if (!opens.length || opens.some((x) => !x.o)) return [];
-    return opens.map(({ l, o }) => ({ symbol: l.symbol, put_call: o!.pc, strike: o!.strike, quantity: l.quantity, expiration: o!.exp, delta: null }));
+    return opens.map(({ l, o }) => ({
+      symbol: l.symbol,
+      put_call: o!.pc,
+      strike: o!.strike,
+      quantity: l.quantity,
+      expiration: o!.exp,
+      delta: null,
+    }));
   }, [spec.roll, spec.replaces, spec.legs]);
   const editing = editLegs.length > 0;
   // Legs in one expiration share one choice of it; a calendar's or diagonal's legs each have
@@ -266,12 +389,16 @@ export default function OrderTicket({
 
   useEffect(() => {
     if (!editing) return;
-    getJson<{ expirations: Expiration[] }>(`/api/trade/${encodeURIComponent(spec.underlying)}/expirations`)
+    getJson<{ expirations: Expiration[] }>(
+      `/api/trade/${encodeURIComponent(spec.underlying)}/expirations`,
+    )
       .then((r) => {
         setExps(r.expirations);
         if (!spec.roll) {
           // A working order starts where it is.
-          setLegExp(Object.fromEntries(editLegs.map((e) => [e.symbol, e.expiration])));
+          setLegExp(
+            Object.fromEntries(editLegs.map((e) => [e.symbol, e.expiration])),
+          );
           return;
         }
         // A roll goes out by default: the front leg to the monthly nearest 45 DTE after it,
@@ -281,17 +408,24 @@ export default function OrderTicket({
         const monthlies = later.filter((e) => e.monthly);
         const pool = monthlies.length ? monthlies : later;
         if (!pool.length || !current) {
-          setLegExp(Object.fromEntries(editLegs.map((e) => [e.symbol, e.expiration])));
+          setLegExp(
+            Object.fromEntries(editLegs.map((e) => [e.symbol, e.expiration])),
+          );
           return;
         }
-        const front = pool.reduce((a, b) => (Math.abs(b.dte - 45) < Math.abs(a.dte - 45) ? b : a)).date;
+        const front = pool.reduce((a, b) =>
+          Math.abs(b.dte - 45) < Math.abs(a.dte - 45) ? b : a,
+        ).date;
         const shift = days(current, front);
         setLegExp(
           Object.fromEntries(
             editLegs.map((e) => {
               const want = days(current, e.expiration) + shift;
               const near = r.expirations.reduce((a, b) =>
-                Math.abs(days(current, b.date) - want) < Math.abs(days(current, a.date) - want) ? b : a,
+                Math.abs(days(current, b.date) - want) <
+                Math.abs(days(current, a.date) - want)
+                  ? b
+                  : a,
               );
               return [e.symbol, near.date];
             }),
@@ -305,13 +439,19 @@ export default function OrderTicket({
   useEffect(() => {
     for (const exp of new Set(Object.values(legExp))) {
       if (chains[exp]) continue;
-      getJson<Chain>(`/api/trade/${encodeURIComponent(spec.underlying)}/chain?expiration=${exp}`)
+      getJson<Chain>(
+        `/api/trade/${encodeURIComponent(spec.underlying)}/chain?expiration=${exp}`,
+      )
         .then((c) => setChains((prev) => ({ ...prev, [exp]: c })))
         .catch((e) => setError((e as Error).message));
     }
   }, [legExp, chains, spec.underlying]);
 
-  const strikesAt = useCallback((exp: string | undefined) => (exp && chains[exp] ? chains[exp].rows.map((r) => r.strike) : []), [chains]);
+  const strikesAt = useCallback(
+    (exp: string | undefined) =>
+      exp && chains[exp] ? chains[exp].rows.map((r) => r.strike) : [],
+    [chains],
+  );
   // A leg's new strike: the one chosen, else its own; the nearest listed in its expiration.
   // null until that chain is in.
   const newStrike = useCallback(
@@ -319,7 +459,9 @@ export default function OrderTicket({
       const ks = strikesAt(legExp[symbol]);
       if (!ks.length) return null;
       const want = pick[symbol] ?? k;
-      return ks.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+      return ks.reduce((a, b) =>
+        Math.abs(b - want) < Math.abs(a - want) ? b : a,
+      );
     },
     [strikesAt, legExp, pick],
   );
@@ -357,19 +499,40 @@ export default function OrderTicket({
       const exp = legExp[e.symbol];
       const k = newStrike(e.symbol, e.strike);
       if (!exp || k === null) return; // a chain not in yet
-      opening.push({ symbol: occ(spec.underlying, exp, e.put_call, k), quantity: e.quantity, effect: "open" });
+      opening.push({
+        symbol: occ(spec.underlying, exp, e.put_call, k),
+        quantity: e.quantity,
+        effect: "open",
+      });
     }
     const chosen = new Set(editLegs.map((e) => e.symbol));
-    const closing = spec.roll ? spec.legs : spec.legs.filter((l) => !(l.effect === "open" && chosen.has(l.symbol)));
-    const closed = new Set(closing.filter((l) => l.effect === "close").map((l) => l.symbol));
-    const same = new Set(opening.map((o) => o.symbol).filter((s) => closed.has(s)));
+    const closing = spec.roll
+      ? spec.legs
+      : spec.legs.filter((l) => !(l.effect === "open" && chosen.has(l.symbol)));
+    const closed = new Set(
+      closing.filter((l) => l.effect === "close").map((l) => l.symbol),
+    );
+    const same = new Set(
+      opening.map((o) => o.symbol).filter((s) => closed.has(s)),
+    );
     const out = [...closing, ...opening].filter((l) => !same.has(l.symbol));
     setLegs(out);
     setBuilt(true);
     // A working order keeps its own price until a leg changes; otherwise the new legs' mid.
-    const unchanged = !spec.roll && out.length === spec.legs.length && out.every((l) => spec.legs.some((o) => o.symbol === l.symbol));
+    const unchanged =
+      !spec.roll &&
+      out.length === spec.legs.length &&
+      out.every((l) => spec.legs.some((o) => o.symbol === l.symbol));
     if (!unchanged) setLimit(null);
-  }, [editing, editLegs, legExp, newStrike, spec.roll, spec.legs, spec.underlying]);
+  }, [
+    editing,
+    editLegs,
+    legExp,
+    newStrike,
+    spec.roll,
+    spec.legs,
+    spec.underlying,
+  ]);
 
   const run = useCallback(
     async (lim: number | null) => {
@@ -413,7 +576,13 @@ export default function OrderTicket({
     if (!canCopy || limit === null) return;
     const t = window.setTimeout(() => {
       postJson<{ copies: CopyRow[] }>("/api/orders/copies", {
-        order: { account: spec.account, intent: spec.intent, legs, limit_net: limit, duration },
+        order: {
+          account: spec.account,
+          intent: spec.intent,
+          legs,
+          limit_net: limit,
+          duration,
+        },
         preview: Object.keys(copyOn).filter((k) => copyOn[k]),
         units: copyUnits,
       })
@@ -421,9 +590,21 @@ export default function OrderTicket({
         .catch(() => setCopies([]));
     }, 400);
     return () => window.clearTimeout(t);
-  }, [canCopy, spec.account, spec.intent, legs, limit, duration, copyOn, copyUnits]);
+  }, [
+    canCopy,
+    spec.account,
+    spec.intent,
+    legs,
+    limit,
+    duration,
+    copyOn,
+    copyUnits,
+  ]);
   // The copies that go with the order: on, previewed, and nothing stopping them.
-  const toCopy = copies.filter((c) => copyOn[c.account] && c.preview && c.legs && copyStops(c).length === 0);
+  const toCopy = copies.filter(
+    (c) =>
+      copyOn[c.account] && c.preview && c.legs && copyStops(c).length === 0,
+  );
   const liveCopies = toCopy.filter((c) => c.account !== "sim");
   const copyText = toCopy.map((c) => `${c.name} ${c.units}`).join(", ");
   // The option legs this order opens, for the chart: strikes with their direction.
@@ -433,21 +614,37 @@ export default function OrderTicket({
         .filter((l) => l.effect === "open")
         .map((l) => {
           const o = parseOcc(l.symbol);
-          return o ? { strike: o.strike, put_call: o.pc, quantity: l.quantity } : null;
+          return o
+            ? { strike: o.strike, put_call: o.pc, quantity: l.quantity }
+            : null;
         })
-        .filter((x): x is { strike: number; put_call: "P" | "C"; quantity: number } => x !== null),
+        .filter(
+          (x): x is { strike: number; put_call: "P" | "C"; quantity: number } =>
+            x !== null,
+        ),
     [legs],
   );
 
   const live = spec.account !== "sim";
   const liveBlocks = preview?.live_blocks ?? [];
   // Everything that stops the order, in one list: the guards, the live gate, a failed send.
-  const stops = [...(preview?.errors ?? []), ...(live ? liveBlocks : []), ...(error ? [error] : [])];
+  const stops = [
+    ...(preview?.errors ?? []),
+    ...(live ? liveBlocks : []),
+    ...(error ? [error] : []),
+  ];
   const canPlace =
-    !!preview && preview.errors.length === 0 && (!live || liveBlocks.length === 0) && !busy && limit !== null;
+    !!preview &&
+    preview.errors.length === 0 &&
+    (!live || liveBlocks.length === 0) &&
+    !busy &&
+    limit !== null;
   // A live order takes two clicks: Place, then Send to Schwab. So does any live copy.
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => setConfirming(false), [legs, limit, duration, copyOn, copyUnits]);
+  useEffect(
+    () => setConfirming(false),
+    [legs, limit, duration, copyOn, copyUnits],
+  );
   const needConfirm = live || liveCopies.length > 0;
   // A working order opened here to replace: it can be cancelled from the ticket too. Live
   // takes two taps, as placing does.
@@ -461,7 +658,10 @@ export default function OrderTicket({
     setCancelConfirm(false);
     setBusy(true);
     try {
-      await postJson(`/api/orders/${encodeURIComponent(String(spec.replaces))}/cancel?account=${spec.account}`, {});
+      await postJson(
+        `/api/orders/${encodeURIComponent(String(spec.replaces))}/cancel?account=${spec.account}`,
+        {},
+      );
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -486,7 +686,10 @@ export default function OrderTicket({
         limit_net: limit,
         duration,
         automanage: spec.intent === "open" && manage,
-        view: spec.intent === "open" && manage && tradeView !== "portfolio" ? tradeView : null,
+        view:
+          spec.intent === "open" && manage && tradeView !== "portfolio"
+            ? tradeView
+            : null,
         play: spec.intent === "open" && manage ? (spec.play ?? null) : null,
         proposal_id: spec.proposalId ?? null,
         replaces: spec.replaces ?? null,
@@ -507,16 +710,27 @@ export default function OrderTicket({
           });
           results.push({ name: c.name, live: c.account !== "sim", order: co });
         } catch (e) {
-          results.push({ name: c.name, live: c.account !== "sim", error: (e as Error).message });
+          results.push({
+            name: c.name,
+            live: c.account !== "sim",
+            error: (e as Error).message,
+          });
         }
       }
       // Placed, and every copy too: the ticket closes with a line saying so. A copy that
       // failed keeps it open, to read why.
       if (results.every((r) => r.order)) {
-        const done = o.status === "FILLED" ? ` at ${netLabel(o.fill_net)}` : ` at ${netLabel(o.limit_net)}`;
+        const done =
+          o.status === "FILLED"
+            ? ` at ${netLabel(o.fill_net)}`
+            : ` at ${netLabel(o.limit_net)}`;
         const what = `${live ? "Schwab order" : "Simulated order"} #${o.id} ${live ? "sent" : o.status.toLowerCase()}${done}`;
-        const replaced = o.replaces?.length ? `, replacing #${o.replaces.join(", #")}` : "";
-        const copies = results.length ? ` · copies: ${results.map((r) => r.name).join(", ")}` : "";
+        const replaced = o.replaces?.length
+          ? `, replacing #${o.replaces.join(", #")}`
+          : "";
+        const copies = results.length
+          ? ` · copies: ${results.map((r) => r.name).join(", ")}`
+          : "";
         onClose(o, `${what}${replaced}${copies}`);
         return;
       }
@@ -529,17 +743,24 @@ export default function OrderTicket({
     }
   };
 
-  const nudge = (d: number) => setLimit((v) => (v === null ? v : Math.round((v + d) * 100) / 100));
+  const nudge = (d: number) =>
+    setLimit((v) => (v === null ? v : Math.round((v + d) * 100) / 100));
   useEffect(() => {
     panel.current?.focus();
   }, []);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") onClose();
     else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") place();
-    else if (e.key === "ArrowUp" && (e.target as HTMLElement).tagName !== "SELECT") {
+    else if (
+      e.key === "ArrowUp" &&
+      (e.target as HTMLElement).tagName !== "SELECT"
+    ) {
       e.preventDefault();
       nudge(0.01);
-    } else if (e.key === "ArrowDown" && (e.target as HTMLElement).tagName !== "SELECT") {
+    } else if (
+      e.key === "ArrowDown" &&
+      (e.target as HTMLElement).tagName !== "SELECT"
+    ) {
       e.preventDefault();
       nudge(-0.01);
     }
@@ -550,12 +771,30 @@ export default function OrderTicket({
   const credit = (limit ?? 0) > 0;
 
   return (
-    <div className="ticket-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="ticket" role="dialog" aria-modal="true" aria-label={spec.title} tabIndex={-1} ref={panel} onKeyDown={onKey}>
+    <div
+      className="ticket-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="ticket"
+        role="dialog"
+        aria-modal="true"
+        aria-label={spec.title}
+        tabIndex={-1}
+        ref={panel}
+        onKeyDown={onKey}
+      >
         <div className="ticket-head">
           <strong>{spec.title}</strong>
-          <span className={`badge ${spec.account === "sim" ? "sim" : "live"}`}>{spec.account === "sim" ? "SIMULATED" : "SCHWAB"}</span>
-          <button type="button" className="x" aria-label="Close ticket" onClick={() => onClose()}>
+          <span className={`badge ${spec.account === "sim" ? "sim" : "live"}`}>
+            {spec.account === "sim" ? "SIMULATED" : "SCHWAB"}
+          </span>
+          <button
+            type="button"
+            className="x"
+            aria-label="Close ticket"
+            onClick={() => onClose()}
+          >
             ×
           </button>
         </div>
@@ -563,17 +802,29 @@ export default function OrderTicket({
         {placed ? (
           <div className="ticket-done">
             <p>
-              {live ? "Schwab order" : "Simulated order"} #{placed.id} <b>{live ? "sent" : placed.status.toLowerCase()}</b>
-              {placed.status === "FILLED" ? ` at ${netLabel(placed.fill_net)}` : ` at a limit of ${netLabel(placed.limit_net)}`}.
-              {placed.replaces?.length ? ` It replaced order #${placed.replaces.join(", #")}.` : ""}
+              {live ? "Schwab order" : "Simulated order"} #{placed.id}{" "}
+              <b>{live ? "sent" : placed.status.toLowerCase()}</b>
+              {placed.status === "FILLED"
+                ? ` at ${netLabel(placed.fill_net)}`
+                : ` at a limit of ${netLabel(placed.limit_net)}`}
+              .
+              {placed.replaces?.length
+                ? ` It replaced order #${placed.replaces.join(", #")}.`
+                : ""}
             </p>
             {live ? (
               <p className="dim-text">
-                Follow it on the History page, which reads Schwab's orders every 10 seconds while it works.
-                {spec.intent === "open" && manage ? " Automanage switches on for the trade once it fills." : ""}
+                Follow it on the History page, which reads Schwab's orders every
+                10 seconds while it works.
+                {spec.intent === "open" && manage
+                  ? " Automanage switches on for the trade once it fills."
+                  : ""}
               </p>
             ) : placed.status === "WORKING" ? (
-              <p className="dim-text">It fills when the mid price reaches the limit. See it on the History page.</p>
+              <p className="dim-text">
+                It fills when the mid price reaches the limit. See it on the
+                History page.
+              </p>
             ) : null}
             {copied.length ? (
               <ul className="copied">
@@ -587,7 +838,11 @@ export default function OrderTicket({
                 ))}
               </ul>
             ) : null}
-            <button type="button" className="primary" onClick={() => onClose(placed)}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => onClose(placed)}
+            >
               Done
             </button>
           </div>
@@ -602,7 +857,13 @@ export default function OrderTicket({
                       exps={exps}
                       current={editLegs[0].expiration}
                       value={legExp[editLegs[0].symbol]}
-                      onChange={(v) => setLegExp(Object.fromEntries(editLegs.map((e) => [e.symbol, v])))}
+                      onChange={(v) =>
+                        setLegExp(
+                          Object.fromEntries(
+                            editLegs.map((e) => [e.symbol, v]),
+                          ),
+                        )
+                      }
                     />
                   </label>
                 ) : null}
@@ -611,9 +872,13 @@ export default function OrderTicket({
                   const moved = to !== null && to !== l.strike;
                   const exp = legExp[l.symbol];
                   return (
-                    <span key={l.symbol} className={`shift ${shared ? "" : "multi"}`}>
+                    <span
+                      key={l.symbol}
+                      className={`shift ${shared ? "" : "multi"}`}
+                    >
                       <span className="leg-name">
-                        {l.put_call === "P" ? "Put" : "Call"} {shared ? "" : `${shortDate(l.expiration)} `}
+                        {l.put_call === "P" ? "Put" : "Call"}{" "}
+                        {shared ? "" : `${shortDate(l.expiration)} `}
                         {strike(l.strike)}
                         {" → "}
                       </span>
@@ -623,7 +888,9 @@ export default function OrderTicket({
                           exps={exps}
                           current={l.expiration}
                           value={exp}
-                          onChange={(v) => setLegExp({ ...legExp, [l.symbol]: v })}
+                          onChange={(v) =>
+                            setLegExp({ ...legExp, [l.symbol]: v })
+                          }
                         />
                       )}
                       <select
@@ -632,12 +899,21 @@ export default function OrderTicket({
                         title="This leg's strike in its chosen expiration"
                         value={to ?? ""}
                         disabled={to === null}
-                        onChange={(e) => setPick({ ...pick, [l.symbol]: Number(e.target.value) })}
+                        onChange={(e) =>
+                          setPick({
+                            ...pick,
+                            [l.symbol]: Number(e.target.value),
+                          })
+                        }
                       >
                         {to === null ? <option value="">…</option> : null}
                         {strikesAt(exp).map((k) => (
                           <option key={k} value={k}>
-                            {strike(k)} · Δ {num(contract(exp, l.put_call, k)?.delta ?? null, 2)}
+                            {strike(k)} · Δ{" "}
+                            {num(
+                              contract(exp, l.put_call, k)?.delta ?? null,
+                              2,
+                            )}
                             {k === l.strike ? " · same" : ""}
                           </option>
                         ))}
@@ -650,7 +926,8 @@ export default function OrderTicket({
                     className="roll-delta"
                     title="The trade's delta in shares, now and after this roll, at the new legs' deltas in their chosen expirations"
                   >
-                    Δ {signed(rollDelta?.now ?? spec.roll.numbers.delta, 0)} → <b>{signed(rollDelta?.after ?? null, 0)}</b>
+                    Δ {signed(rollDelta?.now ?? spec.roll.numbers.delta, 0)} →{" "}
+                    <b>{signed(rollDelta?.after ?? null, 0)}</b>
                     <span className="sub"> after roll</span>
                   </span>
                 ) : null}
@@ -658,9 +935,18 @@ export default function OrderTicket({
             ) : null}
 
             {lotsEditable ? (
-              <div className="lots" title="Every leg is scaled together, so the trade keeps its shape">
+              <div
+                className="lots"
+                title="Every leg is scaled together, so the trade keeps its shape"
+              >
                 <label htmlFor="lots">Lots</label>
-                <button type="button" aria-label="One lot fewer" onClick={() => setLotCount(lots - 1)}>−</button>
+                <button
+                  type="button"
+                  aria-label="One lot fewer"
+                  onClick={() => setLotCount(lots - 1)}
+                >
+                  −
+                </button>
                 <input
                   id="lots"
                   type="number"
@@ -669,7 +955,13 @@ export default function OrderTicket({
                   value={lots}
                   onChange={(e) => setLotCount(Number(e.target.value))}
                 />
-                <button type="button" aria-label="One lot more" onClick={() => setLotCount(lots + 1)}>+</button>
+                <button
+                  type="button"
+                  aria-label="One lot more"
+                  onClick={() => setLotCount(lots + 1)}
+                >
+                  +
+                </button>
               </div>
             ) : null}
 
@@ -677,12 +969,25 @@ export default function OrderTicket({
               <tbody>
                 {(preview?.legs ?? []).map((l) => (
                   <tr key={l.symbol}>
-                    <td className={`l instr ${l.instruction.startsWith("SELL") ? "neg" : "pos"}`}>
-                      {l.instruction.startsWith("SELL") ? "Sell" : "Buy"} {l.quantity}
-                      <span className="sub"> to {l.instruction.endsWith("CLOSE") || l.instruction === "SELL" || l.instruction === "BUY_TO_COVER" ? "close" : "open"}</span>
+                    <td
+                      className={`l instr ${l.instruction.startsWith("SELL") ? "neg" : "pos"}`}
+                    >
+                      {l.instruction.startsWith("SELL") ? "Sell" : "Buy"}{" "}
+                      {l.quantity}
+                      <span className="sub">
+                        {" "}
+                        to{" "}
+                        {l.instruction.endsWith("CLOSE") ||
+                        l.instruction === "SELL" ||
+                        l.instruction === "BUY_TO_COVER"
+                          ? "close"
+                          : "open"}
+                      </span>
                     </td>
                     <td className="l">
-                      {l.put_call ? `${shortDate(l.expiration)} ${strike(l.strike)} ${l.put_call === "P" ? "Put" : "Call"}` : `${l.symbol} shares`}
+                      {l.put_call
+                        ? `${shortDate(l.expiration)} ${strike(l.strike)} ${l.put_call === "P" ? "Put" : "Call"}`
+                        : `${l.symbol} shares`}
                     </td>
                     <td className="sub">
                       {num(l.bid, 2)} × {num(l.ask, 2)}
@@ -695,15 +1000,29 @@ export default function OrderTicket({
             <div className="price-row">
               <div className="presets">
                 {(["natural", "mid", "far"] as const).map((k) => (
-                  <button key={k} type="button" disabled={!p || p[k] === null} onClick={() => p && setLimit(p[k])}>
-                    {k === "natural" ? "Natural" : k === "mid" ? "Mid" : "Far"} <span className="sub">{netLabel(p ? p[k] : null)}</span>
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={!p || p[k] === null}
+                    onClick={() => p && setLimit(p[k])}
+                  >
+                    {k === "natural" ? "Natural" : k === "mid" ? "Mid" : "Far"}{" "}
+                    <span className="sub">{netLabel(p ? p[k] : null)}</span>
                   </button>
                 ))}
               </div>
               <div className="limit">
-                <label htmlFor="limit">Limit {credit ? "credit" : "debit"}</label>
+                <label htmlFor="limit">
+                  Limit {credit ? "credit" : "debit"}
+                </label>
                 <div className="limit-ctl">
-                  <button type="button" aria-label="Worse by one cent" onClick={() => nudge(-0.01)}>−</button>
+                  <button
+                    type="button"
+                    aria-label="Worse by one cent"
+                    onClick={() => nudge(-0.01)}
+                  >
+                    −
+                  </button>
                   <input
                     id="limit"
                     type="number"
@@ -714,9 +1033,18 @@ export default function OrderTicket({
                       if (!Number.isNaN(v)) setLimit((limit ?? 0) < 0 ? -v : v);
                     }}
                   />
-                  <button type="button" aria-label="Better by one cent" onClick={() => nudge(0.01)}>+</button>
+                  <button
+                    type="button"
+                    aria-label="Better by one cent"
+                    onClick={() => nudge(0.01)}
+                  >
+                    +
+                  </button>
                 </div>
-                {p && p.natural !== null && p.far !== null && p.far > p.natural ? (
+                {p &&
+                p.natural !== null &&
+                p.far !== null &&
+                p.far > p.natural ? (
                   <input
                     type="range"
                     min={p.natural}
@@ -731,14 +1059,29 @@ export default function OrderTicket({
             </div>
             <div className="opts">
               <label>
-                <input type="radio" checked={duration === "DAY"} onChange={() => setDuration("DAY")} /> Day
+                <input
+                  type="radio"
+                  checked={duration === "DAY"}
+                  onChange={() => setDuration("DAY")}
+                />{" "}
+                Day
               </label>
               <label>
-                <input type="radio" checked={duration === "GTC"} onChange={() => setDuration("GTC")} /> GTC
+                <input
+                  type="radio"
+                  checked={duration === "GTC"}
+                  onChange={() => setDuration("GTC")}
+                />{" "}
+                GTC
               </label>
               {sharesOnly || duration === "GTC_EXT" ? (
                 <label title="Good till cancelled, and working before and after the regular session too (EXTO). A limit away from the market rests until it is reached.">
-                  <input type="radio" checked={duration === "GTC_EXT"} onChange={() => setDuration("GTC_EXT")} /> GTC + extended hours (EXTO)
+                  <input
+                    type="radio"
+                    checked={duration === "GTC_EXT"}
+                    onChange={() => setDuration("GTC_EXT")}
+                  />{" "}
+                  GTC + extended hours (EXTO)
                 </label>
               ) : null}
               {spec.intent === "open" ? (
@@ -746,7 +1089,9 @@ export default function OrderTicket({
                   title={
                     profitLevel
                       ? `The Profit target rule is at ${profitLevel} (Settings, Automation)` +
-                        (profitLevel === "auto" ? ": it keeps the GTC order resting itself." : ".")
+                        (profitLevel === "auto"
+                          ? ": it keeps the GTC order resting itself."
+                          : ".")
                       : undefined
                   }
                 >
@@ -757,7 +1102,10 @@ export default function OrderTicket({
                   />{" "}
                   Automanage on fill
                   {manage && profitLevel && profitLevel !== "auto" ? (
-                    <span className="dim-text"> (profit target: {profitLevel})</span>
+                    <span className="dim-text">
+                      {" "}
+                      (profit target: {profitLevel})
+                    </span>
                   ) : null}
                 </label>
               ) : null}
@@ -773,7 +1121,9 @@ export default function OrderTicket({
                   <option value="neutral">View: neutral</option>
                   <option value="bullish">View: bullish</option>
                   <option value="bearish">View: bearish</option>
-          <option value="would_own">View: would own (cash-secured)</option>
+                  <option value="would_own">
+                    View: would own (cash-secured)
+                  </option>
                 </select>
               ) : null}
             </div>
@@ -788,18 +1138,34 @@ export default function OrderTicket({
                 >
                   {copiesOpen ? "▾" : "▸"} Also place in other accounts
                   {toCopy.length ? ` (${toCopy.length})` : ""}
-                  {copiesOpen ? <span className="dim-text"> sized to each account's net liq</span> : null}
+                  {copiesOpen ? (
+                    <span className="dim-text">
+                      {" "}
+                      sized to each account's net liq
+                    </span>
+                  ) : null}
                 </button>
-                {(copiesOpen ? copies : copies.filter((c) => copyOn[c.account])).map((c) => {
+                {(copiesOpen
+                  ? copies
+                  : copies.filter((c) => copyOn[c.account])
+                ).map((c) => {
                   const on = !!copyOn[c.account];
                   const stops = on ? copyStops(c) : [];
                   return (
-                    <div key={c.account} className={`copy${stops.length ? " blocked" : ""}`}>
+                    <div
+                      key={c.account}
+                      className={`copy${stops.length ? " blocked" : ""}`}
+                    >
                       <label>
                         <input
                           type="checkbox"
                           checked={on}
-                          onChange={(e) => setCopyOn((m) => ({ ...m, [c.account]: e.target.checked }))}
+                          onChange={(e) =>
+                            setCopyOn((m) => ({
+                              ...m,
+                              [c.account]: e.target.checked,
+                            }))
+                          }
                         />{" "}
                         {c.name}
                       </label>
@@ -813,16 +1179,25 @@ export default function OrderTicket({
                         disabled={!on}
                         onChange={(e) => {
                           const n = Math.floor(Number(e.target.value));
-                          if (n >= 1 && n <= 1000) setCopyUnits((m) => ({ ...m, [c.account]: n }));
+                          if (n >= 1 && n <= 1000)
+                            setCopyUnits((m) => ({ ...m, [c.account]: n }));
                         }}
                       />
                       <span className="dim-text">
-                        {c.net_liq !== null ? `net liq ${money(c.net_liq)}` : ""}
-                        {c.scaled !== null && c.units !== c.scaled ? ` · scaled ${c.scaled}` : ""}
+                        {c.net_liq !== null
+                          ? `net liq ${money(c.net_liq)}`
+                          : ""}
+                        {c.scaled !== null && c.units !== c.scaled
+                          ? ` · scaled ${c.scaled}`
+                          : ""}
                       </span>
                       {on && !stops.length ? (
                         <span className="copy-status">
-                          {c.preview ? (c.preview.bp_effect !== null ? `ready · BP ${money(c.preview.bp_effect)}` : "ready") : "checking…"}
+                          {c.preview
+                            ? c.preview.bp_effect !== null
+                              ? `ready · BP ${money(c.preview.bp_effect)}`
+                              : "ready"
+                            : "checking…"}
                         </span>
                       ) : null}
                       {stops.length ? (
@@ -849,7 +1224,15 @@ export default function OrderTicket({
               <div className="ticket-sum">
                 <div>
                   <div className="lbl">Total {credit ? "credit" : "debit"}</div>
-                  <div className="val">{money(Math.abs((limit ?? 0) * (preview.multiplier ?? 100) * preview.units))}</div>
+                  <div className="val">
+                    {money(
+                      Math.abs(
+                        (limit ?? 0) *
+                          (preview.multiplier ?? 100) *
+                          preview.units,
+                      ),
+                    )}
+                  </div>
                 </div>
                 <div>
                   <div className="lbl">Commission</div>
@@ -857,7 +1240,9 @@ export default function OrderTicket({
                 </div>
                 {preview.bp_effect !== null ? (
                   <div>
-                    <div className="lbl">BP effect{preview.defined_risk ? "" : " ≈"}</div>
+                    <div className="lbl">
+                      BP effect{preview.defined_risk ? "" : " ≈"}
+                    </div>
                     <div className="val">{money(preview.bp_effect)}</div>
                   </div>
                 ) : null}
@@ -868,14 +1253,17 @@ export default function OrderTicket({
                   </div>
                 ) : null}
                 {preview.pop !== null && preview.pop !== undefined ? (
-                  <div
-                    title="The chance the trade is worth more than nothing at expiration, at this limit, from implied volatility"
-                  >
+                  <div title="The chance the trade is worth more than nothing at expiration, at this limit, from implied volatility">
                     <div className="lbl">Prob. of profit</div>
                     <div className="val">
                       {pct(preview.pop)}
                       {preview.pop >= 0.8 ? (
-                        <svg className="pop-seal" viewBox="0 0 24 24" role="img" aria-label="80% or more">
+                        <svg
+                          className="pop-seal"
+                          viewBox="0 0 24 24"
+                          role="img"
+                          aria-label="80% or more"
+                        >
                           <title>80% or more</title>
                           <polygon points="12.00,1.00 14.43,2.92 17.50,2.47 18.65,5.35 21.53,6.50 21.08,9.57 23.00,12.00 21.08,14.43 21.53,17.50 18.65,18.65 17.50,21.53 14.43,21.08 12.00,23.00 9.57,21.08 6.50,21.53 5.35,18.65 2.47,17.50 2.92,14.43 1.00,12.00 2.92,9.57 2.47,6.50 5.35,5.35 6.50,2.47 9.57,2.92" />
                           <circle cx="12" cy="12" r="7.6" />
@@ -884,7 +1272,10 @@ export default function OrderTicket({
                       ) : null}
                     </div>
                     {preview.breakevens?.length ? (
-                      <div className="sub">break-even {preview.breakevens.map((b) => num(b, 2)).join(" / ")}</div>
+                      <div className="sub">
+                        break-even{" "}
+                        {preview.breakevens.map((b) => num(b, 2)).join(" / ")}
+                      </div>
                     ) : null}
                   </div>
                 ) : null}
@@ -893,7 +1284,9 @@ export default function OrderTicket({
 
             {stops.length ? (
               <div className="msg bad">
-                <div className="msg-title">{live ? "Can't send to Schwab" : "Can't place this order"}</div>
+                <div className="msg-title">
+                  {live ? "Can't send to Schwab" : "Can't place this order"}
+                </div>
                 <ul>
                   {stops.map((x) => (
                     <li key={x}>{x}</li>
@@ -913,12 +1306,16 @@ export default function OrderTicket({
             ) : null}
             {/* Schwab's preview speaks up only when it fails; accepted is the normal case. */}
             {sp && (sp.error || !sp.ok) ? (
-              <div className={`ticket-status ${sp.error || !sp.ok ? (live ? "bad" : "warn") : "ok"}`}>
+              <div
+                className={`ticket-status ${sp.error || !sp.ok ? (live ? "bad" : "warn") : "ok"}`}
+              >
                 {sp.error
-                    ? `Schwab preview failed: ${sp.error}`
-                    : `Schwab preview ${sp.ok ? "accepted" : "rejected"}${
-                        sp.fields.projectedCommission !== undefined ? ` · commission ${money(sp.fields.projectedCommission, 2)}` : ""
-                      }${sp.fields.projectedBuyingPower !== undefined ? ` · buying power after ${money(sp.fields.projectedBuyingPower)}` : ""}`}
+                  ? `Schwab preview failed: ${sp.error}`
+                  : `Schwab preview ${sp.ok ? "accepted" : "rejected"}${
+                      sp.fields.projectedCommission !== undefined
+                        ? ` · commission ${money(sp.fields.projectedCommission, 2)}`
+                        : ""
+                    }${sp.fields.projectedBuyingPower !== undefined ? ` · buying power after ${money(sp.fields.projectedBuyingPower)}` : ""}`}
                 {sp.messages?.map((m) => (
                   <div key={m.text} className="sub">
                     {m.level}: {m.text}
@@ -927,7 +1324,8 @@ export default function OrderTicket({
               </div>
             ) : null}
 
-            {preview?.schwab_json && (stops.length || (sp && (sp.error || !sp.ok))) ? (
+            {preview?.schwab_json &&
+            (stops.length || (sp && (sp.error || !sp.ok))) ? (
               <details className="json">
                 <summary>Schwab order JSON</summary>
                 <pre>{JSON.stringify(preview.schwab_json, null, 2)}</pre>
@@ -936,8 +1334,12 @@ export default function OrderTicket({
 
             {spec.replaces !== undefined || (confirming && toCopy.length) ? (
               <p className="ticket-replacing">
-                {spec.replaces !== undefined ? `Replacing order #${spec.replaces}` : null}
-                {spec.replaces !== undefined && confirming && toCopy.length ? " · " : null}
+                {spec.replaces !== undefined
+                  ? `Replacing order #${spec.replaces}`
+                  : null}
+                {spec.replaces !== undefined && confirming && toCopy.length
+                  ? " · "
+                  : null}
                 {confirming && toCopy.length ? `Copies: ${copyText}` : null}
               </p>
             ) : null}
@@ -1000,8 +1402,13 @@ export default function OrderTicket({
             </div>
             {proposedStrikes.length ? (
               <div className="ticket-chart">
-                <div className="sub">The stock with this order's strikes drawn on it: how far the price must move to reach them.</div>
-                <Suspense fallback={<div className="empty">Loading chart…</div>}>
+                <div className="sub">
+                  The stock with this order's strikes drawn on it: how far the
+                  price must move to reach them.
+                </div>
+                <Suspense
+                  fallback={<div className="empty">Loading chart…</div>}
+                >
                   <PriceChart
                     symbol={spec.underlying}
                     spot={preview?.spot ?? null}
@@ -1012,7 +1419,9 @@ export default function OrderTicket({
                 </Suspense>
               </div>
             ) : null}
-            {preview?.payoff && preview.spot ? <PayoffChart a={preview.payoff} spot={preview.spot} /> : null}
+            {preview?.payoff && preview.spot ? (
+              <PayoffChart a={preview.payoff} spot={preview.spot} />
+            ) : null}
           </>
         )}
       </div>
