@@ -9,9 +9,9 @@ How a stock is ranked:
 1. Hard exclusions (fundamentals.exclusions): debt, interest cover, free cash flow history,
    dilution. A stock that fails, or lacks the figures to be checked, is listed with its reasons
    and not ranked.
-2. Four pillars, each the average of its metrics' percentile ranks within the stock's sector
-   (0 to 100, so a sector is never crowded out): Quality 35%, Intangible moat 25%, Low risk
-   20%, Valuation 20%. A sector with fewer than MIN_SECTOR passing stocks is ranked against all
+2. Four pillars, each the average of its metrics' z-scores within the stock's sector
+   (clipped at 3, scaled 0 to 100 with 50 average, so a sector is never crowded out): Quality
+   35%, Intangible moat 25%, Low risk 20%, Valuation 20%. A sector with fewer than MIN_SECTOR passing stocks is ranked against all
    of them instead, and says so.
 3. The top GATE_TOP by composite then face the gatekeeper: free cash flow yield at least the
    10-year Treasury yield plus 1.5 points. The moat judgement is yours and is not scored.
@@ -146,23 +146,24 @@ def metric_values(f: dict, price: float | None, risk: dict) -> dict:
     }
 
 
-def _percentiles(values: list[float | None], higher_better: bool) -> list[float | None]:
-    """Each value's percentile (0 to 100) among the known ones; ties share their average."""
+Z_CLIP = 3.0
+
+
+def _zscores(values: list[float | None], higher_better: bool) -> list[float | None]:
+    """Each value's z-score among the known ones (how many standard deviations from their
+    average, the blueprint's measure), clipped at +/-3 so one wild figure cannot swamp a pillar,
+    and scaled to 0 to 100 (50 is average). Lower-is-better metrics are flipped. With fewer than
+    two values, or no spread, everyone is average."""
     known = [(v, i) for i, v in enumerate(values) if v is not None and math.isfinite(v)]
     out: list[float | None] = [None] * len(values)
-    n = len(known)
-    if not n:
+    if not known:
         return out
-    known.sort(key=lambda t: t[0], reverse=not higher_better)  # worst first
-    i = 0
-    while i < n:
-        j = i
-        while j + 1 < n and known[j + 1][0] == known[i][0]:
-            j += 1
-        pct = 100 * ((i + j) / 2 + 0.5) / n
-        for k in range(i, j + 1):
-            out[known[k][1]] = pct
-        i = j + 1
+    mean = statistics.fmean(v for v, _ in known)
+    sd = statistics.pstdev(v for v, _ in known) if len(known) > 1 else 0.0
+    for v, i in known:
+        z = 0.0 if sd < 1e-12 else (v - mean) / sd
+        z = max(-Z_CLIP, min(Z_CLIP, z if higher_better else -z))
+        out[i] = (z + Z_CLIP) / (2 * Z_CLIP) * 100
     return out
 
 
@@ -207,7 +208,7 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
         pcts: dict[str, dict[str, float | None]] = {}
         for metrics in METRICS.values():
             for key, hi in metrics:
-                col = _percentiles([g["metrics"].get(key) for g in group], hi)
+                col = _zscores([g["metrics"].get(key) for g in group], hi)
                 for g, v in zip(group, col, strict=True):
                     pcts.setdefault(g["symbol"], {})[key] = v
         for p in members:

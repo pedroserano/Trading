@@ -448,9 +448,8 @@ Departures to resolve, in the order they matter:
 3. **Exclusions are applied after fetching,** by the Nasdaq sector (Finance and Utilities).
    The plan filters by GICS sector from an index list before any EDGAR call, and also drops real
    estate and REITs. Needs the index lists of the Core Universe (phase 2).
-4. **Scoring.** Built as percentile ranks within the sector (0 to 100). The blueprint and
-   section 3 say a sector-neutral z-score. Worth deciding which; percentiles are simpler to read
-   and ignore outliers.
+4. **Scoring.** Now sector-neutral z-scores as the blueprint says (clipped at 3, scaled 0 to
+   100, 50 is average), decided with you.
 5. **Universe.** One typed list on the Core tab, not yet the separate Core Universe, and not the
    Holdings, Rebalance or How it works tabs.
 6. **No allocator, sizing, sells, leverage, box or bear protocol yet** (phases 1 and 4 to 7).

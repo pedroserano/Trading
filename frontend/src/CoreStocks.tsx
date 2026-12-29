@@ -84,7 +84,7 @@ export default function CoreStocks() {
     <div className="core-stocks">
       <h2>Core stocks</h2>
       <p className="sub">
-        The Buffett screen: stocks that pass the debt, cash flow and dilution checks are ranked 0 to 100 within their sector on
+        The Buffett screen: stocks that pass the debt, cash flow and dilution checks are scored within their sector (z-scores, 50 is average) on
         quality (35%), intangible moat (25%), low risk (20%) and value (20%). The top 30 then need a free cash flow yield at
         least 1.5 points over the 10-year Treasury. The moat itself is your call. This page only reads; it buys nothing.
       </p>

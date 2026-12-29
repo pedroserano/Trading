@@ -24,12 +24,16 @@ def stock(sym, sector="Technology", price=50.0, risk=None, **over):
     }
 
 
-def test_percentiles_rank_best_highest_and_share_ties():
-    assert B._percentiles([1, 2, 3], True) == pytest.approx([100 / 6, 50, 100 * 5 / 6])
-    assert B._percentiles([1, 2, 3], False)[0] > B._percentiles([1, 2, 3], False)[2]
-    assert B._percentiles([5, 5], True) == [50, 50]
-    assert B._percentiles([None, 2.0], True) == [None, 50]
-    assert B._percentiles([], True) == []
+def test_zscores_scale_to_0_100_flip_for_lower_is_better_and_clip_outliers():
+    z = B._zscores([1, 2, 3], True)
+    assert z[1] == pytest.approx(50) and z[0] < 50 < z[2]
+    assert B._zscores([1, 2, 3], False)[0] > B._zscores([1, 2, 3], False)[2]
+    assert B._zscores([5, 5], True) == [50, 50] and B._zscores([7], True) == [50]
+    assert B._zscores([None, 2.0], True) == [None, 50]
+    assert B._zscores([], True) == []
+    # One wild figure is held at +3 standard deviations (100), and the rest are not flattened.
+    wild = B._zscores([1.0] * 20 + [1000.0], True)
+    assert wild[-1] == pytest.approx(100 * (3 + 3) / 6) and wild[0] > 40
 
 
 def test_risk_figures_from_prices():
