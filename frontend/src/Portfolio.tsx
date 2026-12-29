@@ -393,21 +393,21 @@ export default function Portfolio() {
           <section>
             <h3>Loss in a gap</h3>
             <p className="sub">
-              Every open position repriced if all underlyings gapped together,
-              at today's volatility and at higher volatility. Black-Scholes, no
-              time passing, no diversification: a stress picture, not a
-              forecast.
+              Dollars, and the share of net liq beneath. Every open position
+              repriced if all underlyings gapped together, at today's volatility
+              and at higher volatility. Black-Scholes, no time passing, no
+              diversification: a stress picture, not a forecast.
               {data.gap_grid.missing_legs
                 ? ` ${data.gap_grid.missing_legs} leg(s) without a price or volatility are left out.`
                 : ""}
             </p>
             <div className="table-wrap">
-              <table className="positions compact fit ph-h3">
+              <table className="positions compact fit">
                 <thead>
                   <tr>
                     <th className="l">Volatility</th>
                     {data.gap_grid.moves.map((m) => (
-                      <th key={m}>{pct(m, 0)}</th>
+                      <th key={m}>{`${m > 0 ? "+" : ""}${pct(m, 0)}`}</th>
                     ))}
                   </tr>
                 </thead>
@@ -421,7 +421,7 @@ export default function Portfolio() {
                           <div className="sub">
                             {data.gap_grid!.pct_nl[r][c] == null
                               ? ""
-                              : `${pct(data.gap_grid!.pct_nl[r][c], 1)} of net liq`}
+                              : pct(data.gap_grid!.pct_nl[r][c], 1)}
                           </div>
                         </td>
                       ))}
