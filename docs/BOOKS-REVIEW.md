@@ -1,269 +1,318 @@
-# Nine books against the app's theory
+# Twelve books against the app's theory
 
-A review for you to read, not a change to the app. Nothing in this file has been built. Each
-book is summarised, then compared with `RESEARCH.md` (the options lens), `BUFFETT.md` and
-`CORE-PLAN.md` (Core Stocks), and the app's code. The last section lists what I would add or
-change, ranked, for you to accept or strike.
+A review for you to read, not a change to the app. Nothing here has been built. It replaces my
+first draft, which was based on chapter summaries and selected passages and not on a full
+reading (see section 1).
 
-**How much I read.** The nine files hold about 1.4 million words. I read the contents pages,
-every chapter summary, and the passages that bear on something the app does. I did not read
-them cover to cover. Where a claim below comes from a passage I read, I say so; where it is my
-own reading of the book as a whole, I say that. The two Hull books are the same material at
-two lengths, so they share one entry.
+## 1. How this was read, and what went wrong the first time
 
-## 1. The books
+You sent 13 files; 12 are different books (the second copy of Hull's *Fundamentals of Futures
+and Options Markets*, the 8th edition, is byte-for-byte identical to the first, so it was read
+once). My first draft read the contents pages, chapter summaries and a few passages, and I said
+so only at the end. This version had every book read in full, in order, by 22 separate readers
+(long books split into parts so each part fit in one reader's memory). Each wrote notes: coverage,
+a chapter-by-chapter summary, the ideas that bear on the app (marked SAME, DIFFERENT or NEW), and
+cautions. **The 22 notes files are in `docs/book-notes/`.**
 
-### Philip Fisher, *Common Stocks and Uncommon Profits* (and other writings)
+What I did myself: read the readers' reports, and read the "ideas" sections of the notes for
+Fisher, Klarman, Ayres and both Sinclair books in full. For the other books I rely on the
+readers' reports and have not re-read their notes in detail. I did not re-read the books. The
+readers worked from epub text with the figures, tables and many formulas lost, and said so where it
+mattered. Where a reader's comparison with the app rested on only part of the app's guides, I
+re-checked it below or marked it.
 
-Buy outstanding growth companies and hold them for decades. Judge a business by fifteen
-points (growing market, management set on developing new products, research that pays,
-above-average sales organisation, a worthwhile and improving profit margin, good labour and
-executive relations, depth of management, cost and accounting controls, industry-specific
-edges, long-range profit outlook, no dilution from raising equity, candour with shareholders
-when things go badly, and integrity). Find the answers by "scuttlebutt": talk to customers,
-suppliers, competitors and former employees, then to management. Own few stocks and know them.
-Sell for three reasons only (read in chapter 6): you made a mistake and the facts are worse
-than you thought; the company no longer meets the fifteen points; or, rarely, you have found a
-clearly better use of the money. Do not sell because of a market forecast, and do not hold a
-bad stock "until I get even". Pay a high price only for real growth; a low price for a poor
-business is not a bargain. The "conservative investors" part adds four dimensions: low-cost
-production, a strong sales organisation, research and financial skill, then the price paid.
-
-### Seth Klarman, *Margin of Safety*
-
-Value investing is capital preservation first. Buy at a large discount to a conservative
-estimate of business value, because valuation is imprecise, the future is unknowable and
-investors err. Beta and price volatility are not risk; paying too much is (passage read).
-Hold cash when nothing qualifies; sell when price reaches value or the reason you bought is
-gone; look for catalysts (liquidations, spin-offs, distress) and for forced sellers. Diversify
-modestly and hedge only when it is cheap. He attacks indexing as buying without looking at
-price, stop-loss selling as selling the dips you should buy, and covered-call income funds as
-selling cheap insurance on holdings while keeping the downside (passage read: "uninsured
-homeowners"). Individuals who cannot give investing a lot of time should use good no-load
-funds or managers.
-
-### Nassim Taleb, *The Black Swan* (second edition)
-
-Rare, high-impact events dominate outcomes, and models built on bell curves understate them.
-Two worlds: "Mediocristan" (heights, where no one case matters) and "Extremistan" (wealth and
-markets, where one case can). Do not trust forecasts, value-at-risk or past volatility. The
-practical prescription is a **barbell**: put roughly 85 to 90 percent in extremely safe
-instruments such as Treasury bills and the rest in very speculative, leveraged bets such as
-options, so no surprise can hurt beyond the floor and you are exposed to positive surprises
-(passage read). Avoid the middle, "medium risk" holdings, whose risk you cannot know. Prefer
-positions with limited loss and open-ended gain (convex) to the reverse (selling options is
-the reverse: many small gains, rare large loss). The second edition's postscript adds
-fragility and antifragility: things that gain from disorder versus things that break.
-
-### Ian Ayres and Barry Nalebuff, *Lifecycle Investing*
-
-Young savers hold too little stock for their lifetime: their savings are small when stocks are
-cheap to own for forty years and large only in the last ten, so risk is concentrated in time
-instead of spread across it ("temporal diversification"). Their fix is leverage early (about
-2:1) that falls as savings grow, giving the same total exposure over a lifetime with less
-concentration. The cheap way to get it without margin calls is a deep in-the-money call on a
-broad index (LEAPS). A 2:1 call has a strike near half the index price, and in the 2009
-example its implied financing rate was about 4 percent (passage read). They are plain that it
-can lose a lot: a young investor following the plan lost 64 percent in 2008, which they argue
-is acceptable only because the amount at risk is small against lifetime savings and there is
-time to rebuild. Options are sold in 100-share lots, so a small saver cannot size it finely.
-
-### Euan Sinclair, *Volatility Trading* (second edition)
-
-How to find, size and run option trades with an edge. Implied volatility is on average higher
-than later realised volatility (the **variance premium**), and the premium is largely an index
-effect: in a nine-year study of selling 30-delta strangles on Dow stocks the results were
-mixed, with several stocks losing, while index premiums were consistent (table read). Much of
-the premium is a correlation and skew premium, mostly in out-of-the-money puts. Key rules:
-trade bigger when there is more edge and smaller when there is more variance or uncertainty;
-fix the sizing scheme before trading; full Kelly is too aggressive and parameter error makes
-it worse; the Kelly bet must be marked to market as odds change (the "Proebsting paradox"
-passage). Hedging is a trade-off between variance and transaction costs. Keep detailed records
-and review them; note every time a signal is overridden. Long-volatility positions lose most
-days even when they work. Index implied volatility is rich, "works best when overall
-volatility is low", (summary read).
-
-### Euan Sinclair, *Positional Option Trading*
-
-The newer, more practical companion. Four steps: find an edge backed by evidence and a reason
-it exists, pick the structure that monetises it, size it, and remember how much you do not
-know. Findings I read: the variance premium is **highest in short-dated options and in far
-out-of-the-money puts, and nearly absent in long-dated options and OTM calls**; selling OTM
-structures raises win rate and median return but makes luck harder to tell from skill. A
-covered call earns from two factors, equity exposure and the variance premium, and the premium
-part peaks near the money. **Stops** lower the mean and median of a profitable strategy, because
-trades stopped out would have recovered (worked example read: mean 10% falls to 9.6%, median to
-8.6%) and they remove most small winners. Kelly sizing must be reduced for negative skew and
-for uncertainty in the estimate. Edges that matter for events: post-earnings drift continues in
-the direction of the surprise for about three months (Fama calls it the one anomaly "above
-suspicion"), and stocks that ran a lot before earnings tend to reverse after. The last chapter
-on "meta risks" covers fraud, counterparty and currency risk, and says diversify across
-institutions.
-
-### John Hull, *Options, Futures and Other Derivatives* and *Fundamentals of Futures and Options Markets*
-
-The standard textbook. What touches this app: put-call parity (a deep in-the-money call is
-the stock minus the present value of the strike plus a small time value, so its extra cost
-reveals the financing rate it embeds); an American call on a stock paying no dividend is never
-worth exercising early, but one on a dividend payer can be, just before an ex-dividend date; the
-early-exercise trade-off for American puts; CBOE naked-option margin formulas (a short naked
-call or put needs the premium plus 20 percent of the stock price less any out-of-the-money
-amount, floored at 10 percent; 15 percent for broad indexes); the volatility smile for equity
-options (a fat left tail, so out-of-the-money puts carry higher implied volatility); value-at-risk
-and why it understates tail risk; and a **business snapshot, "Losing Money with Box Spreads"**:
-a box that is risk-free when the options are European is not when they are American, because
-the short options can be exercised early, so the "free money" is not free (passage read).
-
-### Emanuel Derman and Michael Miller, *The Volatility Smile*
-
-How skew arises and how to model it, from Black-Scholes through local and stochastic
-volatility. The practical point is that an option's true hedge ratio is not the Black-Scholes
-delta: it is that delta plus vega times how implied volatility changes when the stock moves,
-and models differ (sticky-strike, sticky-delta, local volatility) on how it does. No single
-rule fits index markets all the time (passage read). Use the model as a quoting language, not
-as truth; the market's implied volatility surface already holds information.
-
-## 2. Where the app already agrees
-
-| Source | Idea | Where the app has it |
+| Book | Read | Left out by the reader |
 | --- | --- | --- |
-| Sinclair (both) | Sell premium; the premium is real, strongest in index options and OTM puts | After a sharp drop the scanner sells only the put side, outside the expected move (`RESEARCH.md`, drop signal); IV rank and IV-over-realised filters |
-| Sinclair, *Positional* | Stops hurt a profitable strategy | Defined-risk losers run to expiration; 2x-credit loss rule only for undefined risk (`RESEARCH.md`, Losers) |
-| Sinclair | Sizing: smaller when uncertain, smaller for negative skew | Earnings play at quarter size and only with spare buying power; shocks at half size; buying power ceilings by VIX |
-| Sinclair | Keep records; plan the trade | History, trade chains, plain-language explanation on every proposal |
-| Sinclair, Hull | Covered calls give equity plus premium exposure | Covered-call-first preference; shares left out of delta |
-| Hull | Ex-dividend early assignment of short calls | `dividends.py`, automation closes a short call likely assigned |
-| Hull | Box spreads: European only | `core_box.py` accepts SPX and XSP only; a rate cap; PM only |
-| Hull, Ayres | Deep ITM call is a financed stock position | LEAPS templates, delta 0.80 and up, 12 to 24 months, premium cap, roll floor |
-| Taleb | Barbell: a floor of safe assets plus a bounded speculative sleeve | Reserve in SGOV (15 percent on Reg T), options sleeve capped by buying power |
-| Taleb, Klarman | Survive first; do not borrow so you can be forced to sell | "Never borrow from the brokerage", cash-only assignment, PM floor, de-risking order |
-| Klarman | Cash when nothing qualifies | "Wait for the price" status; bear protocol pauses buying |
-| Klarman | Price paid is the safety | Candidate needs FCF yield at or above Treasury plus 1.5 points |
-| Klarman | Covered-call income funds disguise principal erosion | Already cited in `RESEARCH.md` |
-| Fisher | Do not sell on market fear; sell on thesis break | Sell rules: net debt, FCF yield under half Treasury, fall out of the top 40 percent; bear protocol does not force sales |
-| Fisher | Buy quality, hold for years | Four-pillar score with Quality 35 and Moat 25; trims only past the hard cap |
+| Fisher, *Common Stocks and Uncommon Profits* | Preface to appendix, all chapters | A page-number list, index |
+| Klarman, *Margin of Safety* | Introduction to ch. 14 | Index, acknowledgements |
+| Taleb, *The Black Swan* | All text, two readers | Bibliography entries |
+| Ayres, *Lifecycle Investing* | Introduction to ch. 9, notes | Index |
+| Sinclair, *Volatility Trading* | All 15 chapters, references | Index, website instructions |
+| Sinclair, *Positional Option Trading* | Intro to appendices, references | Index, licence |
+| Hull, *Options, Futures and Other Derivatives* | All five parts | Number tables (N(x)), exchange lists, indexes |
+| Hull, *Fundamentals of Futures and Options Markets* | All three parts | Index and repeated contents lists |
+| Derman and Miller, *The Volatility Smile* | All text, two readers | Index |
+| Natenberg, *Option Volatility and Pricing* | All text, two readers | Back of the index |
+| Taleb, *Dynamic Hedging* | All text, two readers | Bibliography |
+| Passarelli, *Trading Options: Greeks* | Front matter to ch. 17 | Index, licence |
 
-## 3. Where they differ
+Corrections to my first draft, found by the readers: Sinclair's two claims I had put under
+*Volatility Trading* (premium highest in the shortest expirations, stops hurt) are in *Positional
+Option Trading*; Ayres' 64 percent loss was for a monthly-rebalanced 2:1 portfolio, and I had
+omitted that his leverage is tied to human capital and ramps down; I wrongly said the scanner
+prefers indexes and ETFs first. I also said the Dow study showed "several stocks losing", which
+is right, but the book's point is wider: the premium is mostly an index effect.
 
-1. **Number of stocks.** Fisher holds a few he knows deeply; Klarman diversifies modestly. The
-   plan holds 15 to 20, taken from the 13F "best ideas" and Buffett's-alpha research, and uses
-   an index fund when it cannot reach 10 names. On a small account the
-   plan's own warning (for example 1 name held, plan wants 15) already points at this. Not wrong, but the
-   guide should say it is a different choice from Fisher's.
-2. **Qualitative judgement.** Fisher's method is mostly what a screen cannot see: management
-   candour, research that pays, labour relations. The app ranks from SEC filings only and
-   says "the moat is your call". It gives you no place to record that call.
-3. **When to sell on price.** Klarman sells when price reaches value; Fisher almost never
-   sells for price; the app follows Fisher and Buffett (winners that drift above the band are
-   not trimmed unless a cap or sell rule applies). That is a defensible choice, but a stock
-   priced for perfection (FCF yield well under the Treasury) has no rule to review it except
-   the 15 percent cap and the yield under half Treasury sell line.
-4. **Index funds.** Klarman is against mindless indexing; the app uses an index fund as the
-   fallback and for part of Core, on the Buffett blueprint. A matter of the plan's design, not
-   an error; the guide could name the disagreement.
-5. **Beta.** Klarman and Taleb both reject price volatility and beta as risk. The app's
-   beta-weighted delta uses beta to normalise exposure across underlyings. That is fine as
-   arithmetic, but it should not be read as a risk measure.
-6. **Selling options is the opposite of Taleb's barbell.** A short strangle is concave: many
-   small wins, a rare large loss. Sinclair says it is paid for by the premium; Taleb says the
-   premium is a fair price for something you cannot measure. The app's controls (buying
-   power ceilings, defined-risk share, expiration spreading, correlation warnings, shock
-   rules) are the right kind, but there is no single number for "what the options book loses
-   in a gap".
-7. **Expiration.** Sinclair finds the premium highest in the shortest expirations and almost
-   nil beyond a year. tastylive's 45 days (the app's default) trades some premium for lower
-   gamma. Not a conflict, but the research guide could state the trade-off.
-8. **Single stocks.** Sinclair's Dow study found the premium is mostly an index effect; the
-   scanner also sells single stocks. His point is about averages; the app's IV rank and
-   IV-over-realised filters are partly the answer. Your own History can show whether single
-   names have actually paid.
-9. **Leverage level.** Ayres recommends up to 2:1 early in life, falling with age and savings.
-   The plan's cap is 1.25x on Reg T (1.5x gross with puts), set by the Core plan from
-   stress tests and the margin floor. Ayres' leverage falls as savings grow; the app holds
-   the target fixed and has no concept of age, future savings or a glide path.
-10. **Earnings fade.** The post-earnings fade assumes the move is over. Sinclair cites the
-    post-earnings drift: price tends to keep going the way the surprise pointed for about
-    three months. A premium-selling fade is not the same as a directional bet, but it sells the
-    side the drift is moving toward if the app does not look at the surprise.
+## 2. The books in brief
 
-## 4. Proposals
+**Fisher, *Common Stocks and Uncommon Profits* (with *Conservative Investors Sleep Well* and
+*Developing an Investment Philosophy*).** Buy outstanding growth companies and hold them for
+decades. Fifteen points judge a business; most are qualitative (research that pays, management
+candour, labour relations, depth of management) and are learned by "scuttlebutt", asking
+customers, suppliers and competitors. Own few stocks (over twenty is "financial incompetence",
+ten or twelve usually better). Sell for three reasons only: a mistake, the company no longer meets
+the points, or a clearly better use of the money; never for forecasts or because the price has
+risen. Dividends matter little. Buy during a company-specific temporary setback. Do not quibble
+over small price differences for a truly outstanding company. Cautions: 1950s to 1970s examples,
+survivorship in the stocks he reports, no data behind his performance claims, and the book
+contradicts itself on selling overpriced stocks.
 
-Ranked by value for effort. None is built. Items marked **doc** change only the guides.
+**Klarman, *Margin of Safety*.** Capital preservation first. The margin of safety is in the price
+paid, set against a conservative value estimate; hold cash when nothing qualifies; sell when price
+reaches value or the reason you bought is gone; compare each holding with the best new bargain.
+Risk is permanent loss, not volatility or beta. EBITDA is "nonsensical" because it ignores
+capex; use free cash flow. Be wary of intangible "franchise" value. Hold 10 to 15 names; leave room
+to average down. Stop-losses and mechanical sell rules are criticised; so are index funds and
+covered-call income funds. Cautions: 1991, mostly his own winners, no backtests, no number for the
+required discount, and his anti-indexing predictions did not hold.
+
+**Taleb, *The Black Swan*.** Rare, high-impact events dominate and bell-curve models understate them.
+Short-premium selling is a "negative Black Swan" business: it can look safe for years and then lose
+everything; win rate is the wrong scoreboard and the size of the worst loss matters. His barbell is
+about 85 to 90 percent in the safest assets and 10 to 15 percent in capped-loss speculative bets;
+avoid the "medium risk" middle. Distrust value-at-risk, correlation and Sharpe ratios as measures of
+risk. Cautions: anecdote and blow-ups he chose, the barbell numbers are illustrative, no usable
+numeric rules.
+
+**Ayres and Nalebuff, *Lifecycle Investing*.** Future savings are bond-like, so young savers hold too
+little stock; use leverage early (about 2:1, never more), ramping down as savings grow, to spread
+exposure across a lifetime. Backtest: 96 overlapping working lives on US data (1871 to 2009); a
+200/83 plan beat the 75/75 and 90/50 benchmarks in every cohort. The tool is a two-year deep
+in-the-money index call (strike about half the price), whose financing rate they compute as
+(call + strike - price) plus forgone dividends plus commissions, annualised, about 4 percent over
+1996 to 2008. Rebalance by selling when the market moves more than 10 percent; never double down.
+A cautionary case was wiped out by 4:1 leverage, naked puts and concentration. Cautions:
+overlapping cohorts, cheap borrowing assumed, the backtest assumes monthly resets that LEAPS do not
+give, the book backs index exposure and not stock picking.
+
+**Sinclair, *Volatility Trading* (2nd edition).** The edge is the gap between implied and forecast
+realised volatility, captured with cost-aware hedging and sound sizing. The variance premium is
+mostly an index effect and not present for individual equities (Dow stocks, 30-delta strangles,
+2002 to 2010: from -11 percent to +93 percent total, several with 80 to 90 percent drawdowns). It is
+about 28 percent of realised volatility when VIX is under 20 and shrinks to negative above 50.
+Never stop out just because you lost money; size by edge and variance (trade smaller when
+uncertain); shrink estimates; margin is not a risk measure. Keep records; note every override.
+Earnings: short front straddle won 64 percent with win/loss size 0.69 (73 stocks, 2005 to 2010).
+Cautions: 2000 to 2012 samples, 2-cent spreads and weekly delta hedging assumed, curve-fit filters.
+
+**Sinclair, *Positional Option Trading*.** Find an edge with evidence and a reason it exists, pick
+the structure, size it, remember what you do not know. The variance premium is highest in
+short-dated options and in far out-of-the-money puts, almost absent in long-dated options and OTM
+calls. Strangles win more often than straddles (78 versus 57 percent) but their worst case is much
+worse; "there is no magic in selling strangles". Stops lower mean and median in simulation (10 to
+9.6 percent, median 8.6). Covered calls earn two factors, equity exposure and the premium.
+Post-earnings drift continues about three months; earnings-induced reversals; sell volatility in
+contango; weekend and overnight decay; crash grid of -10/-20/-30 percent with IV at 30/80/120
+percent; premium is best at mid-level VIX, not at the highest. Kelly must be cut for negative skew
+and uncertainty. Cautions: simulations on one-year options on a $100 stock; some conflicts
+between chapters on which stocks carry the richest premium; the 45-day and 50 percent rules are not
+discussed.
+
+**Hull, *Options, Futures and Other Derivatives* and *Fundamentals of Futures and Options Markets*.**
+The dealer-oriented standard text: futures and swaps, parity and bounds, early exercise, strategies,
+Greeks, binomial and Black-Scholes, smiles, value-at-risk, credit and exotic options, rate models,
+and a chapter of derivatives mishaps. Most pages do not touch a retail Reg T account. What does:
+a box is risk-free only with European options; American calls are exercised early only just before an
+ex-dividend date; ordinary cash dividends do not adjust option terms; delta-only value-at-risk
+understates short-option risk, so reprice the whole book; correlations rise in stress; LTCM,
+Metallgesellschaft, Orange County and Lehman failed on leverage and funding; employee stock options
+are a real shareholder cost. Cautions: 2012 to 2014 data, LIBOR, dated margin rules, no evidence for
+any of the app's numbers.
+
+**Derman and Miller, *The Volatility Smile*.** Skew from Black-Scholes through local and stochastic
+volatility. Skew is steepest at short expirations; the extra premium on OTM puts is largely crash
+insurance; a short option's profit is gamma times the gap between realised and implied variance;
+the true hedge ratio is the Black-Scholes delta plus vega times the change in implied volatility
+when the stock moves, and models disagree on it (BSM delta overstates the right hedge ratio when skew
+is negative, 0.54 versus 0.46 in one example); index put skew is structural but single-stock skew
+is more symmetric. Cautions: no trading rules and no backtests; the text has scrambled equations.
+
+**Natenberg, *Option Volatility and Pricing* (2nd edition).** Professional market-maker view.
+Straddles and strangles are "the riskiest of all spreads"; size by margin for error in volatility
+points; compare implied with expected realised volatility; short at-the-money premium near expiry
+is the highest gap-risk position; vegas across expirations must be weighted (a book with zero total
+vega can be short vega); 25-delta put minus call implied volatility is the standard skew gauge; a short
+box is borrowing and has an effective rate; early-assignment tests for calls and puts; VIX predicted
+the next 30 days of realised volatility only weakly (+0.16 in 2003 to 2012). Cautions: no evidence
+that selling premium has positive expectancy (he says both that options are usually overpriced and
+that models undervalue them because of gaps).
+
+**Taleb, *Dynamic Hedging*.** Delta is a local, misleading number; judge risk by repricing the whole
+book under large moves; theta per unit of gamma is the same at every expiry at a flat volatility, so
+shorter expiry does not pay more per unit of risk; a short-option seller can lose more than the
+premium, especially delta-hedged into a trend; stops fill badly in gaps and cluster at recent highs
+and lows; correlations break in stress; a covered write was the classic broker trick, so show the
+capped upside next to the premium. Cautions: 1997, institutional currency, rates and exotics; his own
+studies cited without tables.
+
+**Passarelli, *Trading Options: Greeks*.** A tutorial on how the Greeks behave, with no backtests.
+Says neither systematic buying nor selling of options has a statistical edge; selling one-standard-
+deviation condors loses in the long run unless realised volatility comes in under implied; buy
+calendars when back-month implied volatility is low and keep them off earnings; close before expiry
+to avoid pin risk; check ex-dividend early assignment on short calls; portfolio margin is far more
+favourable than Reg T. Cautions: 2012, rules of thumb that contradict each other.
+
+## 3. Where the books agree with the app
+
+- **Defined-risk losers run, wide stops on the rest.** Sinclair (*Positional*, stops cut a profitable
+  strategy), Spina, Klarman (already cited). The app's 2x-credit rule sits at the loose end.
+- **Never borrow, keep a floor of safe assets, survive first.** Klarman, Taleb (both books), Ayres
+  (ceiling 2:1 and never margin-call exposure), Hull's mishaps. Reserve in SGOV, no broker margin,
+  cash-only assignment, PM floor.
+- **Sell premium against rich implied volatility, put side after drops, small size for events.**
+  Derman, Natenberg, Sinclair (both books), Passarelli (but see differences).
+- **Close near-expiry at-the-money risk.** Natenberg, Taleb (*Dynamic Hedging*), Hull (gamma and
+  theta): the theory behind the 21-day rule, though none names 21 or 45 days.
+- **Box spreads on SPX/XSP only.** Hull, Natenberg, Passarelli: European, cash-settled.
+- **Covered call and short put are close cousins; the premium plus equity exposure.** Sinclair, Hull.
+- **Free cash flow as the price test, no stops, sell on thesis break, no market-timed exits.**
+  Klarman, Fisher.
+- **LEAPS as financed stock without a margin call; cash for buying power.** Ayres, Sinclair (deep ITM
+  calls are the only long calls that stay profitable when premium is rich).
+- **Keep records, log overrides, plan the trade.** Sinclair (*Volatility Trading*).
+- **Exclude areas the screen cannot analyse.** Klarman on banks and insurers; the app's default
+  exclusion of Financials, Utilities and Real Estate.
+
+## 4. Where they differ from the app
+
+Ranked by how much they should worry you.
+
+1. **The VIX buying-power ceilings run the opposite way to the evidence.** The app allows a larger
+   share of net liq in use as VIX rises (25 percent under VIX 15 up to 50 percent above 40, half
+   under PM). Two Sinclair books say the *proportional* premium is thinnest at high VIX
+   (28 percent under 20, 14 percent at 30 to 40, negative above 50) and best at mid levels, and
+   Natenberg found VIX a weak predictor of realised volatility (+0.16). The ceilings cap exposure and
+   do not make you open more, and tastylive's argument is that rich IV pays; but the app should say
+   it is choosing risk capacity over measured edge, and may want a ceiling that stops rising past
+   about VIX 30.
+2. **Selling premium on single stocks.** Sinclair: the premium is mostly an index effect and was
+   weak or negative in several Dow stocks. Passarelli: no edge unless you hold a view that realised
+   will come in under implied. The app sells single names by IV rank and IV over realised; History
+   can tell you whether single names have paid.
+3. **The 45-day entry.** Sinclair: premium highest in the shortest options and far OTM puts, almost
+   absent beyond a year. Taleb: theta per unit of gamma is flat across expiries, so the edge is the
+   richness of implied volatility, not the expiry. tastylive trades some premium for lower gamma.
+   The research guide should state the trade-off.
+4. **Strangle as the default.** Natenberg: strangles and straddles are the riskiest spreads.
+   Sinclair: strangles win more often with a much worse worst case; "there is no magic" in them.
+   The app defaults to strangles and limits straddles to very high IV. Defensible, but the win rate is
+   not the right scoreboard (Taleb, Sinclair).
+5. **No single "loss in a gap" number for the options book.** Taleb (both), Sinclair, Natenberg,
+   Hull: reprice the whole book, not net Greeks; Sinclair gives a ready grid (-10/-20/-30 percent with
+   IV 30/80/120 percent). The Core lens has a 40 percent model; the options lens has none.
+6. **Fixed profit targets and mechanical rolls** (Klarman for stocks; Sinclair: "never exit a position
+   when a trader with the same strategy and no position would want to enter"). Neither tests option
+   exits, so this is a question about unproven numbers, not a refutation.
+7. **Earnings fade ignores the surprise.** Sinclair: post-earnings drift for about three months;
+   earnings-induced reversals. The app does not store the surprise.
+8. **EBITDA in the hard checks** (net debt over 2 times EBITDA fails, over 3 times sells). Klarman
+   calls EBITDA "nonsensical" because it ignores capex; he also wants capex checked against depreciation.
+9. **Stock count and weighting.** Fisher ten or twelve, Klarman 10 to 15 best ideas weighted by
+   bargain; the app 15 to 20 equal. Caps and equal weighting are the plan's choice from the 13F
+   research.
+10. **When to sell.** Klarman rotates to the best bargain and sells when price reaches value; Fisher
+    sells only for fundamental reasons; the app sells on thesis break and a relative-rank line. A
+    stock priced for perfection has no review rule beyond the caps.
+11. **Bear markets.** Fisher and Klarman buy panics; the app pauses buying at an S&P drop of 20
+    percent except for top-quality names at Treasury plus 4 points. Taleb says a fixed stress case
+    anchored on past drops is a "suckers' method".
+12. **Leverage.** Ayres' leverage is tied to age and savings and ramps down; the app holds the
+    target fixed. Klarman and Taleb are against leverage altogether; Ayres thinks 2:1 is the ceiling.
+13. **Beta and volatility as risk.** Klarman and Taleb reject them. Check which inputs the Low risk
+    pillar uses.
+14. **Indexing.** Klarman rejects it; Ayres favours it. The app uses it as a fallback and for part of
+    Core.
+15. **Dilution.** Hull treats employee options as a real cost; the app's share-growth check uses the
+    reported count and does not adjust free cash flow for stock-based compensation.
+
+## 5. Proposals
+
+Ranked by value for effort. **doc** means only the guides change. Nothing is built.
 
 ### Options lens
 
-1. **doc: cite the books where they are already used.** In `RESEARCH.md` Sources and the
-   matching sections: Sinclair (stops, the variance premium by expiration and strike, Kelly
-   under skew) beside *The Unlucky Investor's Guide*; Hull's box snapshot in the box section of
-   `CORE-PLAN.md`; Hull's ex-dividend note beside the expiration-day section.
-2. **App: a gap-loss number for the options book.** Reprice every open trade for an
-   instant fall of 10 percent and 20 percent with implied volatility up, and show "loss in
-   a gap, as a share of net liq" on the Positions header, with a warning past a set limit
-   (settings). Reasons: Taleb, Sinclair on skew, Hull on VaR's weakness; the Core lens
-   already has a 40 percent model. The options lens has buying-power ceilings but no loss
-   scenario.
-3. **App: a per-trade and per-name maximum loss as a share of net liq** on the order ticket
-   (Sinclair: trade smaller when uncertain; negative-skew trades smaller than Kelly says).
-   Defined risk has an exact figure; undefined risk could use the 2x-credit loss rule or a
-   20 percent gap loss. Only a warning at first.
-4. **App: log proposals you skip.** Sinclair asks that every override be noted so you can
-   score the overrides later. The app can already tell which proposals were placed; store the
-   ones dismissed and show, after 30 and 90 days, how they would have done.
-5. **App: earnings play and fade should read the surprise.** For the fade, when a stock has
-   reported a surprise in one direction, put the premium on the side away from the drift, or
-   skip names where the drift is large. Needs the actual-versus-expected EPS figure, which the app does not store today; whether the
-   Nasdaq calendar it already reads carries an estimate would need checking.
-6. **doc: a short "what the options lens does not do" note.** No Kelly sizing, no
-   gap-loss limit (until item 2), no hedging with shares, and the variance premium is judged
-   by IV rank and IV over realised volatility, not a forecast.
-7. **App (small): realised-volatility estimate.** The filters use 30-day realised volatility.
-   Sinclair prefers a blend of estimators (a slow and a fast average) over one window. A
-   low-cost change, with low urgency.
+1. **doc: a "what the evidence says" section in `RESEARCH.md`** covering items 1 to 4 and 6 of
+   section 4, with Sinclair, Natenberg, Taleb and Passarelli cited. Label each rule a risk premium
+   (persistent) or an inefficiency (decays), as Sinclair does, and state that the app's numbers are
+   tastylive's, untested by these books.
+2. **App: a gap-loss figure** on the Positions header: reprice every open trade at -10, -20 and -30
+   percent with IV at 30, 80 and 120 percent (Sinclair's grid), as a share of net liq, with a warning
+   past a limit set in Settings. Show worst loss beside win probability on the ticket (Taleb,
+   Sinclair).
+3. **App: reconsider the top of the VIX table.** Hold the ceiling at its VIX 30 level instead of
+   rising to 50 percent, or make the cap a setting with an explanatory note. This is a risk-capacity
+   decision, so it should be yours.
+4. **App: IV against realised volatility next to IV rank, with earnings days removed from the realised
+   window** (Sinclair, Passarelli, Derman). A stock that just reported shows inflated realised
+   volatility for a month, so the filter misjudges it.
+5. **App: earnings fade reads the surprise.** Store actual versus expected EPS and lean away from the
+   drift side, or skip names with a large surprise.
+6. **App: portfolio Greeks view and a price by volatility by days scenario grid** (Hull, Natenberg,
+   Passarelli, Taleb), with vega weighted across expirations before netting (Natenberg).
+7. **App: net the exit slippage and spread widening out of the 50 percent target, and show a gap-cost
+   line** (Taleb, *Dynamic Hedging*).
+8. **App: log proposals you skip and score them after 30 and 90 days; report drawdown duration and a
+   Calmar-type ratio; shrink win rates from few trades** (Sinclair, *Volatility Trading*).
+9. **App (small): ex-dividend early assignment** (Hull, Natenberg, Passarelli). The app already
+   closes a short call likely assigned; the readers could not confirm it also covers deep in-the-money
+   short puts when interest on the strike exceeds extrinsic value. Check before assuming.
+10. **App (optional): sell volatility in contango, and a VVIX filter** (Sinclair, *Positional*; both
+    rated medium confidence by him).
 
 ### Core Stocks
 
-1. **doc: put Fisher's fifteen points beside "the moat is your call".** In `BUFFETT.md`, say
-   the screen cannot judge points 2 to 4, 7 to 10 and 13 to 15, and list them as the
-   questions to answer before pressing Place. Cite Fisher's three reasons to sell next to the
-   app's sell rules, and Klarman's "sell when price reaches value" as the rule the app
-   deliberately does not use, with the reason (tax, and the plan's hold-for-years aim).
-2. **App: a notes field on each Candidate**, kept in the app, with the fifteen points as a
-   prompt you can fill in. Core never acts on it; it is the place for your scuttlebutt.
-3. **App: show the financing rate embedded in each LEAPS proposal.** From put-call parity,
-   a deep in-the-money call's extra cost over intrinsic value implies a yearly rate. Show it
-   against the Treasury yield and warn when it is far above (Ayres' 2009 figure was
-   about 4 percent; Hull's parity shows how to compute it). This is the cleanest test of
-   whether a LEAPS is cheap leverage or an expensive one.
-4. **App: a second, harsher stress case.** Taleb: do not trust one scenario. Add a "55
-   percent fall with correlations at 1" line beside the 40 percent line, and keep the PM floor
-   warning on the worse of the two.
-5. **doc: cite Ayres in `CORE-PLAN.md` 5.4** for why LEAPS are the right form of leverage (no
-   margin call, fixed loss) and for his warning that a 64 percent loss was possible, which
-   matches the app's premium cap and roll floor. State plainly that the app does not use his
-   age-based glide.
-6. **doc: name the barbell** in `BUFFETT.md` "The money": Reserve plus the options sleeve plus
-   Core resembles Taleb's floor and speculative layer, but the app's Core is the middle he
-   would avoid, so the Reserve and the stress test, not the screen, are what protect it.
-7. **App (optional, only if you ask): a glide setting for leverage** that lowers the
-   leverage target by year or by net-liq milestone. The plan today holds it fixed.
+1. **doc: put Fisher's fifteen points beside "the moat is your call"** in `BUFFETT.md`, say the screen
+   cannot judge about ten of them, and list them as questions to answer before pressing Place. Cite
+   Fisher's three sell reasons beside the app's sell rules and name Klarman's "sell when price
+   reaches value" as the rule the app deliberately does not use.
+2. **App: a notes field on each Candidate** with the fifteen points as a prompt, plus a "why is it
+   cheap" line (Klarman, Fisher). Core never acts on it.
+3. **App: show the financing rate embedded in each LEAPS proposal**, including forgone dividends
+   (Ayres' formula), against the Treasury yield, and warn when it is far above (Ayres, Hull,
+   Natenberg: deep ITM options carry the most rate sensitivity). Block or warn when it approaches
+   expected equity return.
+4. **App: a free-cash-flow-based leverage test beside net debt over EBITDA, and a capex versus
+   depreciation check** (Klarman). Adjust free cash flow for stock-based compensation (Hull).
+5. **App: a second, harsher stress case** (55 percent fall, correlations at 1), a single-stock -40
+   to -50 percent case (Fisher), and an absolute floor on the required free cash flow yield when
+   Treasury yields are low (Klarman: a fixed +1.5 points implies very high multiples when Treasuries
+   are at 2 percent; the floor is my suggestion, not his number).
+6. **doc: cite Ayres in `CORE-PLAN.md` 5.4** (no margin call, loss capped at premium, ceiling 2:1,
+   rebalance by selling after a 10 percent move, never double down), and say plainly that the app does
+   not use his age-based glide.
+7. **doc: name the barbell** in `BUFFETT.md` and say that the stock sleeve is the "middle" Taleb
+   would avoid, so the Reserve and the stress test, not the screen, protect it.
+8. **App (only if you ask): a "do not risk" amount and a glide setting for leverage**, and a
+   question about whether your income is tied to markets (Ayres).
 
 ### Not recommended
 
-- **A Kelly sizing engine.** Sinclair himself warns it is fragile when the edge is estimated
-  poorly, and the app's buying-power ceilings already give a defined size.
-- **Hedging with futures or shares (Hull, Sinclair on delta hedging).** The delta band does
-  the work for this account size; delta hedging costs commissions and spreads.
-- **Option pricing models beyond what Schwab quotes (Derman).** The app uses market
-  implied volatility and Schwab's Greeks; a local-volatility model adds work and no answer
-  you cannot check.
+- **A Kelly sizing engine.** Sinclair supports Kelly with big caveats; the app's buying-power ceilings
+  already give a defined size.
+- **Delta hedging with shares or futures** (Sinclair, Hull, Natenberg). The delta band does the work
+  for this account, and hedging adds commissions and spreads.
+- **Option pricing models beyond Schwab's quotes** (Derman, Hull). Market implied volatility is the
+  quote.
+- **Portfolio-insurance style "sell as it falls" overlays** (Hull, Natenberg, Klarman): they failed
+  in 1987.
+- **Adding to losing volatility trades** (Sinclair allows it only when the mean has not changed);
+  the app would need a no-news gate first.
 
-## 5. Sources
+## 6. What I need from you
+
+1. Which of the section 5 proposals do you want built? The doc-only ones I can do now.
+2. Whether to change the VIX buying-power ceilings (proposal 3 for options).
+3. Whether the Core stock count (15 to 20 equal-weight) is a choice you want kept given Fisher's
+   and Klarman's smaller numbers; it is your plan, so I have not touched it.
+
+## 7. Sources
 
 - Philip A. Fisher, *Common Stocks and Uncommon Profits and Other Writings* (Wiley Investment Classics, 1996)
-- Seth A. Klarman, *Margin of Safety: Risk-Averse Value Investing Strategies for the Thoughtful Investor* (1991)
-- Nassim Nicholas Taleb, *The Black Swan*, second edition
+- Seth A. Klarman, *Margin of Safety* (1991)
+- Nassim Nicholas Taleb, *The Black Swan*, second edition; *Dynamic Hedging* (1997)
 - Ian Ayres and Barry Nalebuff, *Lifecycle Investing* (2010)
-- Euan Sinclair, *Volatility Trading*, second edition (2013)
-- Euan Sinclair, *Positional Option Trading* (Wiley Trading, 2020)
-- John C. Hull, *Options, Futures and Other Derivatives* and *Fundamentals of Futures and Options Markets*
+- Euan Sinclair, *Volatility Trading*, second edition (2013); *Positional Option Trading* (Wiley Trading, 2020)
+- John C. Hull, *Options, Futures and Other Derivatives* (9th edition) and *Fundamentals of Futures and Options Markets* (8th edition)
 - Emanuel Derman and Michael B. Miller, *The Volatility Smile* (2016)
+- Sheldon Natenberg, *Option Volatility and Pricing*, second edition
+- Dan Passarelli, *Trading Options Greeks* (Bloomberg Financial, 2nd edition)
