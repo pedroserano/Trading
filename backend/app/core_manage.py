@@ -62,10 +62,13 @@ def propose(
     cash: dict,
     treasury: float | None,
     st: dict,
+    fund_price: float | None = None,
 ) -> dict:
     """Buy, trim and sell proposals for one account. holdings: rows from `holdings_view`;
     result: the saved ranking; alloc: the allocator's result; cash: `spendable_cash`;
-    treasury: the 10-year yield; st: the account's Core settings."""
+    treasury: the 10-year yield; st: the account's Core settings; fund_price: the index
+    fund's price, when it is on. Stocks first, then what cash is left goes to the fund up to
+    its target; the fund is never sold or trimmed here."""
     notes: list[str] = []
     if not result or not result.get("ranked"):
         return {"buys": [], "sells": [], "trims": [], "cash": cash, "notes": ["No ranking yet."]}
@@ -164,6 +167,29 @@ def propose(
                     ],
                 }
             )
+    idx = alloc.get("index") or {}
+    if idx.get("on") and alloc.get("ok", True):
+        left_now = cash["spendable"] - sum(b["cost"] for b in buys)
+        if not fund_price:
+            notes.append(f"{idx['symbol']}: no price yet, so no fund buy is sized.")
+        else:
+            shares = math.floor(min(idx["room"], left_now) / fund_price) if left_now > 0 else 0
+            if shares >= 1:
+                buys.append(
+                    {
+                        "symbol": idx["symbol"],
+                        "kind": "fund",
+                        "shares": shares,
+                        "price": fund_price,
+                        "cost": round(shares * fund_price, 2),
+                        "rank": None,
+                        "reasons": [
+                            f"index fund: {idx['share']:.0%} of Core "
+                            f"({idx['target']:,.0f}); holds {idx['held']:,.0f}, "
+                            "bought after the stocks, from the cash they leave"
+                        ],
+                    }
+                )
     notes.append(
         "Not built yet: the bear protocol (no buying after a 20% fall in the S&P 500) and the "
         "quarterly rebalance. Nothing here is placed; this is what the plan would do."

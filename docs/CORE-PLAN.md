@@ -539,3 +539,12 @@ never bought, sold or trimmed, and get no band or caps. Holdings, Candidates and
 read the shares the account really holds. The Ranking table sorts on every column. Not built: placing
 the orders (stock opening on tickets, sim stock fills, the guard hook, Propose level), the bear protocol
 (phase 6) and CSP entry.
+
+**Index fund setting (section 5.3), built:** Settings, Core stocks, Index fund: a switch (off by
+default), the fund's ticker (default VOO), its share of Core (default 100%) and the small-account
+fallback (on). The fund takes its share of the stock target; screened stocks get the rest, with their
+bands and per-name caps computed on that rest. The fund is recognised by its ticker wherever it is held
+(Holdings), is never sold or trimmed, is bought after the stocks from the cash they leave, and is exempt
+from the caps. Fallback: with the switch off, fewer than 10 ranked stocks that fit a name's band means
+the fund is used at 100% for the proposals. Not built: a leverage target for the fund, and the optional
+rotate-out setting.

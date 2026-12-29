@@ -74,7 +74,7 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
                         covered[u["symbol"]] = covered.get(u["symbol"], 0.0) - 100 * leg["quantity"]
         return prices, held, covered
 
-    async def core_allocation(account: str) -> dict:
+    async def core_allocation(account: str, index_share: float | None = None) -> dict:
         """The sleeves and Core's targets for an account, and its settings."""
         pf = portfolios[account]
         snap = pf.snapshot or {}
@@ -84,6 +84,8 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         st = alloc_mod.merged(saved, margin)
         prices, shares, _ = stock_held(account)
         held = sum((prices.get(sym) or 0.0) * n for sym, n in shares.items())
+        fund = st["index_symbol"]
+        fund_value = (prices.get(fund) or 0.0) * shares.get(fund, 0.0)
         out = alloc_mod.allocate(
             acct.get("net_liq"),
             alloc_mod.options_bp(snap),
@@ -91,6 +93,8 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
             st,
             margin,
             held,
+            fund_value,
+            index_share,
         )
         return {
             "account": account,
@@ -167,10 +171,33 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
         prices, held, covered = stock_held(account)
+        result = saved.get("result")
+        fallback = None
+        st = alloc["settings"]
+        if st["index_fallback"] and not st["index_enabled"] and result:
+            # A small account that cannot fund 10 names in the bands uses the fund instead.
+            hi = (alloc["allocation"].get("per_name") or {}).get("high") or 0.0
+            fundable = [x for x in result["ranked"] if x.get("price") and x["price"] <= hi]
+            if len(fundable) < 10:
+                fallback = (
+                    f"Only {len(fundable)} ranked stocks cost less than the top of a name's band "
+                    f"({hi:,.0f}), fewer than 10: the index fund is used instead."
+                )
+                alloc = await core_allocation(account, 1.0)
+        fund = alloc["settings"]["index_symbol"]
+        fund_price = prices.get(fund)
+        if fund_price is None and alloc["allocation"].get("index", {}).get("on"):
+            q = await source.quotes([fund])
+            fund_price = (((q.get(fund) or {}).get("quote")) or {}).get("lastPrice")
         view = buffett_mod.holdings_view(
-            dict(held), held, prices, saved.get("result"), alloc["allocation"],
-            alloc["settings"], covered,
-        )  # fmt: skip
+            dict(held),
+            held,
+            prices,
+            result,
+            alloc["allocation"],
+            alloc["settings"],
+            covered,
+        )
         puts = sum(
             cash_mod.put_cost(x)
             for u in snap.get("underlyings", [])
@@ -184,18 +211,18 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         )
         reserve = (alloc["allocation"].get("sleeves") or {}).get("reserve") or 0.0
         cash = core_manage.spendable_cash(snap.get("account"), reserve, puts)
-        return {
-            "account": account,
-            "ranked_at": saved.get("at"),
-            **core_manage.propose(
-                view["holdings"],
-                saved.get("result"),
-                alloc["allocation"],
-                cash,
-                saved.get("treasury"),
-                alloc["settings"],
-            ),
-        }
+        out = core_manage.propose(
+            view["holdings"],
+            result,
+            alloc["allocation"],
+            cash,
+            saved.get("treasury"),
+            alloc["settings"],
+            fund_price,
+        )
+        if fallback:
+            out["notes"].insert(0, fallback)
+        return {"account": account, "ranked_at": saved.get("at"), **out}
 
     @router.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
     async def api_core_stocks_cik(body: CikIn):

@@ -104,3 +104,51 @@ def test_sells_and_trims_only_screened_stocks_and_a_fund_is_left_alone():
 def test_no_ranking_gives_no_proposals():
     out = M.propose([], None, ALLOC, cash(1.0), 0.04, ST)
     assert out["buys"] == [] and out["notes"] == ["No ranking yet."]
+
+
+def test_the_index_fund_is_bought_after_the_stocks_from_the_cash_left_and_never_sold():
+    alloc = {
+        **ALLOC,
+        "index": {
+            "on": True,
+            "symbol": "VOO",
+            "share": 0.5,
+            "target": 5_000.0,
+            "held": 1_000.0,
+            "room": 4_000.0,
+        },
+    }
+    result = {"ranked": [x("NEW", 1, cand=True)]}
+    holdings = [hold("VOO", 2, price=500.0, status=None)]
+    out = M.propose(holdings, result, alloc, cash(5_000.0), 0.04, ST, 500.0)
+    kinds = [b["kind"] for b in out["buys"]]
+    assert kinds == ["new", "fund"]  # stock first
+    fund = out["buys"][1]
+    assert fund["symbol"] == "VOO" and fund["shares"] == 5  # 2,500 left, under the 4,000 room
+    assert out["sells"] == [] and out["trims"] == []
+    off = {**alloc, "index": {**alloc["index"], "on": False}}
+    assert [
+        b["kind"] for b in M.propose(holdings, result, off, cash(5_000.0), 0.04, ST, 500.0)["buys"]
+    ] == ["new"]
+
+
+def test_the_allocator_splits_the_stock_target_with_the_fund_and_validates_its_settings():
+    from app import allocator as A
+
+    st = {**A.merged(None, "reg_t"), "index_enabled": True, "index_share": 0.4}
+    out = A.allocate(100_000.0, 10_000.0, 15.0, st, "reg_t", 20_000.0, 8_000.0)
+    gross = out["gross_target"]
+    assert out["index"]["target"] == round(gross * 0.4, 2) and out["stock_target"] == round(
+        gross * 0.6, 2
+    )
+    assert out["buy_room"] == round(
+        max(gross * 0.6 - 12_000.0, 0), 2
+    )  # the fund's 8,000 is not stock
+    assert out["per_name"]["high"] == round(gross * 0.6 / 15, 2)
+    forced = A.allocate(100_000.0, 10_000.0, 15.0, A.merged(None, "reg_t"), "reg_t", 0.0, 0.0, 1.0)
+    assert forced["index"]["on"] and forced["buy_room"] == 0.0
+    assert A.validate({"index_symbol": " voo "}, "reg_t")["index_symbol"] == "VOO"
+    import pytest
+
+    with pytest.raises(ValueError):
+        A.validate({"index_symbol": "NOT A TICKER"}, "reg_t")

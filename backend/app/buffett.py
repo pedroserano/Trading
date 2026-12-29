@@ -435,7 +435,16 @@ def holdings_view(
             )
         status, add_low, add_high, trim = None, None, None, None
         screened = sym in ranked or sym in left_out
-        if not screened:
+        fund = (alloc.get("index") or {}).get("symbol") == sym
+        if fund:
+            ix = alloc["index"]
+            notes.append(
+                f"index fund: {ix['share']:.0%} of Core is {ix['target']:,.0f}, "
+                f"held {ix['held']:,.0f}"
+                if ix["on"]
+                else "index fund (the fund setting is off): left alone, no bands or caps"
+            )
+        elif not screened:
             notes.append("not screened (a fund or an unranked stock): bands and caps not applied")
         if screened and value is not None and per.get("high") and nlv:
             if limits.get("trim") and value >= limits["trim"]:

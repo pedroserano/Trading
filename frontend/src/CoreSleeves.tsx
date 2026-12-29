@@ -16,8 +16,20 @@ interface Field {
 interface Allocation {
   ok: boolean;
   nlv?: number;
-  sleeves?: { reserve: number; options_used: number; options_headroom: number; options: number; box: number; core_equity: number };
-  shares_of_nlv?: { reserve: number; options: number; box: number; core: number };
+  sleeves?: {
+    reserve: number;
+    options_used: number;
+    options_headroom: number;
+    options: number;
+    box: number;
+    core_equity: number;
+  };
+  shares_of_nlv?: {
+    reserve: number;
+    options: number;
+    box: number;
+    core: number;
+  };
   leverage?: number;
   gross_target?: number;
   financing?: number;
@@ -32,7 +44,7 @@ interface Allocation {
 interface View {
   account: string;
   margin_type: string;
-  settings: Record<string, number | boolean | null>;
+  settings: Record<string, number | boolean | string | null>;
   fields: Field[];
   allocation: Allocation;
 }
@@ -44,7 +56,9 @@ function useAllocation(): [View | null, string | null, (v: View) => void] {
   const load = useCallback(
     async (current: () => boolean) => {
       try {
-        const v = await getJson<View>(`/api/core-stocks/allocation?account=${encodeURIComponent(account)}`);
+        const v = await getJson<View>(
+          `/api/core-stocks/allocation?account=${encodeURIComponent(account)}`,
+        );
         if (current()) {
           setView(v);
           setError(null);
@@ -71,14 +85,31 @@ export function Sleeves() {
   return (
     <section className="sleeves">
       <h3>
-        Sleeves · {name} · {view.margin_type === "pm" ? "portfolio margin" : "Reg T"}
+        Sleeves · {name} ·{" "}
+        {view.margin_type === "pm" ? "portfolio margin" : "Reg T"}
       </h3>
       {a.ok && a.sleeves && a.shares_of_nlv ? (
         <>
-          <div className="sleeve-bar" role="img" aria-label="Reserve, options and core shares of net liq">
-            <span className="s-reserve" style={{ width: `${a.shares_of_nlv.reserve * 100}%` }} title="Reserve" />
-            <span className="s-options" style={{ width: `${a.shares_of_nlv.options * 100}%` }} title="Options" />
-            <span className="s-core" style={{ width: `${a.shares_of_nlv.core * 100}%` }} title="Core" />
+          <div
+            className="sleeve-bar"
+            role="img"
+            aria-label="Reserve, options and core shares of net liq"
+          >
+            <span
+              className="s-reserve"
+              style={{ width: `${a.shares_of_nlv.reserve * 100}%` }}
+              title="Reserve"
+            />
+            <span
+              className="s-options"
+              style={{ width: `${a.shares_of_nlv.options * 100}%` }}
+              title="Options"
+            />
+            <span
+              className="s-core"
+              style={{ width: `${a.shares_of_nlv.core * 100}%` }}
+              title="Core"
+            />
           </div>
           <div className="table-wrap">
             <table className="positions">
@@ -90,15 +121,21 @@ export function Sleeves() {
                 <tr>
                   <td className="l">Reserve</td>
                   <td>{money(a.sleeves.reserve)}</td>
-                  <td className="l sub wrap-ok">{pct(a.shares_of_nlv.reserve, 1)}</td>
+                  <td className="l sub wrap-ok">
+                    {pct(a.shares_of_nlv.reserve, 1)}
+                  </td>
                 </tr>
                 <tr>
-                  <td className="l" title="Buying power held by open options trades, plus room kept for new ones">
+                  <td
+                    className="l"
+                    title="Buying power held by open options trades, plus room kept for new ones"
+                  >
                     Options
                   </td>
                   <td>{money(a.sleeves.options)}</td>
                   <td className="l sub wrap-ok">
-                    {money(a.sleeves.options_used)} in use + {money(a.sleeves.options_headroom)} room
+                    {money(a.sleeves.options_used)} in use +{" "}
+                    {money(a.sleeves.options_headroom)} room
                   </td>
                 </tr>
                 {a.sleeves.box ? (
@@ -108,23 +145,33 @@ export function Sleeves() {
                   </tr>
                 ) : null}
                 <tr>
-                  <td className="l" title="Net liq less Reserve, Options and any box requirement">
+                  <td
+                    className="l"
+                    title="Net liq less Reserve, Options and any box requirement"
+                  >
                     Core equity
                   </td>
                   <td>
                     <b>{money(a.sleeves.core_equity)}</b>
                   </td>
-                  <td className="l sub wrap-ok">{pct(a.shares_of_nlv.core, 1)}</td>
+                  <td className="l sub wrap-ok">
+                    {pct(a.shares_of_nlv.core, 1)}
+                  </td>
                 </tr>
                 <tr>
-                  <td className="l" title="Leverage × Core equity: the stock (and LEAPS exposure) Core aims to hold">
+                  <td
+                    className="l"
+                    title="Leverage × Core equity: the stock (and LEAPS exposure) Core aims to hold"
+                  >
                     Stock target ({num(a.leverage, 2)}×)
                   </td>
                   <td>
                     <b>{money(a.gross_target)}</b>
                   </td>
                   <td className="l sub wrap-ok">
-                    {a.financing ? `${money(a.financing)} financed by ${a.financing_by}` : "no financing"}
+                    {a.financing
+                      ? `${money(a.financing)} financed by ${a.financing_by}`
+                      : "no financing"}
                   </td>
                 </tr>
                 <tr>
@@ -139,17 +186,23 @@ export function Sleeves() {
                       {money(a.per_name.low)}–{money(a.per_name.high)}
                     </td>
                     <td className="l sub wrap-ok">
-                      no new buying over {money(a.name_limits?.no_buy)}, trim over {money(a.name_limits?.trim)}
+                      no new buying over {money(a.name_limits?.no_buy)}, trim
+                      over {money(a.name_limits?.trim)}
                     </td>
                   </tr>
                 ) : null}
                 {a.stress ? (
                   <tr>
-                    <td className="l" title="The app's own model of the fall, not Schwab's figure">
+                    <td
+                      className="l"
+                      title="The app's own model of the fall, not Schwab's figure"
+                    >
                       Equity after a {pct(a.stress.drop, 0)} fall (modelled)
                     </td>
                     <td>{money(a.stress.equity)}</td>
-                    <td className="l sub wrap-ok">{a.stress.floor ? `floor ${money(a.stress.floor)}` : ""}</td>
+                    <td className="l sub wrap-ok">
+                      {a.stress.floor ? `floor ${money(a.stress.floor)}` : ""}
+                    </td>
                   </tr>
                 ) : null}
               </tbody>
@@ -163,8 +216,9 @@ export function Sleeves() {
         </div>
       ))}
       <p className="sub">
-        The account's money is shared: Core buys only with what is left after Reserve and Options. Settings, Core changes the
-        figures. Nothing here buys or sells.
+        The account's money is shared: Core buys only with what is left after
+        Reserve and Options. Settings, Core changes the figures. Nothing here
+        buys or sells.
       </p>
     </section>
   );
@@ -182,11 +236,20 @@ export function CoreSettingsTab() {
     const f: Record<string, string | boolean> = {};
     for (const x of view.fields) {
       const v = view.settings[x.key];
-      f[x.key] = x.kind === "percent" ? String(Math.round(Number(v) * 10000) / 100) : String(v);
+      f[x.key] =
+        x.kind === "percent"
+          ? String(Math.round(Number(v) * 10000) / 100)
+          : String(v);
     }
     f.enabled = Boolean(view.settings.enabled);
     f.box_enabled = Boolean(view.settings.box_enabled);
-    f.box_requirement = view.settings.box_requirement == null ? "" : String(view.settings.box_requirement);
+    f.index_enabled = Boolean(view.settings.index_enabled);
+    f.index_fallback = Boolean(view.settings.index_fallback);
+    f.index_symbol = String(view.settings.index_symbol ?? "VOO");
+    f.box_requirement =
+      view.settings.box_requirement == null
+        ? ""
+        : String(view.settings.box_requirement);
     setForm(f);
     // Only when the account or its saved values change, not on every poll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -203,9 +266,18 @@ export function CoreSettingsTab() {
     }
     body.enabled = form.enabled;
     body.box_enabled = form.box_enabled;
-    body.box_requirement = form.box_requirement === "" ? null : Number(form.box_requirement);
+    body.index_enabled = form.index_enabled;
+    body.index_fallback = form.index_fallback;
+    body.index_symbol = form.index_symbol;
+    body.box_requirement =
+      form.box_requirement === "" ? null : Number(form.box_requirement);
     try {
-      setView(await postJson<View>(`/api/core-stocks/settings?account=${encodeURIComponent(account)}`, body));
+      setView(
+        await postJson<View>(
+          `/api/core-stocks/settings?account=${encodeURIComponent(account)}`,
+          body,
+        ),
+      );
       setMsg("Saved.");
     } catch (e) {
       setErr((e as Error).message);
@@ -216,8 +288,10 @@ export function CoreSettingsTab() {
     <div className="core-settings">
       <h2>Core stocks</h2>
       <p className="sub">
-        For the account in use ({view.margin_type === "pm" ? "portfolio margin" : "Reg T margin"}; set in Settings, Portfolio
-        targets). Core never borrows from the brokerage. See docs/CORE-PLAN.md.
+        For the account in use (
+        {view.margin_type === "pm" ? "portfolio margin" : "Reg T margin"}; set
+        in Settings, Portfolio targets). Core never borrows from the brokerage.
+        See docs/CORE-PLAN.md.
       </p>
       {err ? <div className="msg warn">{err}</div> : null}
       {msg ? <div className="msg ok">{msg}</div> : null}
@@ -227,34 +301,84 @@ export function CoreSettingsTab() {
           checked={Boolean(form.enabled)}
           onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
         />{" "}
-        Core lens on for this account (nothing acts yet; for now this only shows the figures)
+        Core lens on for this account (nothing acts yet; for now this only shows
+        the figures)
       </label>
       <table className="settings-fields">
         <tbody>
-          {view.fields.map((x) => (
-            <tr key={x.key}>
-              <td className="l">
-                <label htmlFor={`core-${x.key}`}>{x.label}</label>
-                {x.note ? <div className="sub">{x.note}</div> : null}
-              </td>
-              <td>
-                <input
-                  id={`core-${x.key}`}
-                  type="number"
-                  step="any"
-                  value={String(form[x.key] ?? "")}
-                  onChange={(e) => setForm({ ...form, [x.key]: e.target.value })}
-                />{" "}
-                <span className="sub">{x.unit}</span>
-              </td>
-            </tr>
-          ))}
+          {view.fields
+            .filter((x) => x.key !== "index_share")
+            .map((x) => (
+              <tr key={x.key}>
+                <td className="l">
+                  <label htmlFor={`core-${x.key}`}>{x.label}</label>
+                  {x.note ? <div className="sub">{x.note}</div> : null}
+                </td>
+                <td>
+                  <input
+                    id={`core-${x.key}`}
+                    type="number"
+                    step="any"
+                    value={String(form[x.key] ?? "")}
+                    onChange={(e) =>
+                      setForm({ ...form, [x.key]: e.target.value })
+                    }
+                  />{" "}
+                  <span className="sub">{x.unit}</span>
+                </td>
+              </tr>
+            ))}
         </tbody>
       </table>
+      <h3>Index fund</h3>
+      <p className="sub">
+        Hold part of Core in a broad index fund instead of screened stocks.
+        Whole shares, never sold just to rotate, and left out of the single-name
+        and sector caps. It does not pass through the quality screen.
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(form.index_enabled)}
+          onChange={(e) =>
+            setForm({ ...form, index_enabled: e.target.checked })
+          }
+        />{" "}
+        Hold Core in an index fund
+      </label>
+      <div>
+        <label htmlFor="core-index-symbol">Fund ticker </label>
+        <input
+          id="core-index-symbol"
+          value={String(form.index_symbol ?? "")}
+          onChange={(e) => setForm({ ...form, index_symbol: e.target.value })}
+        />{" "}
+        <label htmlFor="core-index_share">share of Core </label>
+        <input
+          id="core-index_share"
+          type="number"
+          step="any"
+          value={String(form.index_share ?? "")}
+          onChange={(e) => setForm({ ...form, index_share: e.target.value })}
+        />{" "}
+        <span className="sub">% (the rest goes to screened stocks)</span>
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(form.index_fallback)}
+          onChange={(e) =>
+            setForm({ ...form, index_fallback: e.target.checked })
+          }
+        />{" "}
+        Small account: use the fund when fewer than 10 ranked stocks fit a
+        name's band
+      </label>
       <h3>Box spreads</h3>
       <p className="sub">
-        Portfolio margin only. Off until the buying power a box takes has been measured with a 1-lot test (CORE-PLAN
-        phase 0); until then none are used.
+        Portfolio margin only. Off until the buying power a box takes has been
+        measured with a 1-lot test (CORE-PLAN phase 0); until then none are
+        used.
       </p>
       <label className="check">
         <input
@@ -266,13 +390,17 @@ export function CoreSettingsTab() {
         Allow box spreads
       </label>
       <div>
-        <label htmlFor="core-box-req">Measured buying power a box takes, $ </label>
+        <label htmlFor="core-box-req">
+          Measured buying power a box takes, ${" "}
+        </label>
         <input
           id="core-box-req"
           type="number"
           disabled={!pm}
           value={String(form.box_requirement ?? "")}
-          onChange={(e) => setForm({ ...form, box_requirement: e.target.value })}
+          onChange={(e) =>
+            setForm({ ...form, box_requirement: e.target.value })
+          }
         />
       </div>
       <button type="button" onClick={save}>

@@ -10,6 +10,8 @@ estimate, never a broker requirement; where the plan says Schwab's number is nee
 spread's buying power), the allocator treats it as unknown and keeps boxes off.
 """
 
+import re
+
 from . import analytics
 
 KEY = "core_settings"  # {account key: {field: value}}
@@ -31,6 +33,10 @@ DEFAULTS = {
     "stress_beta": 0.75,  # how much of it the core stocks take (low-beta stocks)
     "names_min": 15,
     "names_max": 20,
+    "index_enabled": False,  # hold part of Core in a broad index fund (plan section 5.3)
+    "index_symbol": "VOO",
+    "index_share": 1.0,  # share of Core's stock target the fund takes when on
+    "index_fallback": True,  # a small account that cannot fund 10 names uses the fund
     "box_enabled": False,  # portfolio margin only; stays off until a requirement is measured
     "box_requirement": None,  # buying power a box takes, dollars, once measured (phase 0)
 }
@@ -91,6 +97,16 @@ FIELDS = [
     ("stress_beta", "Core stocks' beta in that fall", 0.1, 2.0, "float", "", ""),
     ("names_min", "Holdings, at least", 5, 40, "int", "names", ""),
     ("names_max", "Holdings, at most", 5, 40, "int", "names", ""),
+    (
+        "index_share",
+        "Share of Core in the index fund",
+        0.01,
+        1.0,
+        "percent",
+        "% of Core",
+        "Used when the fund is on (or the small-account fallback turns it on). The rest goes to "
+        "screened stocks.",
+    ),
 ]
 
 
@@ -114,7 +130,12 @@ def validate(form: dict, margin_type: str) -> dict:
         if not lo <= v <= hi:
             raise ValueError(f"{label}: between {lo:g} and {hi:g}")
         out[key] = int(v) if kind == "int" else v
-    for key in ("enabled", "box_enabled"):
+    if "index_symbol" in form:
+        sym = str(form["index_symbol"] or "").strip().upper()
+        if not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):
+            raise ValueError("Index fund: a ticker such as VOO")
+        out["index_symbol"] = sym
+    for key in ("enabled", "box_enabled", "index_enabled", "index_fallback"):
         if key in form:
             out[key] = bool(form[key])
     if "box_requirement" in form:
@@ -157,8 +178,12 @@ def allocate(
     s: dict,
     margin_type: str,
     core_value: float = 0.0,
+    index_value: float = 0.0,
+    index_share: float | None = None,
 ) -> dict:
-    """The sleeves and Core's targets. s: merged settings. core_value: what Core stock is held."""
+    """The sleeves and Core's targets. s: merged settings. core_value: all stock held;
+    index_value: the part of it in the index fund; index_share: the fund's share of the stock
+    target, when something other than the setting decides (the small-account fallback)."""
     warnings: list[str] = []
     if not nlv or nlv <= 0:
         return {"ok": False, "warnings": ["Net liquidating value is not known yet."]}
@@ -217,9 +242,17 @@ def allocate(
     elif stress_equity <= 0:
         warnings.append("Modelled stress equity is not positive; the stock target is too high.")
     financing = max(gross - equity, 0.0)
+    share = (
+        index_share
+        if index_share is not None
+        else (s["index_share"] if s["index_enabled"] else 0.0)
+    )
+    index_target = gross * share
+    stock_target = gross - index_target  # screened stocks: bands, caps and the room to buy
+    stock_value = max(core_value - index_value, 0.0)
     n_lo, n_hi = s["names_min"], s["names_max"]
-    per_hi = gross / n_lo if n_lo else 0.0
-    per_lo = gross / n_hi if n_hi else 0.0
+    per_hi = stock_target / n_lo if n_lo else 0.0
+    per_lo = stock_target / n_hi if n_hi else 0.0
     out = {
         "ok": True,
         "nlv": round(nlv, 2),
@@ -242,7 +275,16 @@ def allocate(
         "financing": round(financing, 2),
         "financing_by": (None if financing <= 0 else "box" if box_on else "LEAPS"),
         "core_value": round(core_value, 2),
-        "buy_room": round(max(gross - core_value, 0.0), 2),
+        "buy_room": round(max(stock_target - stock_value, 0.0), 2),
+        "stock_target": round(stock_target, 2),
+        "index": {
+            "on": share > 0,
+            "symbol": s["index_symbol"],
+            "share": share,
+            "target": round(index_target, 2),
+            "held": round(index_value, 2),
+            "room": round(max(index_target - index_value, 0.0), 2),
+        },
         "per_name": {"low": round(per_lo, 2), "high": round(per_hi, 2)},
         "name_limits": {
             "no_buy": round(s["name_no_buy_pct"] * nlv, 2),
