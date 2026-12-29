@@ -328,10 +328,12 @@ const BUILDERS: Builder[] = [
     name: "Bob on Fire",
     dir: "bull",
     title:
-      "Long-term bullish (tastylive): buys a LEAPS call (about 0.70 delta), sells a higher call costing about half as much, and pays for the spread by selling two out-of-the-money puts. Pick an expiration 9 to 12 months out. RISK BELOW THE PUT STRIKE: two short puts mean twice the stock exposure there, and they tie up cash or margin. Check the payoff chart first",
+      "Long-term bullish (tastylive, from a viewer called Bob): buys an at-the-money LEAPS call, sells a higher call costing about half as much, and sells two out-of-the-money puts to pay for the spread, so the trade is opened for a credit. Pick an expiration about 290 days out. Risk is below the put strike, where you would take 200 shares; the puts tie up cash or margin. Not a recommendation",
     build: (rows, exp, _p, spot) => {
       const px = mid;
-      const lc = byDelta(rows, "call", 0.7);
+      const lc = rows.reduce((a, b) =>
+        Math.abs(b.strike - spot) < Math.abs(a.strike - spot) ? b : a,
+      );
       const lcPx = lc && px(lc.call);
       if (!lc || !lcPx) return null;
       // The short call: the higher strike whose price is nearest half the long call's.
@@ -344,16 +346,13 @@ const BUILDERS: Builder[] = [
       }
       if (!sc) return null;
       const debit = lcPx - px(sc.call)!;
-      // Two short puts below the price whose credit best covers the debit (the highest
-      // strike that does, else the one nearest).
+      // Two short puts below the price: the highest strike whose credit covers the debit.
+      // Bob's rule is to collect a credit, so none that does means no trade.
       const puts = rows.filter((r) => r.strike < spot && px(r.put));
       const covers = puts.filter((r) => 2 * px(r.put)! >= debit);
       const sp = covers.length
         ? covers.reduce((a, b) => (b.strike > a.strike ? b : a))
-        : puts.reduce<ChainRow | null>(
-            (a, b) => (!a || 2 * px(b.put)! > 2 * px(a.put)! ? b : a),
-            null,
-          );
+        : null;
       if (!sp) return null;
       return [
         legFrom(lc.call!, lc, "call", exp, 1),
