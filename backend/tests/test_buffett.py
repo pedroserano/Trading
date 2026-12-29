@@ -256,6 +256,7 @@ def test_candidates_view_sizes_whole_shares_and_separates_waiting_gaps_and_failu
         "shares_low": 10,
         "shares_high": 25,
         "dollars_high": 250.0,
+        "weight": 1.0,
     }
     assert "at the single-name cap: no new buying" in cand["notes"]  # 60 sh x $10 over $500
     assert [w["symbol"] for w in v["waiting"]] == []  # DEAR is not top quality here
@@ -330,3 +331,15 @@ def test_holdings_view_notes_which_held_shares_have_covered_calls():
     v = B.holdings_view(dict(held), held, {"AAA": 50.0}, None, {}, {}, {"AAA": 100.0})
     (h,) = v["holdings"]
     assert "100 of 300 shares have covered calls written; 200 uncovered" in h["notes"]
+
+
+def test_weights_scale_each_name_by_its_score_above_the_average():
+    result = {
+        "ranked": [
+            {"symbol": s, "score": v} for s, v in (("A", 90), ("B", 70), ("C", 60), ("D", 40))
+        ]
+    }
+    w = B.weights(result, 3)  # the top three: excess 40, 20, 10 -> mean 23.33
+    assert w["A"] == 1.5 and w["B"] == pytest.approx(0.857, abs=0.001)
+    assert w["C"] == 0.5 and w["D"] == 0.5  # held between 0.5 and 1.5
+    assert B.weights(result, None) == {} and B.weights({"ranked": []}, 5) == {}

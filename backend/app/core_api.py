@@ -198,6 +198,7 @@ def build(
         """Cash-secured puts on top-quality stocks at the strike where the resume yield is met."""
         today = portfolios[account].clock().date()
         per_high = alloc["allocation"]["per_name"]["high"]
+        wts = buffett_mod.weights(result, (alloc["allocation"].get("names") or {}).get("max"))
         scale = core_puts.scale(bear["drawdown"])
         total_left = min(alloc["allocation"].get("buy_room") or 0.0, cash["spendable"])
         out, notes = [], []
@@ -210,7 +211,7 @@ def build(
             if not e["entry_price"] or not e["price"] or e["entry_price"] >= e["price"]:
                 continue  # already at the resume yield: a buy, not a put
             budget = (
-                scale * per_high
+                scale * per_high * wts.get(sym, 1.0)
                 - (held.get(sym, 0.0) * (prices.get(sym) or 0.0))
                 - mine.get(sym, 0.0)
             )

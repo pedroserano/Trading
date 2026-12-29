@@ -312,6 +312,26 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
     return {"ranked": ranked, "excluded": excluded}
 
 
+def weights(result: dict | None, top: int | None) -> dict[str, float]:
+    """Each ranked stock's size against an equal share (Klarman: the best ideas count for more).
+    The score above 50 (the average stock) sets it: a stock's weight is its excess over 50 as a
+    share of the average excess among the `top` highest scores, held between 0.5 and 1.5. So the
+    top-scoring names get up to half again an equal share and the weakest of the group about
+    half. Empty without a ranking or a number of names; callers then use 1.0 for everyone."""
+    ranked = (result or {}).get("ranked") or []
+    if not top or not ranked:
+        return {}
+    best = sorted((x["score"] for x in ranked if x.get("score") is not None), reverse=True)[:top]
+    mean = sum(max(v - 50.0, 0.0) for v in best) / len(best) if best else 0.0
+    if mean <= 0:
+        return {}
+    return {
+        x["symbol"]: round(min(max((x["score"] - 50.0) / mean, 0.5), 1.5), 3)
+        for x in ranked
+        if x.get("score") is not None
+    }
+
+
 def _is_gap(reasons: list[str]) -> bool:
     """A stock left out for want of figures, not for failing a check."""
     text = " ".join(reasons)
@@ -328,6 +348,7 @@ def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) ->
     result = result or {"ranked": [], "excluded": []}
     per = alloc.get("per_name") or {}
     limits = alloc.get("name_limits") or {}
+    w = weights(result, (alloc.get("names") or {}).get("max"))
     out = {"candidates": [], "waiting": [], "others": [], "insufficient": [], "failed": []}
     for x in result["ranked"]:
         if not x.get("top_quality"):
@@ -349,8 +370,14 @@ def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) ->
         notes = list(x.get("flags") or [])
         sizing = None
         if price and per.get("high"):
-            hi, lo = math.floor(per["high"] / price), math.floor(per["low"] / price)
-            sizing = {"shares_low": lo, "shares_high": hi, "dollars_high": round(hi * price, 2)}
+            m = w.get(x["symbol"], 1.0)
+            hi, lo = math.floor(per["high"] * m / price), math.floor(per["low"] * m / price)
+            sizing = {
+                "shares_low": lo,
+                "shares_high": hi,
+                "dollars_high": round(hi * price, 2),
+                "weight": m,
+            }
             if hi < 1:
                 notes.append("unaffordable at this account size")
         owned = held.get(x["symbol"], 0.0)
@@ -417,6 +444,7 @@ def holdings_view(
     target = alloc.get("gross_target") or 0.0
     per = alloc.get("per_name") or {}
     limits = alloc.get("name_limits") or {}
+    w = weights(result, (alloc.get("names") or {}).get("max"))
     rows, warnings, sectors = [], [], set()
     total = 0.0
     for sym in sorted(core):
@@ -457,11 +485,12 @@ def holdings_view(
             elif limits.get("no_buy") and value >= limits["no_buy"]:
                 status = "no_buy"
                 notes.append("at the single-name cap: no new buying")
-            elif value < per["low"]:
+            elif value < per["low"] * w.get(sym, 1.0):
+                m = w.get(sym, 1.0)
                 status = "below"
-                add_low = math.ceil((per["low"] - value) / price)
-                add_high = math.floor((per["high"] - value) / price)
-            elif value <= per["high"]:
+                add_low = math.ceil((per["low"] * m - value) / price)
+                add_high = math.floor((per["high"] * m - value) / price)
+            elif value <= per["high"] * w.get(sym, 1.0):
                 status = "in"
             else:
                 status = "above"
@@ -500,13 +529,13 @@ def holdings_view(
             }
         )
     n = len(rows)
-    if n and n < st.get("names_min", 15):
+    if n and n < st.get("names_min", 10):
         warnings.append(
             f"{n} {'name' if n == 1 else 'names'}; the plan holds at least "
-            f"{st.get('names_min', 15)} (a small account may use the index fund instead)"
+            f"{st.get('names_min', 10)} (a small account may use the index fund instead)"
         )
-    if n > st.get("names_max", 20):
-        warnings.append(f"{n} names; the plan holds at most {st.get('names_max', 20)}")
+    if n > st.get("names_max", 15):
+        warnings.append(f"{n} names; the plan holds at most {st.get('names_max', 15)}")
     if n and len(sectors) < 5:
         warnings.append(
             f"{len(sectors)} {'sector' if len(sectors) == 1 else 'sectors'} known across {n} "

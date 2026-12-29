@@ -31,7 +31,13 @@ assigned. The Sleeves panel on the Core Stocks page shows every figure.
 
 ## Sizing
 
-Equal shares of the stock target, in whole shares rounded down, with a band of 15 to 20 names.
+Ten to fifteen names (Klarman: concentrate on the best ideas), in whole shares rounded down. Each
+name's size is the equal share of the stock target (a band from 1/15 to 1/10) scaled by its score:
+the score above 50 as a share of the average above 50 among the top-scoring names, held between half
+and one and a half times an equal share. So the best-scoring names get up to half again as much and
+the weakest of the group about half. The score is quality, moat, low risk and price together, so it
+ranks the best businesses at an acceptable price, not the widest bargains; the price test is the
+separate free cash flow gate.
 Caps are in net-liq terms: no new buying in a name above 10% of net liq, and a trim back to 15%.
 Winners that drift above the band are not trimmed unless a cap or sell rule applies. An index fund
 (Settings, Core Stocks) can take any share of Core; it is exempt from the caps and never sold. A

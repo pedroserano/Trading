@@ -22,8 +22,8 @@ def test_the_plans_illustration_sleeves_and_targets():
     assert out["sleeves"]["core_equity"] == 160000
     assert out["gross_target"] == pytest.approx(224000)
     assert out["financing"] == pytest.approx(64000) and out["financing_by"] == "box"
-    assert out["per_name"]["low"] == pytest.approx(224000 / 20)
-    assert out["per_name"]["high"] == pytest.approx(224000 / 15)
+    assert out["per_name"]["low"] == pytest.approx(224000 / 15)
+    assert out["per_name"]["high"] == pytest.approx(224000 / 10)
     assert out["name_limits"] == {"no_buy": 20000, "trim": 30000}
 
 

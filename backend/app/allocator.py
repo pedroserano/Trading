@@ -32,8 +32,8 @@ DEFAULTS = {
     "name_hard_pct": 0.15,  # a name above this share of net liq is proposed for trimming
     "stress_drop": 0.40,  # the market fall modelled
     "stress_beta": 0.75,  # how much of it the core stocks take (low-beta stocks)
-    "names_min": 15,
-    "names_max": 20,
+    "names_min": 10,  # Klarman: 10 to 15 best ideas
+    "names_max": 15,
     "bear_trigger": 0.20,  # the S&P 500 this far below its high pauses Core Stocks buying
     "bear_resume_spread": 0.04,  # ...until a top stock's FCF yield is the Treasury plus this
     "rebalance_days": 90,  # how often a Notify account has the ranking read again
@@ -370,6 +370,7 @@ def allocate(
             "room": round(max(index_target - index_value, 0.0), 2),
         },
         "per_name": {"low": round(per_lo, 2), "high": round(per_hi, 2)},
+        "names": {"min": n_lo, "max": n_hi},
         "name_limits": {
             "no_buy": round(s["name_no_buy_pct"] * nlv, 2),
             "trim": round(s["name_hard_pct"] * nlv, 2),

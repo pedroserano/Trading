@@ -6,7 +6,7 @@ Status: draft for review. Nothing is built yet.
 
 Two lenses on one portfolio, with different rules that complement each other.
 
-- **Core (Buffett):** a concentrated set of 15 to 20 cheap, safe, high-quality stocks, bought
+- **Core (Buffett):** a concentrated set of 10 to 15 cheap, safe, high-quality stocks, bought
   by a multi-factor screen, held for years, sold only on thesis breaks. Replaces today's
   typed-in `core.py` list as the way core positions are found, sized and managed.
 - **Options (tastylive):** unchanged. It trades what is left after Core and Reserve.
@@ -152,7 +152,7 @@ successor CIKs were merged), with these findings:
 
 ## 5. Capital allocator and sizing
 
-The blueprint's percentages ("5.0 to 6.5% of net equity", 15 to 20 names) only add up with no
+The blueprint's percentages ("5.0 to 6.5% of net equity", 15 to 20 names; the app now uses 10 to 15, section 5.2) only add up with no
 leverage: 20 names at 5% is already 100% of net equity. With leverage, and with options and
 box spreads using buying power, sizing is done in two layers: first how much money Core gets,
 then how it is split into whole shares.
@@ -195,8 +195,11 @@ measured), L = 1.40. Then E = $160,000, G = $224,000, and the box must supply $6
 
 ### 5.2 How Core is split
 
-- Weights are **equal shares of G**, not net equity: with 15 to 20 names, 1/20 to 1/15 gives
-  5.0 to 6.7% each, so the blueprint's 5.0 to 6.5% band is kept as the target band.
+- Weights are **shares of G**, not net equity. **Changed after the books review (your choice,
+  Klarman):** 10 to 15 names, so the equal share is 1/15 to 1/10 of G (6.7 to 10% each), and each
+  name's band is scaled by its score: (score - 50) over the average of that excess among the top
+  scoring names, held between 0.5 and 1.5. The caps below still bind: at the top of the range a name
+  can reach the 10% of NLV no-buy line before its band is full.
 - **Caps are in NLV terms**, because leverage magnifies them and Schwab can issue same-day
   security concentration calls. No new buying in a name above 10% of NLV; a hard cap of 15%
   of NLV, above which the app proposes trimming back to the cap. At L = 1.4 a name at 6.5%
@@ -349,7 +352,7 @@ may treat it as two spreads. This must be measured, not assumed.
   second business day; concentration calls (sector, security, vega, account-wide) are
   typically due the same day; Schwab may liquidate without notice and may raise house
   requirements at any time.
-- Concentration calls matter for Core: 15 to 20 stocks with sector and single-name limits
+- Concentration calls matter for Core: 10 to 15 stocks with sector and single-name limits
   helps, but the app should treat sector and name concentration as live limits, not only
   at purchase time.
 
@@ -527,7 +530,7 @@ existing Core shares list (Settings, Portfolio, "SYMBOL SHARES" per account, whi
 those shares out of beta-weighted delta) against the plan: value, % of net liq and of the stock
 target, position against the per-name band and the two caps, whole shares to add (to the band's
 bottom, and the most that stays inside) or to trim back to the hard cap, how the last ranking sees
-the name, and flags (list versus shares really held, fewer than 15 names, fewer than 5 sectors,
+the name, and flags (list versus shares really held, fewer than the least number of names, fewer than 5 sectors,
 Core over its target). The typed list still sets what is Core; nothing was converted or removed,
 so existing lists work unchanged. Buying and selling arrive in phase 5.
 

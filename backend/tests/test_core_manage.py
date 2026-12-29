@@ -144,7 +144,7 @@ def test_the_allocator_splits_the_stock_target_with_the_fund_and_validates_its_s
     assert out["buy_room"] == round(
         max(gross * 0.6 - 12_000.0, 0), 2
     )  # the fund's 8,000 is not stock
-    assert out["per_name"]["high"] == round(gross * 0.6 / 15, 2)
+    assert out["per_name"]["high"] == round(gross * 0.6 / 10, 2)
     forced = A.allocate(100_000.0, 10_000.0, 15.0, A.merged(None, "reg_t"), "reg_t", 0.0, 0.0, 1.0)
     assert forced["index"]["on"] and forced["buy_room"] == 0.0
     assert A.validate({"index_symbol": " voo "}, "reg_t")["index_symbol"] == "VOO"

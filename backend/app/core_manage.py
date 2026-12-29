@@ -125,6 +125,9 @@ def propose(
         left = cash["spendable"]
         room = alloc.get("buy_room") or 0.0
         mid = (per["low"] + per["high"]) / 2
+        from . import buffett as _b
+
+        wts = _b.weights(result, (alloc.get("names") or {}).get("max"))
         if left <= 0:
             notes.append(
                 f"No cash to spend: {cash['free_cash']:,.0f} free, {cash['reserve']:,.0f} kept as "
@@ -152,7 +155,7 @@ def propose(
             ):
                 order.append(("top up", x, sym))
         names = len([s for s in held if s in ranked and s not in selling])
-        want_names = st.get("names_min", 15)
+        want_names = st.get("names_min", 10)
         for x in result["ranked"]:
             if x.get("candidate") and allowed(x) and x["symbol"] not in held:
                 if names + sum(1 for o in order if o[0] == "new") >= want_names:
@@ -164,7 +167,7 @@ def propose(
                 continue
             value = held[sym]["value"] or 0.0 if sym in held else 0.0
             cap = (limits.get("no_buy") or 1e18) - value
-            wanted = min(mid - value, cap, room)
+            wanted = min(mid * wts.get(sym, 1.0) - value, cap, room)
             want = min(wanted, left)
             shares = math.floor(want / price) if want > 0 else 0
             if wanted > 0:
@@ -188,7 +191,7 @@ def propose(
                         f"rank {x['rank']} of {n_ranked}, top quality, free cash flow yield "
                         f"{x['gate']['fcf_yield']:.1%} meets the {x['gate']['needed']:.1%} needed",
                         (
-                            "below its band: topped up toward the middle of it"
+                            "below its band: topped up toward the middle (band scaled by score)"
                             if kind == "top up"
                             else "a new name toward the least number of names"
                         ),
