@@ -79,8 +79,8 @@ options scanner must not start trading names just because they were added for re
 
 ## 6. Money, margin and the settings that overlap
 
-**One pool, two sleeves.** Core target weight is a setting (the blueprint is fully invested in
-core, so the default is "core takes all cash not reserved"). Options see what is left, and every
+**One pool, two sleeves.** Core's share is a setting, 60% of net liquidating value by default
+(about 10 to 12 holdings at 5 to 6%), with a 10% reserve and 30% left for options. Options see what is left, and every
 existing options limit (the VIX-based buying-power ceiling, the notional cap, the correlation
 warnings) works on that remainder. The reserve (T-bill or money-market, 10 to 20% under Reg T)
 is a floor neither lens spends.
@@ -117,17 +117,14 @@ Same engine, same four levels, same refusal-and-history logging as options.
 - **Bear protocol**: pauses the Buy rule on an S&P drop of 20%.
 - Every action has a plain-language reason in the trade's history, as the options ones do.
 
-## 8. Trade types it adds (also on your list)
+## 8. Options trade types on your list (separate from the core lens)
 
-- **LEAPS** as a core leverage tool and a trade type on the Trade page: deep ITM call, 0.80
-  delta or more, 12 to 24 months. Sized by the leverage target. Managed by a roll rule near
-  6 months to expiry (cheap time value, not tastylive's 21 DTE).
-- **Bob on Fire** (the long-term bullish call spread financed by two short puts). It carries
-  undefined downside, so it follows the existing undefined-risk limits: the buying power it
-  ties up counts against the options sleeve, it needs the cash-secured check you already have
-  for short puts (no margin), and the ticket shows the loss at several prices before sending.
-  I only have the video's outline, not its exact rules, so strikes and the roll/profit rules
-  need your confirmation before I build it (question 3).
+LEAPS and Bob on Fire are options trades, not Buffett value investing. They belong to the
+options lens, get their own builder on the Trade page and their own management rules, and are
+built after the core lens, on their own schedule. Only one use of LEAPS belongs to core: the
+deep in-the-money call (0.80 delta or more, 12 to 24 months) as the Reg T leverage tool the
+blueprint names. No further Bob on Fire rules exist beyond your notes, so it is built as the
+structure with your settings and the standard undefined-risk limits, and no special automation.
 
 ## 9. Build order
 
@@ -137,7 +134,7 @@ Same engine, same four levels, same refusal-and-history logging as options.
 4. Core positions: tagging, weights, the 20% cap, sector counts. Positions page block.
 5. Settings tab and the explanation page.
 6. Core automation at notify and propose only. Then auto, if you want it.
-7. LEAPS trade type and its roll rule.
+7. Deep ITM LEAPS as the Reg T leverage tool, with its roll rule.
 8. Bob on Fire.
 9. Box spread tool, PM only, off by default (if you want it at all).
 
@@ -145,14 +142,10 @@ Each step is a separate push and leaves the options side untouched. Steps 1 and 
 ones to look at before going further: if the scores do not look like what you would pick, the
 rest is wasted.
 
-## 10. Questions for you
+## 10. Decisions
 
-1. **Box spreads**: they borrow, which your rule forbids. Build them (PM only, off by default),
-   or leave leverage to LEAPS only?
-2. **Fundamentals**: free EDGAR (more work, some gaps) or a paid API?
-3. **Bob on Fire**: can you send the video's rules (strikes, how much of the spread's cost the
-   puts cover, when it takes profit, when it rolls)? Without them I would only build the
-   structure with your settings, with no automation.
-4. **Core share of the pool**: all cash not reserved, or a fixed percentage you choose?
-5. **Liquidity screener**: your own note says the scanner already screens out 1 to 2 star
-   names and the stars show on manual lookups. I recommend not building it. Agree?
+1. Box spreads: yes, portfolio margin only, off by default, priced against the Treasury curve.
+2. Fundamentals: SEC EDGAR.
+3. Bob on Fire and LEAPS: options lens, not core.
+4. Core share: 60% of net liquidating value by default (10% reserve, 30% options), a setting.
+5. Liquidity screener: not built (the scanner already screens, and stars show on manual lookups).
