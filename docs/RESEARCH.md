@@ -252,6 +252,49 @@ exercise by exception), so a debit spread between its strikes would buy or short
 Automanage closes such a spread on expiration day, as it closes a short still in the money,
 so nothing is assigned or exercised by surprise.
 
+## What the evidence says
+
+Twelve books were read against this guide (`BOOKS-REVIEW.md`). None tests the app's own numbers
+(45 days, 50% and 25% targets, 21 days, 2x credit): those are tastylive's, and their studies are
+backtests mostly on SPY. What the books add:
+
+- **The premium is a risk premium, not free money.** Implied volatility usually exceeds what is
+  later realised, but sellers are paid for bearing crash risk (Hull, Derman and Miller, Sinclair).
+  Passarelli and Natenberg say neither buying nor selling options has a proven net edge. Taleb calls
+  short premium a "negative Black Swan" business: it can look safe for years and then lose a great
+  deal. Win rate is the wrong scoreboard; look at the size of the worst loss.
+- **It is thinner in single stocks.** Sinclair found the variance premium is mostly an index effect:
+  Dow stocks sold as 30-delta strangles (2002 to 2010) ranged from -11% to +93% total, with 80 to 90%
+  drawdowns. Your History page is the test for your own account.
+- **It is thinner at high VIX, in proportion.** Premium as a share of realised volatility, Sinclair:
+  27.75% under VIX 20, 19.78% at 20 to 30, 13.73% at 30 to 40, 9.26% at 40 to 50, negative above 50.
+  Natenberg found VIX a weak predictor of the next month's realised volatility (+0.16, 2003 to 2012).
+  The app answers by switching to iron condors only above `defined_vix`; the buying-power ceilings
+  that rise with VIX are a choice about risk capacity, not a claim about edge.
+- **45 days is a trade-off.** Sinclair finds the premium highest in short-dated options and almost
+  absent beyond a year. Taleb shows theta per unit of gamma is the same at every expiry at a given
+  volatility, so a shorter expiry does not pay more per unit of risk. Hull and Natenberg: gamma
+  grows near expiry, which is why the 21-day rule closes before it.
+- **Strangles win more often, and lose more.** Sinclair: 78% against 57% for straddles, with a much
+  worse worst case ("no magic in selling strangles"). Natenberg: straddles and strangles are the
+  riskiest spreads.
+- **Delta is an approximation of probability.** It is risk-neutral, so it ignores the size of the
+  loss and, with put skew, understates how often puts finish in the money (Hull, Derman, Natenberg,
+  Taleb, Passarelli).
+- **Short runs prove little.** A 60% hit rate is "doing well", and with 16 traders one will profit
+  four quarters in a row by luck (Hull). Judge by many trades and by the worst loss.
+- **It is a crowded trade.** Hull's mishap chapter: strategies everyone follows fail together when
+  everyone must buy back at once.
+- **Gaps and exits.** Stops and closing orders fill worse in gaps, and stops cluster at recent highs
+  and lows (Taleb). Repricing the whole book at a large move says more than net Greeks (Taleb, Sinclair,
+  Natenberg).
+- **Covered calls.** They carry the premium and equity exposure (Sinclair) and cap the upside: look at
+  what you give up, not only what you collect (Taleb, Passarelli).
+
+**Would I do it now?** At a roll or close (21 days, a loss rule, a profit target), Passarelli's test
+is the plain question: if I did not hold this position, would I open it today at today's prices? If
+not, close it. The 21-day review in the app is that question with numbers.
+
 ## Sources
 
 - tastylive, [Calendar spread](https://www.tastylive.com/concepts-strategies/calendar-spread) and [Calendars in low IV](https://tastylive.com/shows/market-measures/episodes/calendars-in-low-iv-03-21-2016)
@@ -263,7 +306,8 @@ so nothing is assigned or exercised by surprise.
 - tastylive, [Broken wing butterfly](https://www.tastylive.com/concepts-strategies/broken-wing-butterfly)
 - tastylive, [Poor man's covered call explained](https://tastylive.com/news-insights/poor-mans-covered-call-explained)
 - Julia Spina, *The Unlucky Investor's Guide to Options Trading* (cited for the portfolio rules, losers and earnings size)
-- Sheldon Natenberg, *Option Volatility and Pricing*, 2nd ed. (vega across expirations; adjusting, pin and early-exercise risk)
+- Sheldon Natenberg, *Option Volatility and Pricing*, 2nd ed. (vega across expirations; adjusting, pin and early-exercise risk; VIX and realised volatility)
 - Seth Klarman, *Margin of Safety* (the price paid, cash when nothing qualifies, the criticism of stop-losses and covered-call income funds)
+- Euan Sinclair, *Volatility Trading* (2nd ed.) and *Positional Option Trading*; John Hull, *Options, Futures and Other Derivatives* and *Fundamentals of Futures and Options Markets*; Emanuel Derman and Michael Miller, *The Volatility Smile*; Nassim Taleb, *Dynamic Hedging* and *The Black Swan*; Dan Passarelli, *Trading Options Greeks* (the evidence section; see `BOOKS-REVIEW.md`)
 - Cboe, volatility indexes (VIX, VXN, RVX and others), and DoltHub's options database, for IV rank
 - tastylive, [Synthetic covered call](https://www.tastylive.com/shows/best-practices/episodes/synthetic-covered-call-09-24-2018) and [Converting a short put into a covered call](https://tastylive.com/news-insights/how-to-convert-a-short-put-into-a-covered-call)

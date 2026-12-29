@@ -528,6 +528,13 @@ which books support it and whether the app already has part of it.
 
 ## 7. What I need from you
 
+**Your answers (after the first version of this list):** build the doc-only proposals now (done);
+keep the VIX ceilings as they are; on the stock count you like Klarman's (10 to 15, best ideas
+weighted more), which needs a plan change not yet made; keep the Low risk pillar as it is.
+
+The original questions:
+
+
 1. Which section 6 proposals to build. The doc-only ones I can do now: options 1 and 9; Core 1, 6, 7
    and 8.
 2. Whether to change the VIX buying-power ceilings above VIX 30 (option 13). It is a risk-capacity

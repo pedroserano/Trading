@@ -52,6 +52,51 @@ stocks whose yield has reached the Treasury plus 4 points. Selling goes on. The 
 the price at which each top-quality stock reaches that yield. Cash-secured puts at those prices are
 proposed when the put plan is on (see CORE-PLAN.md section 6).
 
+## What the screen cannot judge: Fisher's fifteen points
+
+Philip Fisher judged a business by fifteen points, most of them qualitative and learned by asking
+customers, suppliers and competitors ("scuttlebutt"). The screen measures only a few: margins
+(points 5 and 6), dilution (13) and parts of 1 and 3. The rest are yours to answer before you press
+Place:
+
+1. Products or services with room to grow sales for years.
+2. Management determined to develop new products when current ones are exhausted.
+3. Research and development effective for the company's size.
+4. An above-average sales organisation.
+5. A worthwhile profit margin.
+6. What the company is doing to keep or improve margins.
+7. Outstanding labour and personnel relations.
+8. Outstanding executive relations.
+9. Depth of management.
+10. Good cost analysis and accounting controls.
+11. Industry-specific points that give clues to how it stands against competitors.
+12. A short- or long-range view of profits.
+13. Whether growth will need equity financing that dilutes owners.
+14. Management that talks freely when things go wrong.
+15. Management of unquestionable integrity.
+
+Fisher sold for three reasons only: a mistake, the company no longer meets the points, or a clearly
+better use of the money. He never sold for market fear, "overpriced" or "it has gone up". The app's
+sell rules are the first two in numbers (rank, leverage, yield). Seth Klarman's rule, to sell when
+price reaches value and rotate to the best bargain, is one the app deliberately does not use: it
+holds a quality stock through a rise and acts only on a broken thesis or a cap.
+
+## Risk, in this app and in the books
+
+The Low risk pillar (20% of the score) is beta, 12-month volatility and 5-year downside capture. That
+is price behaviour. Klarman says risk is permanent loss of capital, not volatility; Taleb distrusts
+standard deviation where the tails matter; Hull notes the capital asset pricing model is a poor
+predictor for single stocks. The app keeps the pillar as the blueprint wrote it (your decision), and
+relies on the hard checks above (net debt, interest cover, free cash flow history, dilution) for
+leverage and solvency, which price behaviour does not measure.
+
+The sleeves follow Taleb's barbell loosely: a safe Reserve in T-bills and a stock sleeve. Taleb would
+call a stock sleeve the "middle" he says to avoid, so it is the Reserve and the stress test, not the
+screen, that protect the account. Two cautions about the screened set: it is picked with today's
+index membership and carries survivorship (only 74 of the 1957 S&P 500 were still in the index 40
+years later), and a 40 to 50 percent fall in even an excellent single stock is "not uncommon"
+(Fisher).
+
 ## The numbers that are the app's own
 
 Reserve percentages, the 10% and 15% name caps, the 1.5-point price margin, the 2.0 and 8 hard

@@ -265,6 +265,16 @@ Schwab does not offer fractional shares, so every order is a whole number of sha
   (default 180, a setting; my default), since decay speeds up and delta falls. A roll is an
   opening trade, so it is blocked in a closing-only account; plan rolls well ahead.
 
+- **Where this comes from, and where the app differs.** Ayres and Nalebuff (*Lifecycle
+  Investing*) use two-year deep in-the-money index calls as financed stock: no margin call, loss
+  capped at the premium, a ceiling of 2:1, rebalance by selling after a move of more than 10
+  percent, never double down. Their implied financing rate is (call + strike - price) plus
+  forgone dividends plus commissions, annualised (about 4 percent on average, 1996 to 2008). They
+  also tie leverage to age and lifetime wealth and ramp it down; this app does not, and holds the
+  leverage target you set. Their backtest uses overlapping cohorts and monthly resets that LEAPS
+  do not give, and it backs index exposure, not stock picking. They list contraindications: card
+  debt, earmarked money, income that moves with markets.
+
 ### 5.5 De-risking when stress equity nears the PM floor
 
 "No forced selling" cannot be absolute: a box is a term loan that must be repaid or rolled,
