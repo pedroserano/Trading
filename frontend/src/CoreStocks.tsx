@@ -1,0 +1,201 @@
+import { useCallback, useState } from "react";
+import { getJson, postJson } from "./api";
+import { num, pct } from "./format";
+import { usePolling } from "./usePolling";
+
+interface Gate {
+  pass: boolean | null;
+  fcf_yield: number | null;
+  needed: number | null;
+}
+interface Ranked {
+  rank: number;
+  symbol: string;
+  name: string | null;
+  sector: string | null;
+  price: number | null;
+  score: number;
+  pillars: { quality: number; moat: number; risk: number; value: number };
+  metrics: Record<string, number | null>;
+  ranked_against: string;
+  gate: Gate | null;
+}
+interface Excluded {
+  symbol: string;
+  name: string | null;
+  sector: string | null;
+  reasons: string[];
+}
+interface View {
+  universe: string[];
+  result: { ranked: Ranked[]; excluded: Excluded[] } | null;
+  at: number | null;
+  treasury: { date: string; yield: number } | null;
+  running: boolean;
+  progress: { done: number; total: number };
+  error: string | null;
+}
+
+const PILLARS = [
+  ["quality", "Quality", "35%"],
+  ["moat", "Moat", "25%"],
+  ["risk", "Low risk", "20%"],
+  ["value", "Value", "20%"],
+] as const;
+
+/** The core stock lens: the Buffett screen and ranking of the universe you list. Read only. */
+export default function CoreStocks() {
+  const [view, setView] = useState<View | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [showOut, setShowOut] = useState(false);
+
+  const load = useCallback(async (current: () => boolean) => {
+    try {
+      const v = await getJson<View>("/api/core-stocks");
+      if (current()) setView(v);
+    } catch (e) {
+      if (current()) setError((e as Error).message);
+    }
+  }, []);
+  usePolling(load, 4000);
+
+  const act = async (fn: () => Promise<View>) => {
+    setError(null);
+    try {
+      setView(await fn());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const save = () =>
+    act(async () => {
+      const v = await postJson<View>("/api/core-stocks/universe", { text: text ?? "" });
+      setText(null);
+      return v;
+    });
+  const run = () => act(() => postJson<View>("/api/core-stocks/run", {}));
+
+  if (!view) return <div className="dim-text">{error ?? "Loading…"}</div>;
+  const r = view.result;
+  const when = view.at ? new Date(view.at * 1000).toLocaleString() : null;
+  return (
+    <div className="core-stocks">
+      <h2>Core stocks</h2>
+      <p className="sub">
+        The Buffett screen: stocks that pass the debt, cash flow and dilution checks are ranked 0 to 100 within their sector on
+        quality (35%), intangible moat (25%), low risk (20%) and value (20%). The top 30 then need a free cash flow yield at
+        least 1.5 points over the 10-year Treasury. The moat itself is your call. This page only reads; it buys nothing.
+      </p>
+      {error ? <div className="banner warn">{error}</div> : null}
+      {view.error ? <div className="msg warn">The ranking stopped: {view.error}</div> : null}
+      <div className="core-bar">
+        <button type="button" onClick={run} disabled={view.running || !view.universe.length}>
+          {view.running ? `Reading ${view.progress.done} of ${view.progress.total}…` : "Rank the universe"}
+        </button>
+        <span className="sub">
+          {view.treasury ? `10-year Treasury ${pct(view.treasury.yield, 2)} (${view.treasury.date})` : "10-year Treasury not read yet"}
+          {when ? ` · ranked ${when}` : ""}
+        </span>
+      </div>
+      <details open={!view.universe.length}>
+        <summary>Universe ({view.universe.length} stocks)</summary>
+        <textarea
+          rows={4}
+          aria-label="Universe symbols"
+          value={text ?? view.universe.join(" ")}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="AAPL MSFT BRK-B …  (spaces, commas or lines)"
+        />
+        <button type="button" onClick={save} disabled={text === null}>
+          Save the list
+        </button>
+        <span className="sub"> Each stock's first read takes a moment (SEC and Schwab); later runs use what is saved.</span>
+      </details>
+      {r ? (
+        <>
+          <div className="table-wrap">
+            <table className="positions core-rank">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th className="l">Stock</th>
+                  <th className="l">Sector</th>
+                  <th>Score</th>
+                  {PILLARS.map(([k, name, w]) => (
+                    <th key={k} title={`${name}: ${w} of the score`}>
+                      {name}
+                    </th>
+                  ))}
+                  <th title="Free cash flow over market value, at today's price">FCF yield</th>
+                  <th title="Top 30 only: the FCF yield must be at least the 10-year Treasury plus 1.5 points">Gate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.ranked.map((x) => (
+                  <tr key={x.symbol}>
+                    <td>{x.rank}</td>
+                    <td className="l" title={x.name ?? undefined}>
+                      <a href={`#/trade/${encodeURIComponent(x.symbol)}`}>{x.symbol}</a>
+                    </td>
+                    <td className="l" title={`Ranked against ${x.ranked_against}`}>
+                      {x.sector ?? "–"}
+                      {x.ranked_against === "all stocks" ? " *" : ""}
+                    </td>
+                    <td>
+                      <b>{num(x.score, 1)}</b>
+                    </td>
+                    {PILLARS.map(([k]) => (
+                      <td key={k}>{num(x.pillars[k], 0)}</td>
+                    ))}
+                    <td>{x.metrics.fcf_yield == null ? "–" : pct(x.metrics.fcf_yield, 1)}</td>
+                    <td
+                      className={x.gate?.pass === true ? "pos" : x.gate?.pass === false ? "neg" : ""}
+                      title={
+                        x.gate?.needed != null
+                          ? `Needs ${pct(x.gate.needed, 1)}; has ${x.gate.fcf_yield == null ? "no figure" : pct(x.gate.fcf_yield, 1)}`
+                          : undefined
+                      }
+                    >
+                      {x.gate === null ? "" : x.gate.pass === null ? "?" : x.gate.pass ? "Pass" : "Below"}
+                    </td>
+                  </tr>
+                ))}
+                {!r.ranked.length ? (
+                  <tr>
+                    <td colSpan={9} className="l dim-text">
+                      Nothing ranked yet. See why below.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          {r.ranked.some((x) => x.ranked_against === "all stocks") ? (
+            <p className="sub">* A sector with fewer than five stocks that passed is ranked against all of them.</p>
+          ) : null}
+          <button type="button" className="link" onClick={() => setShowOut(!showOut)}>
+            {showOut ? "Hide" : "Show"} the {r.excluded.length} left out, and why
+          </button>
+          {showOut ? (
+            <div className="table-wrap">
+              <table className="positions core-out">
+                <tbody>
+                  {r.excluded.map((x) => (
+                    <tr key={x.symbol}>
+                      <td className="l">{x.symbol}</td>
+                      <td className="l">{x.sector ?? "–"}</td>
+                      <td className="l">{x.reasons.join("; ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="dim-text">List the stocks to consider, then rank them.</p>
+      )}
+    </div>
+  );
+}

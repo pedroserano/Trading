@@ -1,0 +1,372 @@
+"""The core stock lens's Buffett screen and ranking (the existing core.py is the user-set
+"core shares" list the options side leaves out of its delta; this ranks what to own).
+
+Pure functions first (risk figures from prices, the composite score, the gatekeeper), then the
+service that gathers the inputs: SEC fundamentals (fundamentals.py), Schwab quotes and price
+history, Nasdaq sectors, and the 10-year Treasury yield.
+
+How a stock is ranked:
+1. Hard exclusions (fundamentals.exclusions): debt, interest cover, free cash flow history,
+   dilution. A stock that fails, or lacks the figures to be checked, is listed with its reasons
+   and not ranked.
+2. Four pillars, each the average of its metrics' percentile ranks within the stock's sector
+   (0 to 100, so a sector is never crowded out): Quality 35%, Intangible moat 25%, Low risk
+   20%, Valuation 20%. A sector with fewer than MIN_SECTOR passing stocks is ranked against all
+   of them instead, and says so.
+3. The top GATE_TOP by composite then face the gatekeeper: free cash flow yield at least the
+   10-year Treasury yield plus 1.5 points. The moat judgement is yours and is not scored.
+
+Financial companies and utilities need other measures (capital ratios, regulated returns), so
+they are listed as not scored rather than judged by figures that do not fit them.
+"""
+
+import asyncio
+import logging
+import math
+import statistics
+import time
+from datetime import date
+
+from . import fundamentals as fm
+
+log = logging.getLogger(__name__)
+
+UNIVERSE_KEY = "buffett_universe"
+SCORES_KEY = "buffett_scores"
+WEIGHTS = {"quality": 0.35, "moat": 0.25, "risk": 0.20, "value": 0.20}
+PILLAR_NAMES = {
+    "quality": "Quality",
+    "moat": "Intangible moat",
+    "risk": "Low risk",
+    "value": "Valuation",
+}
+MIN_SECTOR = 5
+GATE_TOP = 30
+GATE_SPREAD = 0.015
+NOT_SCORED_SECTORS = {"Finance", "Utilities"}
+BENCH = "SPY"
+HISTORY_DAYS = 1850  # five years and a margin
+
+
+# --- risk figures from prices -------------------------------------------------------------
+
+
+def _month_ends(closes: list[tuple[date, float]]) -> dict[tuple[int, int], float]:
+    out: dict[tuple[int, int], float] = {}
+    for d, c in sorted(closes):
+        if c and c > 0:
+            out[(d.year, d.month)] = c  # the last close of each month wins
+    return out
+
+
+def _monthly_returns(closes) -> dict[tuple[int, int], float]:
+    ends = _month_ends(closes)
+    keys = sorted(ends)
+    return {b: ends[b] / ends[a] - 1 for a, b in zip(keys, keys[1:], strict=False)}
+
+
+def risk_figures(stock: list, bench: list) -> dict:
+    """Beta over the last 36 months and downside capture over the last 60 (both from monthly
+    returns against the benchmark), and the last year's realised volatility (daily, annualised).
+    None for a figure without enough history."""
+    out = {"beta": None, "vol": None, "down_capture": None}
+    s, b = _monthly_returns(stock), _monthly_returns(bench)
+    months = sorted(set(s) & set(b))
+    if len(months) >= 24:
+        last = months[-36:]
+        xs, ys = [b[m] for m in last], [s[m] for m in last]
+        mx = statistics.fmean(xs)
+        var = sum((x - mx) ** 2 for x in xs)
+        if var > 0:
+            my = statistics.fmean(ys)
+            out["beta"] = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / var
+    if len(months) >= 24:
+        down = [m for m in months[-60:] if b[m] < 0]
+        if len(down) >= 6:
+            bm = statistics.fmean(b[m] for m in down)
+            if bm < 0:
+                out["down_capture"] = statistics.fmean(s[m] for m in down) / bm
+    values = [c for _, c in sorted(stock) if c and c > 0][-253:]
+    if len(values) >= 120:
+        rets = [math.log(y / x) for x, y in zip(values, values[1:], strict=False)]
+        out["vol"] = statistics.stdev(rets) * math.sqrt(252)
+    return out
+
+
+# --- the score ------------------------------------------------------------------------------
+
+# (metric key, higher is better)
+METRICS = {
+    "quality": [
+        ("roic", True),
+        ("gp_assets", True),
+        ("accruals", False),
+        ("margin_stability", True),
+    ],
+    "moat": [("rd_rev", True), ("brand", True), ("asset_light", True)],
+    "risk": [("beta", False), ("vol", False), ("down_capture", False)],
+    "value": [("adj_fcf_yield", True), ("ebit_ev", True)],
+}
+METRIC_NAMES = {
+    "roic": "5-year ROIC",
+    "gp_assets": "Gross profit / assets",
+    "accruals": "Accruals",
+    "margin_stability": "Gross margin stability",
+    "rd_rev": "R&D / revenue",
+    "brand": "SG&A / revenue (gross margin over 40%)",
+    "asset_light": "Revenue / net PP&E",
+    "beta": "36-month beta",
+    "vol": "12-month volatility",
+    "down_capture": "5-year downside capture",
+    "adj_fcf_yield": "FCF + R&D yield",
+    "ebit_ev": "EBIT / enterprise value",
+}
+
+
+def metric_values(f: dict, price: float | None, risk: dict) -> dict:
+    """Every metric for one company (None where the figures are missing)."""
+    gm = fm.gross_margin(f)
+    sga = fm.ratio_to_revenue(f, "sga_expense")
+    val = fm.valuation(f, price)
+    return {
+        "roic": fm.roic_average(f),
+        "gp_assets": fm.gross_profit_to_assets(f),
+        "accruals": fm.accruals_ratio(f),
+        "margin_stability": fm.gross_margin_stability(f),
+        "rd_rev": fm.ratio_to_revenue(f, "rd_expense") or 0.0,
+        # The brand and customer-acquisition moat counts only on a gross margin over 40%.
+        "brand": (sga if sga is not None and gm is not None and gm > 0.40 else 0.0),
+        "asset_light": fm.asset_light(f),
+        "beta": risk.get("beta"),
+        "vol": risk.get("vol"),
+        "down_capture": risk.get("down_capture"),
+        "adj_fcf_yield": val["adj_fcf_yield"],
+        "ebit_ev": val["ebit_ev"],
+        "fcf_yield": val["fcf_yield"],
+    }
+
+
+def _percentiles(values: list[float | None], higher_better: bool) -> list[float | None]:
+    """Each value's percentile (0 to 100) among the known ones; ties share their average."""
+    known = [(v, i) for i, v in enumerate(values) if v is not None and math.isfinite(v)]
+    out: list[float | None] = [None] * len(values)
+    n = len(known)
+    if not n:
+        return out
+    known.sort(key=lambda t: t[0], reverse=not higher_better)  # worst first
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and known[j + 1][0] == known[i][0]:
+            j += 1
+        pct = 100 * ((i + j) / 2 + 0.5) / n
+        for k in range(i, j + 1):
+            out[known[k][1]] = pct
+        i = j + 1
+    return out
+
+
+def rank(rows: list[dict], treasury: float | None) -> dict:
+    """The ranking. rows: {symbol, name, sector, facts (reduced fundamentals or None), price,
+    risk}. Returns {"ranked": [...], "excluded": [...]}: each ranked stock has its composite,
+    pillars, metric values, the gatekeeper result and its place; each excluded one its reasons."""
+    ranked: list[dict] = []
+    excluded: list[dict] = []
+    pool: list[dict] = []
+    for r in rows:
+        base = {"symbol": r["symbol"], "name": r.get("name"), "sector": r.get("sector")}
+        if r.get("sector") in NOT_SCORED_SECTORS:
+            excluded.append(
+                {
+                    **base,
+                    "reasons": [
+                        f"{r['sector']}: judged on capital ratios or regulated returns, "
+                        "not the figures used here"
+                    ],
+                }
+            )
+            continue
+        f = r.get("facts")
+        if not f or not f.get("items"):
+            excluded.append(
+                {**base, "reasons": [r.get("note") or "No SEC filings found for this symbol"]}
+            )
+            continue
+        why = fm.exclusions(f)
+        if why:
+            excluded.append({**base, "reasons": why})
+            continue
+        m = metric_values(f, r.get("price"), r.get("risk") or {})
+        pool.append({**base, "price": r.get("price"), "metrics": m})
+    by_sector: dict[str, list[dict]] = {}
+    for p in pool:
+        by_sector.setdefault(p["sector"] or "Unknown", []).append(p)
+    for sector, members in by_sector.items():
+        wide = len(members) < MIN_SECTOR
+        group = pool if wide else members
+        pcts: dict[str, dict[str, float | None]] = {}
+        for metrics in METRICS.values():
+            for key, hi in metrics:
+                col = _percentiles([g["metrics"].get(key) for g in group], hi)
+                for g, v in zip(group, col, strict=True):
+                    pcts.setdefault(g["symbol"], {})[key] = v
+        for p in members:
+            pillars: dict[str, float | None] = {}
+            for pillar, metrics in METRICS.items():
+                got = [pcts[p["symbol"]][k] for k, _ in metrics if pcts[p["symbol"]][k] is not None]
+                # A pillar needs more than half its metrics, or the stock is not rated.
+                pillars[pillar] = statistics.fmean(got) if len(got) * 2 > len(metrics) else None
+            if any(v is None for v in pillars.values()):
+                missing = [PILLAR_NAMES[k] for k, v in pillars.items() if v is None]
+                excluded.append(
+                    {
+                        "symbol": p["symbol"],
+                        "name": p["name"],
+                        "sector": p["sector"],
+                        "reasons": [f"Not enough data to rate: {', '.join(missing)}"],
+                    }
+                )
+                continue
+            composite = sum(WEIGHTS[k] * pillars[k] for k in WEIGHTS)
+            ranked.append(
+                {
+                    "symbol": p["symbol"],
+                    "name": p["name"],
+                    "sector": p["sector"],
+                    "price": p["price"],
+                    "score": round(composite, 1),
+                    "pillars": {k: round(v, 1) for k, v in pillars.items()},
+                    "metrics": {k: p["metrics"].get(k) for k in p["metrics"]},
+                    "ranked_against": "all stocks" if wide else sector,
+                }
+            )
+    ranked.sort(key=lambda x: (-x["score"], x["symbol"]))
+    need = None if treasury is None else treasury + GATE_SPREAD
+    for i, x in enumerate(ranked, 1):
+        x["rank"] = i
+        y = x["metrics"].get("fcf_yield")
+        if i > GATE_TOP:
+            x["gate"] = None
+        elif need is None or y is None:
+            x["gate"] = {"pass": None, "fcf_yield": y, "needed": need}
+        else:
+            x["gate"] = {"pass": y >= need, "fcf_yield": y, "needed": need}
+    excluded.sort(key=lambda x: x["symbol"])
+    return {"ranked": ranked, "excluded": excluded}
+
+
+def clean(obj):
+    """JSON-safe: infinities and NaN become None."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: clean(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [clean(v) for v in obj]
+    return obj
+
+
+# --- the service ----------------------------------------------------------------------------
+
+
+def parse_symbols(text: str) -> list[str]:
+    """Symbols from free text (spaces, commas, lines), upper-cased, in order, once each."""
+    out: list[str] = []
+    for tok in (text or "").replace(",", " ").split():
+        sym = tok.strip().upper()
+        if sym and sym not in out and len(sym) <= 10:
+            out.append(sym)
+    return out
+
+
+class CoreRanker:
+    """Reads the universe's inputs and keeps the latest ranking."""
+
+    SEC_PAUSE_S = 0.15  # SEC allows ten requests a second; stay well under
+
+    def __init__(self, store, source, fundamentals, earnings=None, clock=time.time):
+        self.store = store
+        self.source = source
+        self.fund = fundamentals
+        self.earnings = earnings
+        self.clock = clock
+        self.progress = {"done": 0, "total": 0}
+        self.error: str | None = None
+        self.task: asyncio.Task | None = None
+
+    async def universe(self) -> list[str]:
+        return list(await self.store.get_setting(UNIVERSE_KEY) or [])
+
+    async def set_universe(self, symbols: list[str]) -> list[str]:
+        await self.store.set_setting(UNIVERSE_KEY, symbols)
+        return symbols
+
+    async def view(self) -> dict:
+        saved = await self.store.get_setting(SCORES_KEY) or {}
+        running = self.task is not None and not self.task.done()
+        return {
+            "universe": await self.universe(),
+            "result": saved.get("result"),
+            "at": saved.get("at"),
+            "treasury": saved.get("treasury"),
+            "running": running,
+            "progress": self.progress,
+            "error": None if running else self.error,
+        }
+
+    def start(self) -> None:
+        if self.task is not None and not self.task.done():
+            return
+        self.error = None
+        self.progress = {"done": 0, "total": 0}
+
+        async def go():
+            try:
+                await self.run()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.exception("Core ranking failed")
+                self.error = f"{type(e).__name__}: {e}"[:300]
+
+        self.task = asyncio.create_task(go())
+
+    async def run(self) -> dict:
+        symbols = await self.universe()
+        self.progress = {"done": 0, "total": len(symbols)}
+        treasury = await self.fund.treasury_10y()
+        quotes = await self.source.quotes(symbols) if symbols else {}
+        bench = await self.source.daily_closes(BENCH, HISTORY_DAYS)
+        sectors = getattr(self.earnings, "sectors", None) or {}
+        rows = []
+        for i, sym in enumerate(symbols):
+            self.progress = {"done": i, "total": len(symbols)}
+            note = None
+            try:
+                facts = await self.fund.facts(sym)
+            except Exception as e:  # one symbol's failure never stops the rest
+                facts, note = None, f"SEC read failed: {type(e).__name__}: {e}"
+            await asyncio.sleep(self.SEC_PAUSE_S)
+            price = (((quotes.get(sym) or {}).get("quote")) or {}).get("lastPrice")
+            risk: dict = {}
+            if facts:
+                try:
+                    risk = risk_figures(await self.source.daily_closes(sym, HISTORY_DAYS), bench)
+                except Exception as e:
+                    log.warning("Core: price history for %s failed: %s", sym, e)
+            row = {
+                "symbol": sym,
+                "name": (facts or {}).get("name"),
+                "sector": sectors.get(sym),
+                "facts": facts,
+                "price": price,
+                "risk": risk,
+                "note": note,
+            }
+            rows.append(row)
+        result = clean(rank(rows, (treasury or {}).get("yield")))
+        self.progress = {"done": len(symbols), "total": len(symbols)}
+        await self.store.set_setting(
+            SCORES_KEY, {"result": result, "at": self.clock(), "treasury": treasury}
+        )
+        return result

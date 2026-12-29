@@ -160,6 +160,20 @@ def parse_screener(payload: dict) -> dict:
     return out
 
 
+def parse_sectors(payload: dict) -> dict:
+    """Nasdaq's screener: {SYMBOL: sector} (Technology, Health Care, Finance, ...), the broad
+    grouping the core stock lens ranks within."""
+    out = {}
+    for r in ((payload or {}).get("data") or {}).get("rows") or []:
+        sym = (r.get("symbol") or "").strip().upper()
+        sector = (r.get("sector") or "").strip()
+        if sym and sector:
+            out[sym] = sector
+            if "/" in sym:
+                out[sym.replace("/", ".")] = sector
+    return out
+
+
 def weekdays(start: date, end: date) -> list[date]:
     out, d = [], start
     while d <= end:
@@ -197,6 +211,7 @@ class EarningsService:
         self.manual: dict = {}
         self.funds: set[str] = set()
         self.industries: dict[str, str] = {}  # stock -> Nasdaq industry, for the Portfolio screen
+        self.sectors: dict[str, str] = {}  # stock -> Nasdaq sector, for the core stock lens
         self.industries_at: float = 0.0
         self.past: dict[str, str] = {}  # stock -> its last report date, once past
         self.stocks: set[str] = set()  # the stocks covered on the last refresh
@@ -215,6 +230,7 @@ class EarningsService:
         saved = await self.store.get_setting(CACHE_KEY) or {}
         self.funds = set(saved.get("funds", []))
         self.industries = saved.get("industries", {})
+        self.sectors = saved.get("sectors", {})
         self.industries_at = saved.get("industries_at", 0.0)
         self.past = saved.get("past", {})
         self.nasdaq = saved.get("nasdaq", {})
@@ -380,6 +396,7 @@ class EarningsService:
                 "nasdaq_done": sorted(self.nasdaq_done),
                 "funds": sorted(self.funds),
                 "industries": self.industries,
+                "sectors": self.sectors,
                 "industries_at": self.industries_at,
                 "past": self.past,
                 "refreshed_at": self.refreshed_at,
@@ -505,5 +522,7 @@ class EarningsService:
             headers=NASDAQ_HEADERS,
         )
         r.raise_for_status()
-        self.industries.update(parse_screener(r.json()))
+        payload = r.json()
+        self.industries.update(parse_screener(payload))
+        self.sectors.update(parse_sectors(payload))
         self.industries_at = time.time()

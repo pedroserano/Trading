@@ -42,6 +42,7 @@ from . import (
     targets,
 )
 from . import automation as auto_mod
+from . import buffett as buffett_mod
 from . import cash as cash_mod
 from . import chain as chain_mod
 from . import chains as chains_mod
@@ -77,6 +78,7 @@ from .datasource import SPANS, SchwabDataSource
 from .earnings import EarningsService
 from .extremes import PriceHistory
 from .extremes import compute as compute_extreme
+from .fundamentals import Fundamentals
 from .history_service import PriceHistoryService, export_rows, export_xlsx
 from .ivref import IvReference
 from .jobs import DailyJobs
@@ -225,6 +227,15 @@ class EarningsSetIn(BaseModel):
     symbol: str
     date: str | None = Field(None, max_length=10)  # YYYY-MM-DD; none removes your date
     time: str | None = Field(None, max_length=3)  # bmo, amc, or none
+
+
+class UniverseIn(BaseModel):
+    text: str = Field(max_length=20000)
+
+
+class CikIn(BaseModel):
+    symbol: str = Field(max_length=10)
+    cik: int
 
 
 class PauseIn(BaseModel):
@@ -2634,6 +2645,30 @@ def create_app(
         correlations=correlations,
     )
     app.state.scanner = scanner
+
+    # The core stock lens: the Buffett screen and ranking of a universe you list.
+    fundamentals = Fundamentals(store)
+    ranker = buffett_mod.CoreRanker(store, source, fundamentals, earnings)
+    app.state.ranker = ranker
+
+    @app.get("/api/core-stocks", dependencies=[Depends(require_login)])
+    async def api_core_stocks():
+        return await ranker.view()
+
+    @app.post("/api/core-stocks/universe", dependencies=[Depends(require_login)])
+    async def api_core_stocks_universe(body: UniverseIn):
+        await ranker.set_universe(buffett_mod.parse_symbols(body.text))
+        return await ranker.view()
+
+    @app.post("/api/core-stocks/run", dependencies=[Depends(require_login)])
+    async def api_core_stocks_run():
+        ranker.start()
+        return await ranker.view()
+
+    @app.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
+    async def api_core_stocks_cik(body: CikIn):
+        await fundamentals.set_cik(body.symbol, body.cik)
+        return await ranker.view()
 
     @app.get("/api/scanner", dependencies=[Depends(require_login)])
     async def api_scanner(account: Acct = "sim"):

@@ -29,6 +29,7 @@ import { useSnapshot, type Link } from "./useSnapshot";
 
 // Screens other than the landing one load when first opened.
 const Activity = lazy(() => import("./Activity"));
+const CoreStocks = lazy(() => import("./CoreStocks"));
 const Dashboard = lazy(() => import("./Dashboard"));
 const Settings = lazy(() => import("./Settings"));
 const Trade = lazy(() => import("./Trade"));
@@ -38,6 +39,7 @@ type Route =
   /** Positions; risk: the Portfolio figures (allocation, Greeks, theta and vega ladder) instead. */
   | { page: "positions"; risk: boolean }
   | { page: "watchlist" }
+  | { page: "core" }
   /** History: orders and trades (once Activity), or stats (once Dashboard). */
   | { page: "history"; tab: "orders" | "stats" | "worked" }
   | { page: "settings"; section: string | null }
@@ -52,6 +54,7 @@ function parseRoute(hash: string): Route {
   ) {
     return { page: "watchlist" };
   }
+  if (parts[0] === "core") return { page: "core" };
   // Portfolio, Activity and Dashboard were pages of their own; old links still land.
   if (parts[0] === "risk" || parts[0] === "portfolio")
     return { page: "positions", risk: true };
@@ -209,6 +212,7 @@ export default function App() {
                   <Banner s={snapshot} />
                   <Suspense fallback={<div className="dim-text">Loading…</div>}>
                   {route.page === "watchlist" ? <Watchlist /> : null}
+                  {route.page === "core" ? <CoreStocks /> : null}
                   {route.page === "history" ? (
                     <>
                       <div className="toolbar">
@@ -488,6 +492,12 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M20.5 15A9 9 0 1 1 9 3.5" />
     </>
   ),
+  core: (
+    <>
+      <path d="M12 3l8 4v5c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V7z" />
+      <path d="M9 12l2 2 4-4" />
+    </>
+  ),
   watchlist: (
     <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
   ),
@@ -526,6 +536,7 @@ function Nav({ route }: { route: Route }) {
     <nav className="tabs">
       {tab("positions", "#/", "Positions")}
       {tab("watchlist", "#/watchlist", "Watchlist")}
+      {tab("core", "#/core", "Core")}
       {tab(
         "trade",
         route.page === "trade" ? `#/trade/${route.symbol}` : "#/trade/SPY",

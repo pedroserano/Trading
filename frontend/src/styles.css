@@ -1041,3 +1041,6 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 
 .lots { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
 .lots input { width: 4.5em; text-align: center; }
+.core-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.core-stocks details { margin: 10px 0; }
+.core-stocks textarea { display: block; width: 100%; margin: 8px 0; }
