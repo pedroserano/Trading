@@ -1038,3 +1038,6 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 
 .ticket-chart { margin: 10px 0; }
 .ticket-chart .chart-box { height: 220px; }
+
+.lots { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.lots input { width: 4.5em; text-align: center; }

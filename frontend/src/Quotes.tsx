@@ -46,18 +46,31 @@ export function QuoteMoment() {
   useEffect(() => {
     if (m?.show) markSeen();
   }, [m?.show]);
-  if (closed || !m?.show || !m.quote) return null;
+  // Another quote, right here: picked at random from the list, never the one on show.
+  const [shown, setShown] = useState<Quote | null>(null);
+  const another = async () => {
+    try {
+      const all = (await getJson<QuoteList>("/api/quotes")).quotes;
+      const now = shown ?? m?.quote ?? null;
+      const rest = all.filter((q) => q.id !== now?.id);
+      if (rest.length) setShown(rest[Math.floor(Math.random() * rest.length)]);
+    } catch {
+      /* try again with another click */
+    }
+  };
+  const quote = shown ?? m?.quote ?? null;
+  if (closed || !m?.show || !quote) return null;
   return (
     <aside className="quote-moment" role="status" aria-label="A trading quote">
       <div className="quote-why">{m.reason}</div>
-      <blockquote>“{m.quote.quote}”</blockquote>
+      <blockquote>“{quote.quote}”</blockquote>
       <div className="quote-by">
-        {m.quote.author} · <span className="dim-text">{m.quote.category}</span>
+        {quote.author} · <span className="dim-text">{quote.category}</span>
       </div>
       <div className="quote-actions">
-        <a href="#/settings/quotes" onClick={() => setClosed(true)}>
-          More quotes
-        </a>
+        <button type="button" className="small" onClick={another}>
+          Another quote
+        </button>
         <button type="button" className="small" onClick={() => setClosed(true)}>
           Close
         </button>

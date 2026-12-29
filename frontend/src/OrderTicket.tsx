@@ -192,6 +192,19 @@ export default function OrderTicket({
 }) {
   const [legs, setLegs] = useState<OrderLeg[]>(spec.legs);
   const [limit, setLimit] = useState<number | null>(spec.limit ?? null);
+  // Lots: a new trade's legs scaled together (the order as given is its first lot size).
+  const lotBase = useMemo(() => {
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    return spec.legs.reduce((g, l) => gcd(g, Math.abs(l.quantity)), 0) || 1;
+  }, [spec.legs]);
+  const [lots, setLots] = useState(lotBase);
+  const lotsEditable =
+    spec.intent === "open" && !spec.roll && spec.replaces === undefined && spec.legs.every((l) => l.effect === "open");
+  const setLotCount = (n: number) => {
+    const v = Math.max(1, Math.min(999, Math.round(n) || 1));
+    setLots(v);
+    setLegs(spec.legs.map((l) => ({ ...l, quantity: (l.quantity / lotBase) * v })));
+  };
   const [duration, setDuration] = useState<"DAY" | "GTC" | "GTC_EXT">(spec.duration ?? "DAY");
   // Shares only: good till cancelled with the extended sessions too (Schwab's EXTO).
   const sharesOnly = legs.length > 0 && legs.every((l) => !/\d{6}[CP]\d{8}$/.test(l.symbol.replace(/\s+/g, "")));
@@ -641,6 +654,22 @@ export default function OrderTicket({
                     <span className="sub"> after roll</span>
                   </span>
                 ) : null}
+              </div>
+            ) : null}
+
+            {lotsEditable ? (
+              <div className="lots" title="Every leg is scaled together, so the trade keeps its shape">
+                <label htmlFor="lots">Lots</label>
+                <button type="button" aria-label="One lot fewer" onClick={() => setLotCount(lots - 1)}>−</button>
+                <input
+                  id="lots"
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={lots}
+                  onChange={(e) => setLotCount(Number(e.target.value))}
+                />
+                <button type="button" aria-label="One lot more" onClick={() => setLotCount(lots + 1)}>+</button>
               </div>
             ) : null}
 

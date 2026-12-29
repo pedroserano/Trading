@@ -225,6 +225,61 @@ const BUILDERS: Builder[] = [
       ];
     },
   },
+  {
+    name: "Reverse jade lizard",
+    dir: "bear",
+    title: "Sells a call and a put spread below it: no downside risk when the credit covers the put spread's width",
+    build: (rows, exp, p) => {
+      const sc = byDelta(rows, "call", p.vertical);
+      const sp = byDelta(rows, "put", p.condor);
+      const lp = sp && wing(rows, sp, "put", p.width);
+      if (!sc || !sp || !lp) return null;
+      return [
+        legFrom(lp.put!, lp, "put", exp, 1),
+        legFrom(sp.put!, sp, "put", exp, -1),
+        legFrom(sc.call!, sc, "call", exp, -1),
+      ];
+    },
+  },
+  {
+    name: "Big lizard",
+    dir: "bull",
+    title: "A short straddle with a long call above it: no upside risk",
+    build: (rows, exp, p, spot) => {
+      const atm = rows.reduce((a, b) => (Math.abs(b.strike - spot) < Math.abs(a.strike - spot) ? b : a));
+      const lc = wing(rows, atm, "call", p.width);
+      if (!atm.put || !atm.call || !lc) return null;
+      return [legFrom(atm.put, atm, "put", exp, -1), legFrom(atm.call, atm, "call", exp, -1), legFrom(lc.call!, lc, "call", exp, 1)];
+    },
+  },
+  {
+    name: "Reverse big lizard",
+    dir: "bear",
+    title: "A short straddle with a long put below it: no downside risk",
+    build: (rows, exp, p, spot) => {
+      const atm = rows.reduce((a, b) => (Math.abs(b.strike - spot) < Math.abs(a.strike - spot) ? b : a));
+      const lp = wing(rows, atm, "put", p.width);
+      if (!atm.put || !atm.call || !lp) return null;
+      return [legFrom(lp.put!, lp, "put", exp, 1), legFrom(atm.put, atm, "put", exp, -1), legFrom(atm.call, atm, "call", exp, -1)];
+    },
+  },
+  {
+    name: "Iron butterfly",
+    dir: "neutral",
+    title: "A short straddle with a long put and call a width away on each side",
+    build: (rows, exp, p, spot) => {
+      const atm = rows.reduce((a, b) => (Math.abs(b.strike - spot) < Math.abs(a.strike - spot) ? b : a));
+      const lp = wing(rows, atm, "put", p.width);
+      const lc = wing(rows, atm, "call", p.width);
+      if (!atm.put || !atm.call || !lp || !lc) return null;
+      return [
+        legFrom(lp.put!, lp, "put", exp, 1),
+        legFrom(atm.put, atm, "put", exp, -1),
+        legFrom(atm.call, atm, "call", exp, -1),
+        legFrom(lc.call!, lc, "call", exp, 1),
+      ];
+    },
+  },
 ];
 
 const DIR_ARROW = { bull: "↑", bear: "↓", neutral: "↔" } as const;
@@ -249,6 +304,7 @@ export default function Trade({ symbol, cover = NO_COVER }: { symbol: string; co
   // Shares already held that a covered call (positive) or covered put (negative, short
   // shares) is written against: in the payoff, not the order.
   const [covered, setCovered] = useState(0);
+  const [tradeLots, setTradeLots] = useState(1);
   // Whether that cover is a ZEBRA (counted as shares in the payoff).
   const [coveredByZebra, setCoveredByZebra] = useState(false);
   const coveredNow = legs.length ? covered : 0;
@@ -401,6 +457,29 @@ export default function Trade({ symbol, cover = NO_COVER }: { symbol: string; co
   }, [chain, spot]);
   const inBuild = new Map(legs.map((l) => [l.symbol, l.quantity]));
 
+  const buildTrade = (b: Builder) => {
+    if (!chain || !exp || spot === null) return;
+    const pc = b.name === "Covered put" ? "P" : "C";
+    const isCovered = b.name === "Covered call" || b.name === "Covered put";
+    const free = coverFor(cover[pc], exp);
+    const built = b.build(chain.rows, exp, params, spot, free.total);
+    if (built) {
+      // Lots multiply every leg; a covered trade is sized by the shares held, not by lots.
+      const sized = isCovered ? built : built.map((l) => ({ ...l, quantity: l.quantity * tradeLots }));
+      setLegs(sized);
+      const n = isCovered ? Math.abs(built[0].quantity) * 100 : 0;
+      setCovered(pc === "P" ? -n : n);
+      setCoveredByZebra(n > cover[pc].shares);
+      setAnaError(null);
+    } else if (isCovered) {
+      setAnaError(
+        pc === "C"
+          ? `A covered call needs 100 shares of ${symbol}, or a call ZEBRA expiring on or after this date, per contract; free now: ${free.total}.`
+          : `A covered put needs a put ZEBRA on ${symbol} expiring on or after this date (or 100 shares short) per contract; free now: ${free.total}.`,
+      );
+    } else setAnaError(`Not enough strikes in this chain for a ${b.name.toLowerCase()}.`);
+  };
+
   const go = (e: React.FormEvent) => {
     e.preventDefault();
     const s = input.trim().toUpperCase();
@@ -542,39 +621,37 @@ export default function Trade({ symbol, cover = NO_COVER }: { symbol: string; co
 
         <div className="builder">
           <div className="quick">
-            {BUILDERS.map((b) => (
-              <button
-                key={b.name}
-                type="button"
-                title={b.title}
-                disabled={!chain || !exp || spot === null}
-                onClick={() => {
-                  if (!chain || !exp || spot === null) return;
-                  const pc = b.name === "Covered put" ? "P" : "C";
-                  const isCovered = b.name === "Covered call" || b.name === "Covered put";
-                  const free = coverFor(cover[pc], exp);
-                  const built = b.build(chain.rows, exp, params, spot, free.total);
-                  if (built) {
-                    setLegs(built);
-                    const n = isCovered ? Math.abs(built[0].quantity) * 100 : 0;
-                    setCovered(pc === "P" ? -n : n);
-                    setCoveredByZebra(n > cover[pc].shares);
-                    setAnaError(null);
-                  } else if (isCovered) {
-                    setAnaError(
-                      pc === "C"
-                        ? `A covered call needs 100 shares of ${symbol}, or a call ZEBRA expiring on or after this date, per contract; free now: ${free.total}.`
-                        : `A covered put needs a put ZEBRA on ${symbol} expiring on or after this date (or 100 shares short) per contract; free now: ${free.total}.`,
-                    );
-                  } else setAnaError(`Not enough strikes in this chain for a ${b.name.toLowerCase()}.`);
-                }}
-              >
-                {b.name}
-                <span className={`dir ${b.dir}`} aria-label={DIR_LABEL[b.dir]} title={DIR_LABEL[b.dir]}>
-                  {DIR_ARROW[b.dir]}
-                </span>
-              </button>
-            ))}
+            <label className="lots">
+              Lots
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={tradeLots}
+                aria-label="Lots to build"
+                onChange={(e) => setTradeLots(Math.max(1, Math.min(999, Math.round(Number(e.target.value)) || 1)))}
+              />
+            </label>
+            <select
+              aria-label="Build a trade"
+              value=""
+              disabled={!chain || !exp || spot === null}
+              onChange={(e) => {
+                const b = BUILDERS.find((x) => x.name === e.target.value);
+                if (b) buildTrade(b);
+              }}
+            >
+              <option value="">Build a trade…</option>
+              {(["neutral", "bull", "bear"] as const).map((d) => (
+                <optgroup key={d} label={`${DIR_LABEL[d]} ${DIR_ARROW[d]}`}>
+                  {BUILDERS.filter((b) => b.dir === d).map((b) => (
+                    <option key={b.name} value={b.name} title={b.title}>
+                      {b.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </div>
           <div className="params">
             <label>
