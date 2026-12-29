@@ -42,6 +42,7 @@ DEFAULTS = {
     "index_symbol": "VOO",
     "index_share": 1.0,  # share of Core's stock target the fund takes when on
     "index_fallback": True,  # a small account that cannot fund 10 names uses the fund
+    "index_rotate": False,  # propose selling fund shares to fund stock buys (off by default)
     "box_enabled": False,  # portfolio margin only; stays off until a requirement is measured
     "box_requirement": None,  # buying power a box takes, dollars, once measured (phase 0)
 }
@@ -173,7 +174,7 @@ def validate(form: dict, margin_type: str) -> dict:
             if not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):
                 raise ValueError(f"{label}: a ticker such as VOO")
             out[key] = sym
-    for key in ("enabled", "box_enabled", "index_enabled", "index_fallback"):
+    for key in ("enabled", "box_enabled", "index_enabled", "index_fallback", "index_rotate"):
         if key in form:
             out[key] = bool(form[key])
     if "box_requirement" in form:

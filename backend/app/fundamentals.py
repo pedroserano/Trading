@@ -34,7 +34,7 @@ TREASURY_URL = (
 )
 # The number is the version of the reduction below: raised when its rules change, so saved
 # companies are read again.
-CACHE_PREFIX = "fund2:"
+CACHE_PREFIX = "fund3:"
 TICKERS_KEY = "fund_tickers"
 CIK_OVERRIDE_KEY = "fund_cik"
 TREASURY_KEY = "fund_treasury"
@@ -208,36 +208,79 @@ def _reduce_tags(facts: dict, names: list[str], kind: str):
     return merged, dates, mixed
 
 
+def _ratios(by_filing: dict[str, dict[str, float]], filed_of: dict[str, str]) -> dict[str, float]:
+    """Year-over-year ratios inside each filing; the latest filing wins a year."""
+    best: dict[str, tuple[str, float]] = {}  # fiscal year -> (filed, ratio)
+    for acc, ends in by_filing.items():
+        for end, val in ends.items():
+            prior = [e for e in ends if 350 <= (_day(end) - _day(e)).days <= 380 and ends[e] > 0]
+            if not prior:
+                continue
+            year = str(_fy_year(end))
+            if year not in best or filed_of[acc] >= best[year][0]:
+                best[year] = (filed_of[acc], val / ends[prior[0]])
+    return {y: v[1] for y, v in best.items()}
+
+
+def _annual_rows(rows: list[dict], unit_ok=lambda v: v > 0):
+    """(accn, end, value, filed) for fiscal-year duration rows of 10-Ks."""
+    for r in rows:
+        if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
+            continue
+        start, end, val, acc = r.get("start"), r.get("end"), r.get("val"), r.get("accn")
+        if not (start and end and acc) or val is None or not unit_ok(val):
+            continue
+        if not 340 <= (_day(end) - _day(start)).days <= 380:
+            continue
+        yield acc, end, float(val), r.get("filed") or ""
+
+
 def share_changes(facts: dict, names: list[str]) -> dict[str, float]:
     """Year-over-year change in the share count (this year over last: 1.02 is 2% more shares),
     each taken inside ONE filing, which states its years on one footing. Comparing years from
     different filings misreads every stock split (and a change of units) as dilution."""
-    best: dict[str, tuple[str, float]] = {}  # fiscal year -> (filed, ratio)
+    best: dict[str, tuple[str, float]] = {}
     for name in names:
         rows = ((facts.get(name) or {}).get("units") or {}).get("shares") or []
         by_filing: dict[str, dict[str, float]] = {}
         filed_of: dict[str, str] = {}
-        for r in rows:
-            if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
-                continue
-            start, end, val, acc = r.get("start"), r.get("end"), r.get("val"), r.get("accn")
-            if not (start and end and acc) or val is None or val <= 0:
-                continue
-            if not 340 <= (_day(end) - _day(start)).days <= 380:
-                continue
-            by_filing.setdefault(acc, {})[end] = float(val)
-            filed_of[acc] = r.get("filed") or ""
-        for acc, ends in by_filing.items():
-            for end, val in ends.items():
-                prior = [
-                    e for e in ends if 350 <= (_day(end) - _day(e)).days <= 380 and ends[e] > 0
-                ]
-                if not prior:
-                    continue
-                year = str(_fy_year(end))
-                if year not in best or filed_of[acc] >= best[year][0]:
-                    best[year] = (filed_of[acc], val / ends[prior[0]])
+        for acc, end, val, filed in _annual_rows(rows):
+            by_filing.setdefault(acc, {})[end] = val
+            filed_of[acc] = filed
+        for y, ratio in _ratios(by_filing, filed_of).items():
+            best.setdefault(y, ("", ratio))
     return {y: v[1] for y, v in best.items()}
+
+
+def implied_shares(facts: dict) -> tuple[dict[str, float], dict[str, str], dict[str, float]]:
+    """For a company that tags no share count: shares as net income over diluted EPS, taken
+    inside one filing (so a split restates both alike). Returns (shares by fiscal year from the
+    latest filing, the filing date of each, the split-proof yearly ratios)."""
+    ni_rows = list(
+        _annual_rows(
+            ((facts.get("NetIncomeLoss") or {}).get("units") or {}).get("USD") or [], lambda v: True
+        )
+    )
+    eps_units = (facts.get("EarningsPerShareDiluted") or {}).get("units") or {}
+    eps_rows = list(_annual_rows(eps_units.get("USD/shares") or [], lambda v: True))
+    ni = {(a, e): v for a, e, v, _ in ni_rows}
+    by_filing: dict[str, dict[str, float]] = {}
+    filed_of: dict[str, str] = {}
+    for acc, end, eps, filed in eps_rows:
+        if (acc, end) in ni and eps != 0 and ni[(acc, end)] / eps > 0:
+            by_filing.setdefault(acc, {})[end] = ni[(acc, end)] / eps
+            filed_of[acc] = filed
+    level: dict[str, tuple[str, float]] = {}
+    for acc, ends in by_filing.items():
+        for end, val in ends.items():
+            year = str(_fy_year(end))
+            if year not in level or filed_of[acc] >= level[year][0]:
+                level[year] = (filed_of[acc], val)
+    return (
+        {y: v[1] for y, v in level.items()},
+        {y: v[0] for y, v in level.items()},
+        _ratios(by_filing, filed_of),
+    )
 
 
 def reduce_facts(raw: dict) -> dict:
@@ -299,6 +342,13 @@ def reduce_facts(raw: dict) -> dict:
             )
             flags.append("EBIT approximated")
     ratios = share_changes(facts, CONCEPTS["diluted_shares"][1])
+    if not items.get("diluted_shares"):
+        # No share count tagged (BKR, STZ): net income over diluted EPS stands in for it.
+        level, dates, implied = implied_shares(facts)
+        if level:
+            keep("diluted_shares", level, dates)
+            ratios = ratios or implied
+            flags.append("share count derived from net income and EPS")
     if ratios:
         items["share_change"] = dict(sorted(ratios.items())[-YEARS_KEPT:])
     return {"name": raw.get("entityName"), "items": items, "filed": filed_on, "flags": flags}

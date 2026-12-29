@@ -389,3 +389,41 @@ def test_interest_untagged_for_years_is_none_when_debt_remains_and_infinite_when
     assert F.interest_coverage(F.reduce_facts(raw)) is None  # debt remains, interest untagged
     us.pop("LongTermDebt")
     assert F.interest_coverage(F.reduce_facts(raw)) == float("inf")
+
+
+def test_a_company_with_no_share_tag_gets_shares_from_net_income_over_eps_and_splits_cancel():
+    raw = company()
+    us = raw["facts"]["us-gaap"]
+    us.pop("WeightedAverageNumberOfDilutedSharesOutstanding")
+
+    def rows(vals, unit, acc, filed):
+        return [
+            {
+                "start": f"{y}-01-01",
+                "end": f"{y}-12-31",
+                "val": v,
+                "form": "10-K",
+                "fp": "FY",
+                "accn": acc,
+                "filed": filed,
+            }
+            for y, v in vals.items()
+        ]
+
+    # Net income 100 each year; EPS 1.00, 0.97, 0.94 (3% fewer shares each year) in one filing...
+    ni = rows({2020: 100.0, 2021: 100.0, 2022: 100.0}, "USD", "A", "2023-02-01")
+    eps = rows({2020: 1.0, 2021: 1.0 / 0.97, 2022: 1.0 / 0.94}, "USD/shares", "A", "2023-02-01")
+    us["NetIncomeLoss"] = {"units": {"USD": ni}}
+    us["EarningsPerShareDiluted"] = {"units": {"USD/shares": eps}}
+    f = F.reduce_facts(raw)
+    assert "share count derived from net income and EPS" in f["flags"]
+    assert f["items"]["diluted_shares"]["2020"] == pytest.approx(100.0)
+    assert F.dilution_per_year(f) == pytest.approx(-0.03, abs=0.005)
+    # A later 4-for-1 split restates both EPS and the older years: no change in the ratios.
+    ni2 = rows({2021: 100.0, 2022: 100.0, 2023: 100.0}, "USD", "B", "2024-02-01")
+    eps2 = rows(
+        {2021: 0.25 / 0.97, 2022: 0.25 / 0.94, 2023: 0.25 / 0.91}, "USD/shares", "B", "2024-02-01"
+    )
+    us["NetIncomeLoss"]["units"]["USD"] += ni2
+    us["EarningsPerShareDiluted"]["units"]["USD/shares"] += eps2
+    assert F.dilution_per_year(F.reduce_facts(raw)) == pytest.approx(-0.03, abs=0.005)

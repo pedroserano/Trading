@@ -72,6 +72,7 @@ def propose(
     its target; the fund is never sold or trimmed here. bear: `core_bear.bear_state`; while it
     is active only top-quality stocks yielding at least the resume yield are bought."""
     notes: list[str] = []
+    short = 0.0
     if not result or not result.get("ranked"):
         return {"buys": [], "sells": [], "trims": [], "cash": cash, "notes": ["No ranking yet."]}
     bear = bear or {"active": False}
@@ -163,8 +164,11 @@ def propose(
                 continue
             value = held[sym]["value"] or 0.0 if sym in held else 0.0
             cap = (limits.get("no_buy") or 1e18) - value
-            want = min(mid - value, cap, room, left)
+            wanted = min(mid - value, cap, room)
+            want = min(wanted, left)
             shares = math.floor(want / price) if want > 0 else 0
+            if wanted > 0:
+                short += max(math.floor(wanted / price) - shares, 0) * price
             if shares < 1:
                 if left < price or room < price:
                     notes.append(f"{sym}: not enough cash or room for one share at {price:,.2f}.")
@@ -191,6 +195,21 @@ def propose(
                     ],
                 }
             )
+    fund = held.get((alloc.get("index") or {}).get("symbol") or st.get("index_symbol"))
+    if st.get("index_rotate") and short > 0 and fund and fund_price and fund["shares"] > 0:
+        n = min(math.ceil(short / fund_price), int(fund["shares"]))
+        sells.append(
+            {
+                "symbol": fund["symbol"],
+                "shares": n,
+                "price": fund_price,
+                "proceeds": round(n * fund_price, 2),
+                "reasons": [
+                    f"rotate out of the index fund: the stock buys lack {short:,.0f} of cash. "
+                    "Check the tax cost of the lots in thinkorswim first; they are not read here"
+                ],
+            }
+        )
     if bear["active"]:
         resume = bear.get("resume_yield")
         notes.insert(

@@ -251,6 +251,7 @@ export function CoreSettingsTab() {
     f.box_enabled = Boolean(view.settings.box_enabled);
     f.index_enabled = Boolean(view.settings.index_enabled);
     f.index_fallback = Boolean(view.settings.index_fallback);
+    f.index_rotate = Boolean(view.settings.index_rotate);
     f.index_symbol = String(view.settings.index_symbol ?? "VOO");
     f.core_level = String(view.settings.core_level ?? "off");
     f.reserve_symbol = String(view.settings.reserve_symbol ?? "SGOV");
@@ -276,6 +277,7 @@ export function CoreSettingsTab() {
     body.box_enabled = form.box_enabled;
     body.index_enabled = form.index_enabled;
     body.index_fallback = form.index_fallback;
+    body.index_rotate = form.index_rotate;
     body.index_symbol = form.index_symbol;
     body.core_level = form.core_level;
     body.reserve_symbol = form.reserve_symbol;
@@ -415,6 +417,15 @@ export function CoreSettingsTab() {
         />{" "}
         Small account: use the fund when fewer than 10 ranked stocks fit a
         name's band
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(form.index_rotate)}
+          onChange={(e) => setForm({ ...form, index_rotate: e.target.checked })}
+        />{" "}
+        Rotate out of the fund: propose selling fund shares when stock buys lack cash (off by default; check the tax cost
+        first)
       </label>
       <h3>Box spreads</h3>
       <p className="sub">

@@ -152,3 +152,27 @@ def test_the_allocator_splits_the_stock_target_with_the_fund_and_validates_its_s
 
     with pytest.raises(ValueError):
         A.validate({"index_symbol": "NOT A TICKER"}, "reg_t")
+
+
+def test_rotate_out_sells_fund_shares_for_the_cash_the_stock_buys_lack_only_when_on():
+    alloc = {
+        **ALLOC,
+        "index": {
+            "on": True,
+            "symbol": "VOO",
+            "share": 0.5,
+            "target": 5_000.0,
+            "held": 4_000.0,
+            "room": 1_000.0,
+        },
+    }
+    result = {"ranked": [x("NEW", 1, cand=True)]}
+    holdings = [hold("VOO", 8, price=500.0, status=None)]
+    on = M.propose(
+        holdings, result, alloc, cash(1_000.0), 0.04, {**ST, "index_rotate": True}, 500.0
+    )
+    rot = [s for s in on["sells"] if s["symbol"] == "VOO"]
+    assert len(rot) == 1 and rot[0]["shares"] == 3  # the stock wants 2,500; 1,500 short = 3 shares
+    assert "tax cost" in rot[0]["reasons"][0]
+    off = M.propose(holdings, result, alloc, cash(1_000.0), 0.04, ST, 500.0)
+    assert not [s for s in off["sells"] if s["symbol"] == "VOO"]
