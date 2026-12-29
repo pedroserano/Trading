@@ -285,3 +285,38 @@ def test_a_company_missing_only_figures_is_insufficient_data_not_failed():
     assert e["reasons"] == ["Insufficient data: Net debt / EBITDA: no data"]
     v = B.candidates_view(B.clean(out), {}, {})
     assert [x["symbol"] for x in v["insufficient"]] == ["GAPPY"] and v["failed"] == []
+
+
+def test_holdings_view_reads_your_list_against_the_band_caps_and_ranking():
+    result = B.clean(B.rank([stock("AAA", price=50.0), stock("BBB", price=50.0)], 0.04))
+    result["excluded"].append(
+        {
+            "symbol": "CCC",
+            "name": "C",
+            "sector": "Energy",
+            "reasons": ["Net debt / EBITDA 3.1 is over 2"],
+        }
+    )
+    alloc = {
+        "nlv": 100_000.0,
+        "gross_target": 20_000.0,
+        "per_name": {"low": 2_500.0, "high": 3_300.0},
+        "name_limits": {"no_buy": 10_000.0, "trim": 15_000.0},
+    }
+    core = {"AAA": 30, "BBB": 70, "CCC": 400, "DDD": 3}
+    held = {"AAA": 30, "BBB": 70, "CCC": 100}
+    prices = {"AAA": 50.0, "BBB": 50.0, "CCC": 50.0, "DDD": 40.0}
+    v = B.holdings_view(core, held, prices, result, alloc, {"names_min": 15, "names_max": 20})
+    by = {h["symbol"]: h for h in v["holdings"]}
+    assert by["AAA"]["status"] == "below" and by["AAA"]["add_to_band"] == {"low": 20, "high": 36}
+    assert by["BBB"]["status"] == "above"  # 3,500 is over the band, but a drifted winner stays
+    assert by["CCC"]["status"] == "trim" and by["CCC"]["trim_shares"] == 100  # 20,000 vs cap 15,000
+    assert by["CCC"]["screen"].startswith("fails a hard check")
+    assert any("your list says 400 shares, the account holds 100" in n for n in by["CCC"]["notes"])
+    assert by["DDD"]["screen"] == "not in the last ranking" and by["DDD"]["status"] == "below"
+    assert v["names"] == 4 and v["total"] == 30 * 50 + 70 * 50 + 400 * 50 + 3 * 40
+    text = " ".join(v["warnings"])
+    assert "4 names; the plan holds at least 15" in text and "sectors known" in text
+    assert "over its 20,000 target" in text
+    empty = B.holdings_view({}, {}, {}, None, {}, {})
+    assert empty["holdings"] == [] and empty["warnings"] == []

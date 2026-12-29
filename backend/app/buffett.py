@@ -389,6 +389,121 @@ def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) ->
     return out
 
 
+def holdings_view(
+    core: dict[str, float],
+    held: dict[str, float],
+    prices: dict[str, float | None],
+    result: dict | None,
+    alloc: dict,
+    st: dict,
+) -> dict:
+    """The account's Core holdings (the SYMBOL SHARES list you keep) read against the plan:
+    value, weight, where each sits against the per-name band and the caps, whole shares to add
+    or trim, how the last ranking sees it, and the account-level flags (too few names or
+    sectors, over target). Reads only; nothing here buys or sells.
+
+    core: your list; held: long shares the account really holds; prices: last prices; result:
+    the saved ranking; alloc: the allocator's result; st: the account's Core settings."""
+    result = result or {"ranked": [], "excluded": []}
+    ranked = {x["symbol"]: x for x in result["ranked"]}
+    left_out = {x["symbol"]: x for x in result["excluded"]}
+    nlv = alloc.get("nlv") or 0.0
+    target = alloc.get("gross_target") or 0.0
+    per = alloc.get("per_name") or {}
+    limits = alloc.get("name_limits") or {}
+    rows, warnings, sectors = [], [], set()
+    total = 0.0
+    for sym in sorted(core):
+        shares, price = core[sym], prices.get(sym)
+        have = held.get(sym, 0.0)
+        value = shares * price if price else None
+        total += value or 0.0
+        notes: list[str] = []
+        if have < shares:
+            notes.append(
+                f"your list says {shares:g} shares, the account holds {have:g}"
+                if have
+                else f"your list says {shares:g} shares, the account holds none"
+            )
+        status, add_low, add_high, trim = None, None, None, None
+        if value is not None and per.get("high") and nlv:
+            if limits.get("trim") and value >= limits["trim"]:
+                status = "trim"
+                trim = math.ceil((value - limits["trim"]) / price)
+                notes.append(f"over the {limits['trim']:,.0f} hard cap: trim {trim} shares")
+            elif limits.get("no_buy") and value >= limits["no_buy"]:
+                status = "no_buy"
+                notes.append("at the single-name cap: no new buying")
+            elif value < per["low"]:
+                status = "below"
+                add_low = math.ceil((per["low"] - value) / price)
+                add_high = math.floor((per["high"] - value) / price)
+            elif value <= per["high"]:
+                status = "in"
+            else:
+                status = "above"
+        seen = ranked.get(sym)
+        out = left_out.get(sym)
+        if seen:
+            screen = f"ranked #{seen['rank']}, score {seen['score']:g}"
+            sector = seen.get("sector")
+        elif out:
+            why = "; ".join(out["reasons"])
+            if _is_gap(out["reasons"]):
+                screen = why if why.startswith("Insufficient data") else f"Insufficient data: {why}"
+            else:
+                screen = f"fails a hard check: {why}"
+            sector = out.get("sector")
+        else:
+            screen, sector = "not in the last ranking", None
+        if sector:
+            sectors.add(sector)
+        rows.append(
+            {
+                "symbol": sym,
+                "name": (seen or out or {}).get("name"),
+                "sector": sector,
+                "shares": shares,
+                "held": have,
+                "price": price,
+                "value": None if value is None else round(value, 2),
+                "pct_nlv": round(value / nlv, 4) if value is not None and nlv else None,
+                "pct_target": round(value / target, 4) if value is not None and target else None,
+                "status": status,
+                "add_to_band": None if add_low is None else {"low": add_low, "high": add_high},
+                "trim_shares": trim,
+                "screen": screen,
+                "notes": notes,
+            }
+        )
+    n = len(rows)
+    if n and n < st.get("names_min", 15):
+        warnings.append(
+            f"{n} names; the plan holds at least {st.get('names_min', 15)} "
+            "(a small account may use the index fund instead)"
+        )
+    if n > st.get("names_max", 20):
+        warnings.append(f"{n} names; the plan holds at most {st.get('names_max', 20)}")
+    if n and len(sectors) < 5:
+        warnings.append(
+            f"{len(sectors)} sectors known across {n} names; the plan wants at least 5"
+            + (" (rank the universe to fill in sectors)" if len(sectors) < n else "")
+        )
+    if target and total > target:
+        warnings.append(
+            f"Core holds {total:,.0f}, over its {target:,.0f} target: "
+            "no new buying until it is back inside"
+        )
+    return {
+        "holdings": rows,
+        "total": round(total, 2),
+        "names": n,
+        "sectors": len(sectors),
+        "gross_target": target,
+        "warnings": warnings,
+    }
+
+
 def clean(obj):
     """JSON-safe: infinities and NaN become None."""
     if isinstance(obj, float):

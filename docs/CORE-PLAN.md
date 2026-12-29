@@ -511,3 +511,12 @@ and interest, tried only when the main tag has stopped. (4) A check that cannot 
 of figures is "Insufficient data", never "failed a hard check". (5) The saved company cache is
 versioned (fund2), so the next run reads every company again. Known gaps left: companies that tag
 no share count (BKR, STZ) and net-cash tags some use (PCAR).
+
+**Phase 4 (holdings and sizing), built:** the Core page's first tab, Holdings, reads the account's
+existing Core shares list (Settings, Portfolio, "SYMBOL SHARES" per account, which also keeps
+those shares out of beta-weighted delta) against the plan: value, % of net liq and of the stock
+target, position against the per-name band and the two caps, whole shares to add (to the band's
+bottom, and the most that stays inside) or to trim back to the hard cap, how the last ranking sees
+the name, and flags (list versus shares really held, fewer than 15 names, fewer than 5 sectors,
+Core over its target). The typed list still sets what is Core; nothing was converted or removed,
+so existing lists work unchanged. Buying and selling arrive in phase 5.

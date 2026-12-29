@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { getJson, postJson } from "./api";
 import { num, pct } from "./format";
 import { Candidates } from "./CoreCandidates";
+import { Holdings } from "./CoreHoldings";
 import { Sleeves } from "./CoreSleeves";
 import { usePolling } from "./usePolling";
 
@@ -121,13 +122,23 @@ function Screen() {
   return (
     <div className="core-stocks">
       {error ? <div className="banner warn">{error}</div> : null}
-      {view.error ? <div className="msg warn">The ranking stopped: {view.error}</div> : null}
+      {view.error ? (
+        <div className="msg warn">The ranking stopped: {view.error}</div>
+      ) : null}
       <div className="core-bar">
-        <button type="button" onClick={run} disabled={view.running || !view.universe.symbols.length}>
-          {view.running ? `Reading ${view.progress.done} of ${view.progress.total}…` : "Rank the universe"}
+        <button
+          type="button"
+          onClick={run}
+          disabled={view.running || !view.universe.symbols.length}
+        >
+          {view.running
+            ? `Reading ${view.progress.done} of ${view.progress.total}…`
+            : "Rank the universe"}
         </button>
         <span className="sub">
-          {view.treasury ? `10-year Treasury ${pct(view.treasury.yield, 2)} (${view.treasury.date})` : "10-year Treasury not read yet"}
+          {view.treasury
+            ? `10-year Treasury ${pct(view.treasury.yield, 2)} (${view.treasury.date})`
+            : "10-year Treasury not read yet"}
           {when ? ` · ranked ${when}` : ""}
         </span>
       </div>
@@ -140,8 +151,9 @@ function Screen() {
           )
         </summary>
         <p className="sub">
-          Kept apart from your Watchlist, so a large list never slows the option chains. Tick the indexes to include (their
-          members and sectors are read from Wikipedia once a week), and add any other stocks by hand.
+          Kept apart from your Watchlist, so a large list never slows the option
+          chains. Tick the indexes to include (their members and sectors are
+          read from Wikipedia once a week), and add any other stocks by hand.
         </p>
         <div className="universe-box">
           {Object.entries(view.universe.available).map(([key, label]) => (
@@ -150,17 +162,29 @@ function Screen() {
                 type="checkbox"
                 checked={cur.indexes.includes(key)}
                 onChange={(e) =>
-                  setDraft({ ...cur, indexes: e.target.checked ? [...cur.indexes, key] : cur.indexes.filter((k) => k !== key) })
+                  setDraft({
+                    ...cur,
+                    indexes: e.target.checked
+                      ? [...cur.indexes, key]
+                      : cur.indexes.filter((k) => k !== key),
+                  })
                 }
               />{" "}
               {label}
-              {cur.indexes.includes(key) && !view.universe.loaded.includes(key) ? (
-                <span className="sub"> (list is read when you rank or save)</span>
+              {cur.indexes.includes(key) &&
+              !view.universe.loaded.includes(key) ? (
+                <span className="sub">
+                  {" "}
+                  (list is read when you rank or save)
+                </span>
               ) : null}
             </label>
           ))}
         </div>
-        <div className="sub">Leave out these sectors (judged on other figures than the ones used here):</div>
+        <div className="sub">
+          Leave out these sectors (judged on other figures than the ones used
+          here):
+        </div>
         <div className="universe-box sectors">
           {SECTORS.map((sec) => (
             <label key={sec} className="check">
@@ -168,11 +192,18 @@ function Screen() {
                 type="checkbox"
                 checked={cur.dropped.includes(sec)}
                 onChange={(e) =>
-                  setDraft({ ...cur, dropped: e.target.checked ? [...cur.dropped, sec] : cur.dropped.filter((k) => k !== sec) })
+                  setDraft({
+                    ...cur,
+                    dropped: e.target.checked
+                      ? [...cur.dropped, sec]
+                      : cur.dropped.filter((k) => k !== sec),
+                  })
                 }
               />{" "}
               {sec}
-              {view.universe.dropped[sec] ? <span className="sub"> ({view.universe.dropped[sec]})</span> : null}
+              {view.universe.dropped[sec] ? (
+                <span className="sub"> ({view.universe.dropped[sec]})</span>
+              ) : null}
             </label>
           ))}
         </div>
@@ -186,7 +217,11 @@ function Screen() {
         <button type="button" onClick={save} disabled={draft === null}>
           Save the universe
         </button>
-        <span className="sub"> A first read takes a moment per stock (SEC and Schwab); later runs use what is saved.</span>
+        <span className="sub">
+          {" "}
+          A first read takes a moment per stock (SEC and Schwab); later runs use
+          what is saved.
+        </span>
       </details>
       {r ? (
         <>
@@ -203,7 +238,9 @@ function Screen() {
                       {name}
                     </th>
                   ))}
-                  <th title="Free cash flow over market value, at today's price">FCF yield</th>
+                  <th title="Free cash flow over market value, at today's price">
+                    FCF yield
+                  </th>
                   <th title="Is the price low enough: free cash flow yield (through the cycle) at least the 10-year Treasury plus 1.5 points?">
                     Price
                   </th>
@@ -217,9 +254,14 @@ function Screen() {
                   <tr key={x.symbol}>
                     <td>{x.rank}</td>
                     <td className="l" title={x.name ?? undefined}>
-                      <a href={`#/trade/${encodeURIComponent(x.symbol)}`}>{x.symbol}</a>
+                      <a href={`#/trade/${encodeURIComponent(x.symbol)}`}>
+                        {x.symbol}
+                      </a>
                     </td>
-                    <td className="l" title={`Ranked against ${x.ranked_against}`}>
+                    <td
+                      className="l"
+                      title={`Ranked against ${x.ranked_against}`}
+                    >
                       {x.sector ?? "–"}
                       {x.ranked_against === "all stocks" ? " *" : ""}
                     </td>
@@ -229,19 +271,37 @@ function Screen() {
                     {PILLARS.map(([k]) => (
                       <td key={k}>{num(x.pillars[k], 0)}</td>
                     ))}
-                    <td>{x.metrics.fcf_yield == null ? "–" : pct(x.metrics.fcf_yield, 1)}</td>
+                    <td>
+                      {x.metrics.fcf_yield == null
+                        ? "–"
+                        : pct(x.metrics.fcf_yield, 1)}
+                    </td>
                     <td
-                      className={x.gate?.pass === true ? "pos" : x.gate?.pass === false ? "neg" : ""}
+                      className={
+                        x.gate?.pass === true
+                          ? "pos"
+                          : x.gate?.pass === false
+                            ? "neg"
+                            : ""
+                      }
                       title={
                         x.gate?.needed != null
                           ? `Needs ${pct(x.gate.needed, 1)}; has ${x.gate.fcf_yield == null ? "no figure" : pct(x.gate.fcf_yield, 1)}`
                           : undefined
                       }
                     >
-                      {x.gate == null || x.gate.pass === null ? "?" : x.gate.pass ? "Cheap enough" : "Too dear"}
+                      {x.gate == null || x.gate.pass === null
+                        ? "?"
+                        : x.gate.pass
+                          ? "Cheap enough"
+                          : "Too dear"}
                     </td>
                     <td className={x.candidate ? "pos" : ""}>
-                      {x.candidate ? "Candidate" : x.top_quality ? "Wait for the price" : "Not top quality"}
+                      {x.candidate
+                        ? "Candidate"
+                        : x.top_quality
+                          ? "Wait for the price"
+                          : "Not top quality"}
                     </td>
                   </tr>
                 ))}
@@ -256,10 +316,18 @@ function Screen() {
             </table>
           </div>
           {r.ranked.some((x) => x.ranked_against === "all stocks") ? (
-            <p className="sub">* A sector with fewer than five stocks that passed is ranked against all of them.</p>
+            <p className="sub">
+              * A sector with fewer than five stocks that passed is ranked
+              against all of them.
+            </p>
           ) : null}
-          <button type="button" className="link" onClick={() => setShowOut(!showOut)}>
-            {showOut ? "Hide" : "Show"} the {r.excluded.length} left out, and why
+          <button
+            type="button"
+            className="link"
+            onClick={() => setShowOut(!showOut)}
+          >
+            {showOut ? "Hide" : "Show"} the {r.excluded.length} left out, and
+            why
           </button>
           {showOut ? (
             <div className="table-wrap">
@@ -285,30 +353,41 @@ function Screen() {
 }
 
 const TABS = [
+  ["holdings", "Holdings"],
   ["candidates", "Candidates"],
   ["screen", "Ranking"],
 ] as const;
 
 /** The core stock lens: what the account could buy, and the screen behind it. Read only. */
 export default function CoreStocks() {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("candidates");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("holdings");
   return (
     <div className="core-stocks">
       <h2>Core stocks</h2>
       <p className="sub">
-        Buffett's way, beside the options lens: own a few excellent businesses bought only when the price is right. The
-        account's money is shared, so Core buys only with what Reserve and Options leave. This page only reads; it buys
-        nothing.
+        Buffett's way, beside the options lens: own a few excellent businesses
+        bought only when the price is right. The account's money is shared, so
+        Core buys only with what Reserve and Options leave. This page only
+        reads; it buys nothing.
       </p>
       <Sleeves />
       <div className="settings-tabs" role="tablist" aria-label="Core">
         {TABS.map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+          >
             {label}
           </button>
         ))}
       </div>
-      {tab === "candidates" ? <Candidates onRank={() => setTab("screen")} /> : <Screen />}
+      {tab === "holdings" ? <Holdings /> : null}
+      {tab === "candidates" ? (
+        <Candidates onRank={() => setTab("screen")} />
+      ) : null}
+      {tab === "screen" ? <Screen /> : null}
     </div>
   );
 }
