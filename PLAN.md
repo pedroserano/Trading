@@ -15,6 +15,12 @@ by a click. From phase 4, each position can be handed to automanage, and from ph
 app can also find and open trades itself, both under the same rules and limits, both off
 until switched on, and both proven on the simulated account first (section 11).
 
+A second lens for long-term core stocks, using Warren Buffett's quantitative mechanics
+alongside these options mechanics, is planned separately in
+[docs/CORE-PLAN.md](docs/CORE-PLAN.md). Nothing in it changes the options rules here; it
+adds a capital allocator that gives Core stocks the available cash first and leaves the
+rest to the options rules.
+
 ## 2. Constraints found in research
 
 These shape the design more than any framework choice.
@@ -368,6 +374,9 @@ This app can move real money and holds credentials that can too.
 | 5. Opportunity scanner and automated opening | Scanner over the watchlist using the entry rules, ranked trade ideas, then Propose and Auto modes for opening trades (section 11), simulated account first. | A month of the scanner in Ideas mode on the simulated account, compared with what you would have chosen; then a month of Auto on the simulated account inside all limits, before Auto is allowed on the Schwab account. |
 | 6. Refinement | Portfolio screen (built), mobile layout, earnings data (built: Finnhub and manual dates), more strategy builders (covered call and ratios built). | Ongoing. |
 
+The Core lens (Buffett mechanics) is phased on its own, numbered 1 to 7, in
+[docs/CORE-PLAN.md](docs/CORE-PLAN.md), so its numbers do not clash with the options phases above.
+
 ## 11. Automation
 
 Automation reuses everything built for manual trading: the rules engine decides what is due,
@@ -539,6 +548,11 @@ Still open:
 
 1. The phase 3 two-week simulated run, with order JSON compared against thinkorswim (in progress).
 2. Check the ex-dividend flag against real Schwab quotes the first time a short call nears an ex-date.
+3. Core lens (docs/CORE-PLAN.md): measure the buying power a short SPX box spread takes under
+   portfolio margin at Schwab with a 1-lot narrow box, and check that SPX box orders are
+   accepted as `OPTION` orders (section 2 above), before any box code is written.
+4. Core lens: confirm that SEC EDGAR tag coverage (with Finnhub as a cross-check) is good enough
+   to compute the screen's ratios for the S&P 400 and 600; a 20-ticker spike settles it.
 
 Settled since: the market-hours check against thinkorswim is done; the Schwab app's order
 throttle is above zero; earnings dates come from Finnhub (FINNHUB_API_KEY) plus dates
