@@ -43,7 +43,9 @@ class TicketLeg:
     equity: bool = False  # shares: closing orders only, alone in their order
 
     @classmethod
-    def parse(cls, symbol: str, quantity: int, effect: str) -> "TicketLeg":
+    def parse(
+        cls, symbol: str, quantity: int, effect: str, allow_open_stock: bool = False
+    ) -> "TicketLeg":
         if effect not in ("open", "close"):
             raise TicketError("Leg effect must be open or close")
         if not quantity or quantity != int(quantity):
@@ -52,12 +54,16 @@ class TicketLeg:
         if occ is None:
             if not STOCK.match(symbol or ""):
                 raise TicketError(f"Not an option or stock symbol: {symbol}")
-            if effect != "close":
-                raise TicketError("Stock can only be closed here, not opened")
+            if effect != "close" and not (allow_open_stock and quantity > 0):
+                raise TicketError(
+                    "Stock can only be closed here, not opened"
+                    if not allow_open_stock
+                    else "Shares are bought to open here; to sell, close"
+                )
             return cls(
                 symbol=symbol,
                 quantity=int(quantity),
-                effect="close",
+                effect=effect,
                 underlying=symbol,
                 equity=True,
             )
@@ -74,7 +80,9 @@ class TicketLeg:
     @property
     def instruction(self) -> str:
         if self.equity:
-            return "BUY_TO_COVER" if self.quantity > 0 else "SELL"
+            if self.quantity > 0:
+                return "BUY" if self.effect == "open" else "BUY_TO_COVER"
+            return "SELL"
         if self.effect == "open":
             return "BUY_TO_OPEN" if self.quantity > 0 else "SELL_TO_OPEN"
         return "BUY_TO_CLOSE" if self.quantity > 0 else "SELL_TO_CLOSE"
@@ -127,8 +135,10 @@ def validate_shape(t: Ticket) -> None:
             f"An order can have 1 to {MAX_LEGS} legs (Schwab's limit); this one has "
             f"{len(t.legs)}. Roll or close the put and call sides as separate orders."
         )
-    if t.stock and (len(t.legs) != 1 or t.intent != "close"):
-        raise TicketError("Shares are closed in an order of their own")
+    if t.stock and (len(t.legs) != 1 or t.intent not in ("close", "open")):
+        raise TicketError("Shares are traded in an order of their own")
+    if t.stock and t.intent == "open" and t.legs[0].effect != "open":
+        raise TicketError("A closing share order is a close")
     if len({leg.symbol for leg in t.legs}) != len(t.legs):
         raise TicketError("The same contract appears twice")
     if len({leg.underlying for leg in t.legs}) != 1:

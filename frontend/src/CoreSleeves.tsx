@@ -218,7 +218,7 @@ export function Sleeves() {
       <p className="sub">
         The account's money is shared: Core buys only with what is left after
         Reserve and Options. Settings, Core changes the figures. Nothing here
-        buys or sells.
+        places an order.
       </p>
     </section>
   );

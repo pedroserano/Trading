@@ -548,3 +548,14 @@ bands and per-name caps computed on that rest. The fund is recognised by its tic
 from the caps. Fallback: with the switch off, fewer than 10 ranked stocks that fit a name's band means
 the fund is used at 100% for the proposals. Not built: a leverage target for the fund, and the optional
 rotate-out setting.
+
+**Phase 5, second part (placing orders), built, live accounts only:** each Proposals row has "Review
+order…", which runs the ordinary preview (guards, live gates, Schwab's own preview) and shows errors,
+warnings and the limit (editable, starting at the mid price); "Place order" sends it only when nothing
+blocks. Shares are bought to open only from the Core page (`core: true` on the order), long only, as a
+limit order, and only when the Core lens is on for the account and the cost is within cash and sweep (no
+margin). Sells are the ordinary closing share order. The live allowlist, `LIVE_TRADING` and the
+one-tap-per-order rule apply as for options. Departure from this plan: the simulated account holds no
+stock and has no share fills, so "simulate a month first" is not possible there; Core orders are live
+only. Not built: the Off/Notify/Propose/Auto automation level for Core (every order is a tap), the
+guard hook that refuses an options trade because Core needs the money, and stock fills in the simulator.

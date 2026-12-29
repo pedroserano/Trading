@@ -1,6 +1,7 @@
 import { useCallback, useContext, useState } from "react";
 import { getJson } from "./api";
 import { AccountContext } from "./context";
+import { CoreOrder } from "./CoreOrder";
 import { money } from "./format";
 import { usePolling } from "./usePolling";
 
@@ -56,6 +57,7 @@ function Table({
                 <th>Price</th>
                 <th>{sell ? "Proceeds" : "Cost"}</th>
                 <th className="l">Why</th>
+                <th className="l">Order</th>
               </tr>
             </thead>
             <tbody>
@@ -71,6 +73,13 @@ function Table({
                   <td>{money(x.price)}</td>
                   <td>{money((sell ? x.proceeds : x.cost) ?? 0)}</td>
                   <td className="l wrap-ok">{x.reasons.join("; ")}</td>
+                  <td className="l">
+                    <CoreOrder
+                      symbol={x.symbol}
+                      shares={x.shares}
+                      sell={!!sell}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>

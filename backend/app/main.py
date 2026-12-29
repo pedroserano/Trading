@@ -28,6 +28,7 @@ from markupsafe import Markup
 from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.sessions import SessionMiddleware
 
+from . import allocator as alloc_mod
 from . import (
     apikeys,
     combined,
@@ -185,6 +186,8 @@ class OrderIn(BaseModel):
     proposal_id: str | None = Field(None, max_length=64)
     # A working order this one replaces (changed on the ticket from History).
     replaces: int | str | None = None
+    # Placed from the Core page: shares may be bought to open (never short), cash only.
+    core: bool = False
 
 
 class LinkIn(BaseModel):
@@ -1729,7 +1732,10 @@ def create_app(
 
     async def build_ticket(body: OrderIn) -> tuple[Ticket, dict, dict]:
         try:
-            legs = [TicketLeg.parse(x.symbol, x.quantity, x.effect) for x in body.legs]
+            legs = [
+                TicketLeg.parse(x.symbol, x.quantity, x.effect, allow_open_stock=body.core)
+                for x in body.legs
+            ]
             t = Ticket(
                 legs=legs,
                 intent=body.intent,
@@ -1779,7 +1785,12 @@ def create_app(
                 spot = float(uq[k])
                 break
         bp, defined, a = None, True, None
-        if spot and t.intent in ("open", "adjust") and all(x.mark is not None for x in t.legs):
+        if (
+            spot
+            and not t.stock
+            and t.intent in ("open", "adjust")
+            and all(x.mark is not None for x in t.legs)
+        ):
             tl = price_at_limit(
                 [
                     TradeLeg(x.put_call, x.strike, x.expiration, x.quantity, x.mark, iv=x.iv)
@@ -1901,6 +1912,22 @@ def create_app(
             for x in st["legs"]
         }
         nonstandard_checks(t, held_ns, errors, warnings)
+        if t.stock and t.intent == "open":
+            # Core buys: cash only, never margin (CORE-PLAN hard rule 1), and only where the
+            # Core lens is switched on for the account.
+            cost = abs(t.legs[0].quantity) * abs(t.limit_net or 0.0)
+            free = cash_mod.free_cash(acct)
+            if not body.core:
+                errors.append("Shares are opened from the Core page only")
+            elif not ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(
+                "enabled"
+            ):
+                errors.append("The Core lens is switched off for this account (Settings, Core)")
+            if cost > free + 1e-9:
+                errors.append(
+                    f"Buying {cost:,.0f} of shares needs cash: {free:,.0f} of cash and sweep is "
+                    "free. Core never uses margin."
+                )
         # Portfolio targets: warn when the trade moves delta or theta further outside its band.
         band_after = None
         if a is not None and nl:

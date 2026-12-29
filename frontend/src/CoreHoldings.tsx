@@ -64,18 +64,17 @@ export function Holdings() {
   if (!view.holdings.length)
     return (
       <p className="dim-text">
-        No Core stocks listed for this account. The list is the shares kept
-        apart from options trading, set in Settings, Portfolio, Core shares (one
-        line each: SYMBOL SHARES). It is also what the beta-weighted delta
-        leaves out.
+        This account holds no shares. Core is read straight from the broker:
+        every long share position the account holds.
       </p>
     );
   return (
     <div className="core-holdings">
       <p className="sub">
         {view.names} names in {view.sectors} sectors · {money(view.total)} of a{" "}
-        {money(view.gross_target)} target. This is the Core shares list from
-        Settings, Portfolio, read against the plan; nothing here buys or sells.
+        {money(view.gross_target)} target. These are the shares the account
+        holds, read from the broker and against the plan; nothing on this tab
+        places an order.
       </p>
       {view.warnings.map((w) => (
         <div key={w} className="msg warn">

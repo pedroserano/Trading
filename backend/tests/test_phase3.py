@@ -1483,3 +1483,27 @@ def test_core_allocation_and_its_settings(client):
     assert bad.status_code == 400 and "Leverage target" in bad.json()["detail"]
     box = client.post("/api/core-stocks/settings?account=sim", json={"box_enabled": True})
     assert box.status_code == 400
+
+
+def test_core_buys_open_shares_but_a_plain_ticket_cannot_and_shares_are_never_shorted():
+    import pytest
+
+    from app.orders import validate_shape
+
+    with pytest.raises(TicketError):
+        TicketLeg.parse("VOO", 5, "open")  # the ordinary ticket still refuses to open stock
+    buy = TicketLeg.parse("VOO", 5, "open", allow_open_stock=True)
+    assert buy.instruction == "BUY" and buy.equity and buy.effect == "open"
+    with pytest.raises(TicketError):
+        TicketLeg.parse("VOO", -5, "open", allow_open_stock=True)  # never short
+    t = Ticket(legs=[buy], intent="open", limit_net=-600.0)
+    validate_shape(t)
+    from app.orders import schwab_order
+
+    body = schwab_order(t)
+    assert body["orderType"] == "LIMIT" and body["price"] == "600.00"
+    assert body["orderLegCollection"][0]["instruction"] == "BUY"
+    assert TicketLeg.parse("VOO", -5, "close").instruction == "SELL"
+    assert TicketLeg.parse("VOO", 5, "close").instruction == "BUY_TO_COVER"
+    with pytest.raises(TicketError):
+        validate_shape(Ticket(legs=[buy, TicketLeg.parse("AAPL", 1, "open", True)], intent="open"))

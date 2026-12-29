@@ -430,8 +430,8 @@ export default function CoreStocks() {
       <p className="sub">
         Buffett's way, beside the options lens: own a few excellent businesses
         bought only when the price is right. The account's money is shared, so
-        Core buys only with what Reserve and Options leave. This page only
-        reads; it buys nothing.
+        Core buys only with what Reserve and Options leave. Orders are placed
+        only from the Proposals tab, one at a time, after you review them.
       </p>
       <Sleeves />
       <div className="settings-tabs" role="tablist" aria-label="Core">
