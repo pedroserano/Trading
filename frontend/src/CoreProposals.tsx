@@ -15,6 +15,29 @@ interface Item {
   rank?: number;
   reasons: string[];
 }
+interface LeapsRow {
+  symbol: string;
+  call_symbol: string;
+  strike: number;
+  expiration: string;
+  dte: number;
+  contracts: number;
+  debit: number;
+  cost: number;
+  exposure: number;
+  reasons: string[];
+}
+interface PutRow {
+  symbol: string;
+  put_symbol: string;
+  strike: number;
+  expiration: string;
+  dte: number;
+  contracts: number;
+  credit: number | null;
+  notional: number;
+  reasons: string[];
+}
 interface Cash {
   free_cash: number;
   reserve: number;
@@ -37,6 +60,10 @@ interface View {
     trigger: number;
     resume_yield?: number | null;
   };
+  leaps: LeapsRow[];
+  leaps_notes: string[];
+  puts: PutRow[];
+  put_notes: string[];
   entry_prices: {
     symbol: string;
     price: number | null;
@@ -159,6 +186,117 @@ export function Proposals() {
       <Table title="Sell" items={view.sells} sell />
       <Table title="Trim" items={view.trims} sell />
       <Table title="Buy" items={view.buys} />
+      {view.leaps.length || view.leaps_notes.length ? (
+        <section>
+          <h3>LEAPS for the leverage target ({view.leaps.length})</h3>
+          <p className="sub">
+            Deep in-the-money calls (delta 0.80 or more, 12 to 24 months out)
+            that give the stock exposure the leverage target asks for, paid for
+            from cash within a premium cap. They are not part of the options
+            lens.
+          </p>
+          {view.leaps.length ? (
+            <div className="table-wrap">
+              <table className="positions core-rank">
+                <thead>
+                  <tr>
+                    <th className="l">Call</th>
+                    <th>Contracts</th>
+                    <th>Debit</th>
+                    <th>Cash</th>
+                    <th>Exposure</th>
+                    <th className="l">Why</th>
+                    <th className="l">Order</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.leaps.map((x) => (
+                    <tr key={x.call_symbol}>
+                      <td className="l">
+                        {x.symbol} {x.strike} call, {x.expiration} ({x.dte}{" "}
+                        days)
+                      </td>
+                      <td>{x.contracts}</td>
+                      <td>{money(x.debit)}</td>
+                      <td>{money(x.cost)}</td>
+                      <td>{money(x.exposure)}</td>
+                      <td className="l wrap-ok">{x.reasons.join("; ")}</td>
+                      <td className="l">
+                        <CoreOrder
+                          symbol={x.call_symbol}
+                          shares={x.contracts}
+                          sell={false}
+                          call
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {view.leaps_notes.map((n) => (
+            <div key={n} className="msg">
+              {n}
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {view.bear.active ? (
+        <section>
+          <h3>Cash-secured puts ({view.puts.length})</h3>
+          <p className="sub">
+            Puts sold at the strike where a top-quality stock reaches the resume
+            yield, secured by cash you hold (never margin), scaled in as the
+            market falls. Assignment buys the stock at a price that meets the
+            buy rule.
+          </p>
+          {view.puts.length ? (
+            <div className="table-wrap">
+              <table className="positions core-rank">
+                <thead>
+                  <tr>
+                    <th className="l">Put</th>
+                    <th>Contracts</th>
+                    <th>Credit</th>
+                    <th>Cash secured</th>
+                    <th className="l">Why</th>
+                    <th className="l">Order</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.puts.map((x) => (
+                    <tr key={x.put_symbol}>
+                      <td className="l">
+                        {x.symbol} {x.strike} put, {x.expiration} ({x.dte} days)
+                      </td>
+                      <td>{x.contracts}</td>
+                      <td>{x.credit == null ? "–" : money(x.credit)}</td>
+                      <td>{money(x.notional)}</td>
+                      <td className="l wrap-ok">{x.reasons.join("; ")}</td>
+                      <td className="l">
+                        <CoreOrder
+                          symbol={x.put_symbol}
+                          shares={x.contracts}
+                          sell
+                          put
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="dim-text">None.</p>
+          )}
+          {view.put_notes.map((n) => (
+            <div key={n} className="msg">
+              {n}
+            </div>
+          ))}
+        </section>
+      ) : null}
       {view.bear.active && view.entry_prices.length ? (
         <section>
           <h3>Where top-quality stocks reach the resume yield</h3>

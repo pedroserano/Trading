@@ -1657,3 +1657,49 @@ def test_the_reserve_fund_counts_toward_reserve_and_is_not_core_stock(client, mo
         "/api/core-stocks/settings?account=sim", json={"reserve_symbol": "not a ticker"}
     )
     assert bad.status_code == 400
+
+
+def test_in_a_bear_the_proposals_look_for_puts_at_the_resume_yield_and_explain_what_does_not_fit(
+    client, monkeypatch
+):
+    import anyio
+
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    client.post(
+        "/api/core-stocks/settings?account=sim", json={"enabled": True, "index_fallback": False}
+    )
+
+    async def falling(self, symbol, days):
+        from datetime import date, timedelta
+
+        base = date(2026, 1, 1)
+        return [(base + timedelta(days=i), 100.0 if i < 30 else 65.0) for i in range(60)]
+
+    monkeypatch.setattr(DemoDataSource, "daily_closes", falling)
+    ranked = [
+        {
+            "symbol": "SPY",
+            "rank": 1,
+            "price": 590.0,
+            "score": 80.0,
+            "metrics": {"net_debt_ebitda": 0.5, "fcf_yield": 0.07},
+            "gate": {"pass": False, "fcf_yield": 0.07, "needed": 0.055},
+            "top_quality": True,
+            "candidate": False,
+        }
+    ]
+    anyio.run(
+        client.app.state.ranker.store.set_setting,
+        "buffett_scores",
+        {
+            "result": {"ranked": ranked, "excluded": []},
+            "at": 1.0,
+            "treasury": {"date": "d", "yield": 0.04},
+        },
+    )
+    anyio.run(client.app.state.accounts["portfolios"]["sim"].tick)
+    p = client.get("/api/core-stocks/proposals?account=sim").json()
+    assert p["bear"]["active"] and round(p["bear"]["drawdown"], 2) == 0.35
+    assert p["buys"] == []  # no outright stock buying in a bear
+    assert p["entry_prices"][0]["entry_price"] == round(590.0 * 0.07 / 0.08, 2)
+    assert p["puts"] == [] and any("SPY" in n for n in p["put_notes"])

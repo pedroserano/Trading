@@ -17,10 +17,14 @@ export function CoreOrder({
   symbol,
   shares,
   sell,
+  put,
+  call,
 }: {
   symbol: string;
   shares: number;
   sell: boolean;
+  put?: boolean;
+  call?: boolean;
 }) {
   const account = useContext(AccountContext);
   const [open, setOpen] = useState(false);
@@ -28,20 +32,22 @@ export function CoreOrder({
   const [limit, setLimit] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // A put is sold to open (a credit, "would own" so automanage never uses margin for it);
+  // shares are bought to open (a debit) or sold to close (a credit).
   const body = (price: string) => ({
     account,
-    intent: sell ? "close" : "open",
+    intent: sell && !put ? "close" : "open",
     legs: [
       {
         symbol,
-        quantity: sell ? -shares : shares,
-        effect: sell ? "close" : "open",
+        quantity: sell || put ? -shares : shares,
+        effect: sell && !put ? "close" : "open",
       },
     ],
-    // Prices are net: a credit is positive, so a buy is a negative limit.
-    limit_net: price === "" ? null : (sell ? 1 : -1) * Number(price),
+    limit_net: price === "" ? null : (sell || put ? 1 : -1) * Number(price),
     duration: "DAY",
-    core: true,
+    core: !put && !call,
+    ...(put ? { view: "would_own" } : {}),
   });
   const review = async (price: string) => {
     setErr(null);
@@ -72,7 +78,8 @@ export function CoreOrder({
   return (
     <div className="core-order">
       <div>
-        {sell ? "Sell" : "Buy"} {shares} {symbol} at a limit of{" "}
+        {sell || put ? "Sell" : "Buy"} {shares} {put ? "contract(s) of " : ""}
+        {symbol} at a limit of{" "}
         <input
           aria-label="Limit price per share"
           type="number"

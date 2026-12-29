@@ -578,3 +578,21 @@ be automatic because every order is a tap. Bug fixed on the way: Proposals faile
 the account held a ranked stock, because the saved Treasury (a date and a yield) was used as a number.
 Not built: cash-secured put entry for Core, the scale-in by drawdown level (-20, -30, -40%), the
 gross-exposure cap counting put assignment, and the PM-floor de-risking order (section 5.5).
+
+**Round of remaining items, built:** (1) The Reserve fund (default SGOV): its market value counts
+toward Reserve, cash is held back only for what it does not cover, and it is not Core stock. (2)
+`docs/BUFFETT.md` is a guide in the app (`/guide/buffett`), linked from the Core page. (3) A company that
+tags no share count gets one from net income over diluted EPS, read inside one filing so splits cancel
+(flag "share count derived from net income and EPS"); the company cache is versioned fund3. (4)
+Optional rotate-out of the index fund (off): when stock buys lack cash, propose selling fund shares,
+with the tax-lot caveat. (5) `core_puts.py`: in a bear, cash-secured puts on top-quality stocks at the
+strike where the resume yield is met, a third of a name's budget per drawdown level (-20, -30, -40%),
+capped by room and by free cash. (6) `core_leaps.py`: with a leverage target above 1.0 on a LEAPS account,
+deep in-the-money calls (delta 0.80 or more, 12 to 24 months) sized to the exposure the target asks for
+within a premium cap of 10% of Core equity and free cash; held LEAPS inside 180 days are flagged for a
+roll. Not built, and why: short box spreads (the buying power a box takes has not been measured, plan
+phase 0, and boxes are portfolio margin only); the portfolio margin floor de-risking order (section
+5.5, portfolio margin only, unverifiable without such an account); the stress test repricing LEAPS at
+the stressed price; excluding Core LEAPS' delta from the portfolio delta; a leverage target for the
+index fund; the SIC cross-check; the guard that refuses an options trade because Core needs the money;
+Bob on Fire and LEAPS as scanner trade types.

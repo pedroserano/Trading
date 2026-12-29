@@ -2,6 +2,7 @@
 Core Universe, and the capital allocator's per-account settings."""
 
 from collections.abc import Callable
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -9,7 +10,8 @@ from pydantic import BaseModel, Field
 from . import allocator as alloc_mod
 from . import buffett as buffett_mod
 from . import cash as cash_mod
-from . import core_bear, core_manage
+from . import chain as chain_mod
+from . import core_bear, core_leaps, core_manage, core_puts
 from . import universe as universe_mod
 from .fundamentals import Fundamentals
 from .strategies import COVERED_KINDS
@@ -183,6 +185,162 @@ def build(
             settings["bear_resume_spread"],
         )
 
+    async def bear_puts(account, result, alloc, bear, cash, entry, held, prices, snap):
+        """Cash-secured puts on top-quality stocks at the strike where the resume yield is met."""
+        today = portfolios[account].clock().date()
+        per_high = alloc["allocation"]["per_name"]["high"]
+        scale = core_puts.scale(bear["drawdown"])
+        total_left = min(alloc["allocation"].get("buy_room") or 0.0, cash["spendable"])
+        out, notes = [], []
+        mine = {
+            u["symbol"]: sum(cash_mod.put_cost(x) for x in u.get("strategies", []))
+            for u in snap.get("underlyings", [])
+        }
+        for e in entry[:12]:
+            sym = e["symbol"]
+            if not e["entry_price"] or not e["price"] or e["entry_price"] >= e["price"]:
+                continue  # already at the resume yield: a buy, not a put
+            budget = (
+                scale * per_high
+                - (held.get(sym, 0.0) * (prices.get(sym) or 0.0))
+                - mine.get(sym, 0.0)
+            )
+            try:
+                exps = chain_mod.expirations(await source.expirations(sym), today)
+                exp = core_puts.pick_expiration(exps)
+                if exp is None:
+                    notes.append(f"{sym}: no expiration 30 to 60 days out.")
+                    continue
+                d = date.fromisoformat(exp["date"])
+                rows = chain_mod.chain_rows(
+                    await source.option_chain(sym, d, d, strike_count=None) or {}
+                )["rows"]
+            except Exception as ex:  # one name's chain failing never hides the rest
+                notes.append(f"{sym}: option chain unavailable ({type(ex).__name__}).")
+                continue
+            row = core_puts.pick_put(rows, e["entry_price"])
+            if row is None:
+                notes.append(f"{sym}: no put strike at or under {e['entry_price']:,.2f}.")
+                continue
+            n, why = core_puts.size(
+                row["strike"],
+                budget,
+                total_left,
+                cash["spendable"] - sum(p["notional"] for p in out),
+            )
+            if n < 1:
+                notes.append(f"{sym}: {why}.")
+                continue
+            put = row["put"]
+            mid = put.get("mark") if put.get("mark") is not None else None
+            total_left -= n * row["strike"] * 100
+            out.append(
+                {
+                    "symbol": sym,
+                    "put_symbol": put["symbol"],
+                    "strike": row["strike"],
+                    "expiration": exp["date"],
+                    "dte": exp["dte"],
+                    "contracts": n,
+                    "credit": mid,
+                    "notional": n * row["strike"] * 100,
+                    "reasons": [
+                        f"strike {row['strike']:g} is at or under {e['entry_price']:,.2f}, "
+                        f"where the yield reaches {bear['resume_yield']:.1%}; assignment "
+                        "means the buy rule was met",
+                        f"{bear['drawdown']:.0%} market fall: {scale:.0%} of a name's "
+                        "budget is open",
+                    ],
+                }
+            )
+        return out, notes
+
+    async def leaps_plan(account, result, alloc, cash, held, prices, snap):
+        """LEAPS to reach the leverage target (accounts whose leverage target is above 1.0),
+        and the LEAPS already held that are inside the roll floor."""
+        a = alloc["allocation"]
+        today = portfolios[account].clock().date()
+        out, notes, rolls = [], [], []
+        exposure = 0.0
+        for u in snap.get("underlyings", []):
+            for stg in u.get("strategies", []):
+                for leg in stg.get("legs", []):
+                    if (
+                        leg.get("kind") == "OPTION"
+                        and leg.get("put_call") == "C"
+                        and leg.get("quantity", 0) > 0
+                        and (leg.get("dte") or 0) >= 90
+                    ):
+                        exposure += (
+                            (leg.get("delta") or 0.0)
+                            * 100
+                            * leg["quantity"]
+                            * (u.get("price") or 0.0)
+                        )
+                        if core_leaps.needs_roll(leg["dte"]):
+                            rolls.append(
+                                f"{u['symbol']} {leg['strike']:g} call, {leg['dte']} days left: "
+                                f"inside the {core_leaps.ROLL_FLOOR_DTE}-day roll floor. Roll it "
+                                "from the Positions page; a roll opens a position."
+                            )
+        if not (a.get("financing_by") == "LEAPS" and a.get("financing", 0) > 0):
+            return out, notes, rolls
+        need = core_leaps.exposure_needed(a["financing"], exposure)
+        premium_left = core_leaps.PREMIUM_SHARE * (a["sleeves"]["core_equity"]) - 0.0
+        cash_left = cash["spendable"]
+        names = [x for x in result["ranked"] if x["symbol"] in held or x.get("candidate")]
+        for x in names[:8]:
+            if need <= 0:
+                break
+            sym, price = x["symbol"], x.get("price")
+            if not price:
+                continue
+            try:
+                exps = chain_mod.expirations(await source.expirations(sym), today)
+                exp = core_leaps.pick_expiration(exps)
+                if exp is None:
+                    notes.append(f"{sym}: no expiration 12 to 24 months out.")
+                    continue
+                d = date.fromisoformat(exp["date"])
+                raw = await source.option_chain(sym, d, d, strike_count=None) or {}
+                rows = chain_mod.chain_rows(raw)["rows"]
+            except Exception as ex:
+                notes.append(f"{sym}: option chain unavailable ({type(ex).__name__}).")
+                continue
+            row = core_leaps.pick_call(rows)
+            if row is None:
+                notes.append(f"{sym}: no call with delta 0.80 or more.")
+                continue
+            c = row["call"]
+            n, why = core_leaps.size(need, price, c["delta"], c["mark"], premium_left, cash_left)
+            if n < 1:
+                notes.append(f"{sym}: {why}.")
+                continue
+            cost = n * c["mark"] * 100
+            exp_added = n * c["delta"] * 100 * price
+            need -= exp_added
+            premium_left -= cost
+            cash_left -= cost
+            out.append(
+                {
+                    "symbol": sym,
+                    "call_symbol": c["symbol"],
+                    "strike": row["strike"],
+                    "expiration": exp["date"],
+                    "dte": exp["dte"],
+                    "contracts": n,
+                    "debit": c["mark"],
+                    "cost": round(cost, 2),
+                    "delta": c["delta"],
+                    "exposure": round(exp_added, 2),
+                    "reasons": [
+                        f"delta {c['delta']:.2f} call adds {exp_added:,.0f} of stock exposure for "
+                        f"{cost:,.0f} of cash toward the {a['leverage']:.2f}x leverage target"
+                    ],
+                }
+            )
+        return out, notes, rolls
+
     async def proposals_for(account: str) -> dict:
         snap = portfolios[account].snapshot or {}
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
@@ -258,10 +416,24 @@ def build(
                             ),
                         }
                     )
+        puts, put_notes = [], []
+        if bear["active"] and result and alloc["allocation"].get("per_name"):
+            puts, put_notes = await bear_puts(
+                account, result, alloc, bear, cash, entry, held, prices, snap
+            )
+        leaps, leaps_notes, leaps_rolls = [], [], []
+        if result and not bear["active"]:
+            leaps, leaps_notes, leaps_rolls = await leaps_plan(
+                account, result, alloc, cash, held, prices, snap
+            )
         return {
             "account": account,
             "ranked_at": saved.get("at"),
             "bear": bear,
+            "leaps": leaps,
+            "leaps_notes": leaps_notes + leaps_rolls,
+            "puts": puts,
+            "put_notes": put_notes,
             "entry_prices": entry,
             "level": alloc["settings"]["core_level"],
             "rebalance_days": alloc["settings"]["rebalance_days"],
