@@ -313,7 +313,10 @@ def test_holdings_view_reads_your_list_against_the_band_caps_and_ranking():
     assert by["CCC"]["status"] == "trim" and by["CCC"]["trim_shares"] == 100  # 20,000 vs cap 15,000
     assert by["CCC"]["screen"].startswith("fails a hard check")
     assert any("your list says 400 shares, the account holds 100" in n for n in by["CCC"]["notes"])
-    assert by["DDD"]["screen"] == "not in the last ranking" and by["DDD"]["status"] == "below"
+    assert by["DDD"]["screen"] == "not in the last ranking" and by["DDD"]["status"] is None
+    assert any(
+        "not screened" in n for n in by["DDD"]["notes"]
+    )  # a fund or unranked stock gets no caps
     assert v["names"] == 4 and v["total"] == 30 * 50 + 70 * 50 + 400 * 50 + 3 * 40
     text = " ".join(v["warnings"])
     assert "4 names; the plan holds at least 15" in text and "sectors known" in text
@@ -326,4 +329,4 @@ def test_holdings_view_notes_which_held_shares_have_covered_calls():
     held = {"AAA": 300.0}
     v = B.holdings_view(dict(held), held, {"AAA": 50.0}, None, {}, {}, {"AAA": 100.0})
     (h,) = v["holdings"]
-    assert h["notes"] == ["100 of 300 shares have covered calls written; 200 uncovered"]
+    assert "100 of 300 shares have covered calls written; 200 uncovered" in h["notes"]

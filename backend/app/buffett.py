@@ -155,6 +155,7 @@ def metric_values(f: dict, price: float | None, risk: dict) -> tuple[dict, list[
     ):
         flags.append("interest expense not tagged")
     return {
+        "net_debt_ebitda": fm.net_debt_to_ebitda(f),
         "roic": roic,
         "gp_assets": gp_assets,
         "accruals": fm.accruals_ratio(f),
@@ -433,7 +434,10 @@ def holdings_view(
                 f"{cov:g} of {have:g} shares have covered calls written; {have - cov:g} uncovered"
             )
         status, add_low, add_high, trim = None, None, None, None
-        if value is not None and per.get("high") and nlv:
+        screened = sym in ranked or sym in left_out
+        if not screened:
+            notes.append("not screened (a fund or an unranked stock): bands and caps not applied")
+        if screened and value is not None and per.get("high") and nlv:
             if limits.get("trim") and value >= limits["trim"]:
                 status = "trim"
                 trim = math.ceil((value - limits["trim"]) / price)

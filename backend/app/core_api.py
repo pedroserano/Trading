@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from . import allocator as alloc_mod
 from . import buffett as buffett_mod
+from . import cash as cash_mod
+from . import core_manage
 from . import universe as universe_mod
 from .fundamentals import Fundamentals
 from .strategies import COVERED_KINDS
@@ -51,6 +53,27 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         ranker.start()
         return await ranker.view()
 
+    def stock_held(account: str) -> tuple[dict, dict, dict]:
+        """(prices, long shares held, shares with covered calls) read from the account."""
+        snap = portfolios[account].snapshot or {}
+        prices: dict = {}
+        held: dict = {}
+        covered: dict = {}
+        for u in snap.get("underlyings", []):
+            prices[u["symbol"]] = u.get("price")
+            for stg in u.get("strategies", []):
+                for leg in stg.get("legs", []):
+                    if leg.get("kind") == "EQUITY" and leg.get("quantity", 0) > 0:
+                        held[u["symbol"]] = held.get(u["symbol"], 0.0) + leg["quantity"]
+                    elif (
+                        stg.get("name") in COVERED_KINDS
+                        and leg.get("kind") == "OPTION"
+                        and leg.get("put_call") == "C"
+                        and leg.get("quantity", 0) < 0
+                    ):
+                        covered[u["symbol"]] = covered.get(u["symbol"], 0.0) - 100 * leg["quantity"]
+        return prices, held, covered
+
     async def core_allocation(account: str) -> dict:
         """The sleeves and Core's targets for an account, and its settings."""
         pf = portfolios[account]
@@ -59,10 +82,8 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         margin = acct.get("margin_type") or "reg_t"
         saved = (await store.get_setting(alloc_mod.KEY) or {}).get(account)
         st = alloc_mod.merged(saved, margin)
-        prices = {u["symbol"]: u.get("price") for u in snap.get("underlyings", [])}
-        held = sum(
-            (prices.get(sym) or 0.0) * n for sym, n in (getattr(pf, "core", {}) or {}).items()
-        )
+        prices, shares, _ = stock_held(account)
+        held = sum((prices.get(sym) or 0.0) * n for sym, n in shares.items())
         out = alloc_mod.allocate(
             acct.get("net_liq"),
             alloc_mod.options_bp(snap),
@@ -107,7 +128,7 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         known(account)
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
-        held = dict(getattr(portfolios[account], "core", {}) or {})
+        held = stock_held(account)[1]
         return {
             "account": account,
             "ranked_at": saved.get("at"),
@@ -121,24 +142,9 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
     @router.get("/api/core-stocks/holdings", dependencies=[Depends(require_login)])
     async def api_core_holdings(account: str = "sim"):
         known(account)
-        pf = portfolios[account]
-        snap = pf.snapshot or {}
         saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
         alloc = await core_allocation(account)
-        prices, held, covered = {}, {}, {}
-        for u in snap.get("underlyings", []):
-            prices[u["symbol"]] = u.get("price")
-            for stg in u.get("strategies", []):
-                for leg in stg.get("legs", []):
-                    if leg.get("kind") == "EQUITY" and leg.get("quantity", 0) > 0:
-                        held[u["symbol"]] = held.get(u["symbol"], 0.0) + leg["quantity"]
-                    elif (
-                        stg.get("name") in COVERED_KINDS
-                        and leg.get("kind") == "OPTION"
-                        and leg.get("put_call") == "C"
-                        and leg.get("quantity", 0) < 0
-                    ):
-                        covered[u["symbol"]] = covered.get(u["symbol"], 0.0) - 100 * leg["quantity"]
+        prices, held, covered = stock_held(account)
         # Core is what the account holds: every long share position, read live from the
         # broker, so a sold stock leaves the list by itself.
         return {
@@ -151,6 +157,43 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
                 alloc["allocation"],
                 alloc["settings"],
                 covered,
+            ),
+        }
+
+    @router.get("/api/core-stocks/proposals", dependencies=[Depends(require_login)])
+    async def api_core_proposals(account: str = "sim"):
+        known(account)
+        snap = portfolios[account].snapshot or {}
+        saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
+        alloc = await core_allocation(account)
+        prices, held, covered = stock_held(account)
+        view = buffett_mod.holdings_view(
+            dict(held), held, prices, saved.get("result"), alloc["allocation"],
+            alloc["settings"], covered,
+        )  # fmt: skip
+        puts = sum(
+            cash_mod.put_cost(x)
+            for u in snap.get("underlyings", [])
+            for x in u.get("strategies", [])
+            # Only puts nothing protects would be assigned for cash: a spread's long put
+            # limits what it can cost, and the app's options rules close those first.
+            if not any(
+                leg.get("kind") == "OPTION" and leg.get("put_call") == "P" and leg["quantity"] > 0
+                for leg in x.get("legs", [])
+            )
+        )
+        reserve = (alloc["allocation"].get("sleeves") or {}).get("reserve") or 0.0
+        cash = core_manage.spendable_cash(snap.get("account"), reserve, puts)
+        return {
+            "account": account,
+            "ranked_at": saved.get("at"),
+            **core_manage.propose(
+                view["holdings"],
+                saved.get("result"),
+                alloc["allocation"],
+                cash,
+                saved.get("treasury"),
+                alloc["settings"],
             ),
         }
 

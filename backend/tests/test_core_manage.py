@@ -1,0 +1,106 @@
+from app import core_manage as M
+
+
+def x(sym, rank, price=50.0, cand=False, nd=0.5, y=0.07, name=None):
+    return {
+        "symbol": sym,
+        "rank": rank,
+        "price": price,
+        "candidate": cand,
+        "metrics": {"net_debt_ebitda": nd, "fcf_yield": y},
+        "gate": {"fcf_yield": y, "needed": 0.06},
+    }
+
+
+def hold(sym, shares, price=50.0, status="in", trim=None):
+    v = shares * price
+    return {
+        "symbol": sym,
+        "shares": shares,
+        "price": price,
+        "value": v,
+        "pct_nlv": v / 100_000,
+        "status": status,
+        "trim_shares": trim,
+    }
+
+
+ALLOC = {
+    "ok": True,
+    "per_name": {"low": 2_000.0, "high": 3_000.0},
+    "name_limits": {"no_buy": 10_000.0, "trim": 15_000.0},
+    "buy_room": 20_000.0,
+}
+ST = {"names_min": 3, "name_hard_pct": 0.15}
+
+
+def cash(spend):
+    return {"free_cash": spend, "reserve": 0.0, "puts": 0.0, "spendable": spend}
+
+
+def test_spendable_cash_leaves_reserve_and_put_cash_and_never_borrows():
+    acct = {"cash": 30_000.0, "sweep": 5_000.0, "margin_balance": 0.0}
+    c = M.spendable_cash(acct, 10_000.0, 8_000.0)
+    assert c["spendable"] == 17_000.0
+    assert M.spendable_cash({**acct, "margin_balance": 1.0}, 0, 0)["spendable"] == 0.0
+    assert M.spendable_cash({**acct, "cash": -1.0}, 0, 0)["spendable"] == 5_000.0 * 0
+
+
+def test_sell_rules_follow_the_blueprint_and_a_fall_inside_the_top_forty_is_not_a_sell():
+    assert M.sell_reasons(x("A", 25), 100, 0.04) == []  # rank 5 to 25 of 100: still inside 40
+    assert "outside the top 40%" in M.sell_reasons(x("B", 41), 100, 0.04)[0]
+    assert "net debt / EBITDA 3.5" in M.sell_reasons(x("C", 5, nd=3.5), 100, 0.04)[0]
+    assert "under half the Treasury" in M.sell_reasons(x("D", 5, y=0.015), 100, 0.04)[0]
+    assert M.sell_reasons(x("E", 5, y=0.02), 100, 0.04) == []  # exactly half is not under
+
+
+def test_buys_top_up_below_band_first_then_new_names_in_whole_shares_inside_the_cash():
+    result = {
+        "ranked": [
+            x("HELD", 1, cand=True),
+            x("NEW1", 2, cand=True),
+            x("NEW2", 3, cand=True),
+            x("DEAR", 4),
+        ]
+    }
+    holdings = [hold("HELD", 20, status="below"), hold("DEAR", 10)]
+    out = M.propose(holdings, result, ALLOC, cash(4_000.0), 0.04, ST)
+    by = {b["symbol"]: b for b in out["buys"]}
+    assert by["HELD"]["kind"] == "top up" and by["HELD"]["shares"] == 30  # 1,500 to the 2,500 mid
+    assert "NEW1" in by and by["NEW1"]["shares"] == 50 and by["NEW1"]["cost"] == 2500.0 - 0
+    assert sum(b["cost"] for b in out["buys"]) <= 4_000.0  # never beyond the cash
+    assert "DEAR" not in by  # held, not a candidate: no buy
+
+
+def test_no_cash_means_no_buys_and_says_why_with_no_margin():
+    result = {"ranked": [x("NEW", 1, cand=True)]}
+    out = M.propose([], result, ALLOC, cash(0.0), 0.04, ST)
+    assert out["buys"] == [] and any("No margin" in n for n in out["notes"])
+
+
+def test_new_names_stop_at_the_least_number_of_names():
+    result = {"ranked": [x(f"N{i}", i, cand=True) for i in range(1, 6)]}
+    holdings = [hold("N1", 50), hold("N2", 50)]
+    out = M.propose(holdings, result, ALLOC, cash(50_000.0), 0.04, ST)  # names_min is 3
+    assert [b["symbol"] for b in out["buys"]] == ["N3"]
+
+
+def test_sells_and_trims_only_screened_stocks_and_a_fund_is_left_alone():
+    result = {
+        "ranked": [x("OUT", 90), x("BIG", 1), x("OK", 2)] + [x(f"F{i}", 3 + i) for i in range(7)]
+    }
+    holdings = [
+        hold("OUT", 10),
+        hold("BIG", 400, status="trim", trim=100),
+        hold("OK", 10),
+        hold("VOO", 100, price=600.0, status=None),
+    ]
+    out = M.propose(holdings, result, ALLOC, cash(0.0), 0.04, ST)
+    assert [s["symbol"] for s in out["sells"]] == ["OUT"]
+    assert [t["symbol"] for t in out["trims"]] == ["BIG"] and out["trims"][0]["shares"] == 100
+    assert not any(a["symbol"] == "VOO" for a in out["sells"] + out["trims"])
+
+
+def test_no_ranking_gives_no_proposals():
+    out = M.propose([], None, ALLOC, cash(1.0), 0.04, ST)
+    assert out["buys"] == [] and out["notes"] == ["No ranking yet."]

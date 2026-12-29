@@ -3,6 +3,7 @@ import { getJson, postJson } from "./api";
 import { num, pct } from "./format";
 import { Candidates } from "./CoreCandidates";
 import { Holdings } from "./CoreHoldings";
+import { Proposals } from "./CoreProposals";
 import { Sleeves } from "./CoreSleeves";
 import { usePolling } from "./usePolling";
 
@@ -75,11 +76,38 @@ const PILLARS = [
 ] as const;
 
 /** The core stock lens: the Buffett screen and ranking of the universe you list. Read only. */
+/** The value a ranking column sorts by (null sorts last either way). */
+function sortValue(x: Ranked, key: string): number | string | null {
+  if (key.startsWith("pillar:"))
+    return x.pillars[key.slice(7) as keyof Ranked["pillars"]] ?? null;
+  switch (key) {
+    case "rank":
+      return x.rank;
+    case "symbol":
+      return x.symbol;
+    case "sector":
+      return x.sector;
+    case "score":
+      return x.score;
+    case "fcf":
+      return x.metrics.fcf_yield ?? null;
+    case "price":
+      return x.gate?.pass == null ? null : x.gate.pass ? 1 : 0;
+    case "verdict":
+      return x.candidate ? 2 : x.top_quality ? 1 : 0;
+  }
+  return null;
+}
+
 function Screen() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showOut, setShowOut] = useState(false);
+  const [sort, setSort] = useState<{ key: string; desc: boolean }>({
+    key: "rank",
+    desc: false,
+  });
 
   const load = useCallback(async (current: () => boolean) => {
     try {
@@ -118,6 +146,36 @@ function Screen() {
     dropped: view.universe.settings.dropped_sectors,
   };
   const r = view.result;
+  const sortedRanked = [...(r?.ranked ?? [])].sort((a, b) => {
+    const x = sortValue(a, sort.key);
+    const y = sortValue(b, sort.key);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    const c = x < y ? -1 : x > y ? 1 : 0;
+    return sort.desc ? -c : c;
+  });
+  const th = (key: string, label: string, title?: string, left?: boolean) => (
+    <th
+      key={key}
+      title={title}
+      className={`sortable ${left ? "l" : ""}`}
+      aria-sort={
+        sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"
+      }
+      onClick={() =>
+        setSort({
+          key,
+          // Text and rank start low to high; every figure starts with the biggest.
+          desc:
+            sort.key === key
+              ? !sort.desc
+              : !["rank", "symbol", "sector"].includes(key),
+        })
+      }
+    >
+      {label}
+      {sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}
+    </th>
+  );
   const when = view.at ? new Date(view.at * 1000).toLocaleString() : null;
   return (
     <div className="core-stocks">
@@ -229,28 +287,32 @@ function Screen() {
             <table className="positions core-rank">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th className="l">Stock</th>
-                  <th className="l">Sector</th>
-                  <th>Score</th>
-                  {PILLARS.map(([k, name, w]) => (
-                    <th key={k} title={`${name}: ${w} of the score`}>
-                      {name}
-                    </th>
-                  ))}
-                  <th title="Free cash flow over market value, at today's price">
-                    FCF yield
-                  </th>
-                  <th title="Is the price low enough: free cash flow yield (through the cycle) at least the 10-year Treasury plus 1.5 points?">
-                    Price
-                  </th>
-                  <th title="A candidate is among the best by score AND passes the price test. Great business at a dear price: wait.">
-                    Verdict
-                  </th>
+                  {th("rank", "#")}
+                  {th("symbol", "Stock", undefined, true)}
+                  {th("sector", "Sector", undefined, true)}
+                  {th("score", "Score")}
+                  {PILLARS.map(([k, name, w]) =>
+                    th(`pillar:${k}`, name, `${name}: ${w} of the score`),
+                  )}
+                  {th(
+                    "fcf",
+                    "FCF yield",
+                    "Free cash flow over market value, at today's price",
+                  )}
+                  {th(
+                    "price",
+                    "Price",
+                    "Is the price low enough: free cash flow yield (through the cycle) at least the 10-year Treasury plus 1.5 points?",
+                  )}
+                  {th(
+                    "verdict",
+                    "Verdict",
+                    "A candidate is among the best by score AND passes the price test. Great business at a dear price: wait.",
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {r.ranked.map((x) => (
+                {sortedRanked.map((x) => (
                   <tr key={x.symbol}>
                     <td>{x.rank}</td>
                     <td className="l" title={x.name ?? undefined}>
@@ -355,6 +417,7 @@ function Screen() {
 const TABS = [
   ["holdings", "Holdings"],
   ["candidates", "Candidates"],
+  ["proposals", "Proposals"],
   ["screen", "Ranking"],
 ] as const;
 
@@ -387,6 +450,7 @@ export default function CoreStocks() {
       {tab === "candidates" ? (
         <Candidates onRank={() => setTab("screen")} />
       ) : null}
+      {tab === "proposals" ? <Proposals /> : null}
       {tab === "screen" ? <Screen /> : null}
     </div>
   );

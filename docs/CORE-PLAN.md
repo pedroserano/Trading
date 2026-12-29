@@ -526,3 +526,16 @@ typed Core shares list. Core is every long share position the account holds, rea
 on each refresh, so a stock sold at Schwab leaves the tab by itself. Shares that have covered
 calls written are noted (covered versus uncovered). The typed list stays only for what the
 beta-weighted delta leaves out.
+
+**Phase 5, first part (proposals, read only):** `backend/app/core_manage.py` and the Core page's
+Proposals tab list what the plan would sell, trim and buy today, each with its reason, and place
+nothing. Cash to spend is cash and sweep (never margin) less the Reserve sleeve and the cash
+unprotected short puts would need if assigned. Buys are whole shares, rounded down, toward the middle
+of the per-name band: held names below the band first, then new candidates while there are fewer
+than the least number of names. Sells use the blueprint's rules (outside the top 40% of the ranked
+universe, net debt / EBITDA over 3.0, or FCF yield under half the Treasury); a fall inside the top 40%
+is not a sell. Trims only past the hard cap. Stocks not in the ranking (index funds, unscreened) are
+never bought, sold or trimmed, and get no band or caps. Holdings, Candidates and the sleeves now all
+read the shares the account really holds. The Ranking table sorts on every column. Not built: placing
+the orders (stock opening on tickets, sim stock fills, the guard hook, Propose level), the bear protocol
+(phase 6) and CSP entry.

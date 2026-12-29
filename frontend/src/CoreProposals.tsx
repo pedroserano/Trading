@@ -1,0 +1,127 @@
+import { useCallback, useContext, useState } from "react";
+import { getJson } from "./api";
+import { AccountContext } from "./context";
+import { money } from "./format";
+import { usePolling } from "./usePolling";
+
+interface Item {
+  symbol: string;
+  shares: number;
+  price: number;
+  cost?: number;
+  proceeds?: number;
+  kind?: string;
+  rank?: number;
+  reasons: string[];
+}
+interface Cash {
+  free_cash: number;
+  reserve: number;
+  puts: number;
+  spendable: number;
+}
+interface View {
+  buys: Item[];
+  sells: Item[];
+  trims: Item[];
+  cash: Cash;
+  notes: string[];
+  ranked_at: number | null;
+}
+
+function Table({
+  title,
+  items,
+  sell,
+}: {
+  title: string;
+  items: Item[];
+  sell?: boolean;
+}) {
+  return (
+    <section>
+      <h3>
+        {title} ({items.length})
+      </h3>
+      {items.length === 0 ? (
+        <p className="dim-text">None.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="positions core-rank">
+            <thead>
+              <tr>
+                <th className="l">Stock</th>
+                <th className="l">Action</th>
+                <th>Shares</th>
+                <th>Price</th>
+                <th>{sell ? "Proceeds" : "Cost"}</th>
+                <th className="l">Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((x) => (
+                <tr key={x.symbol}>
+                  <td className="l">
+                    <a href={`#/trade/${x.symbol}`}>{x.symbol}</a>
+                  </td>
+                  <td className="l">
+                    {sell ? "Sell" : x.kind === "top up" ? "Buy more" : "Buy"}
+                  </td>
+                  <td>{x.shares}</td>
+                  <td>{money(x.price)}</td>
+                  <td>{money((sell ? x.proceeds : x.cost) ?? 0)}</td>
+                  <td className="l wrap-ok">{x.reasons.join("; ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Core Proposals: what the plan would buy, trim or sell today, with reasons. Reads only. */
+export function Proposals() {
+  const account = useContext(AccountContext);
+  const [view, setView] = useState<View | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(
+    async (current: () => boolean) => {
+      try {
+        const v = await getJson<View>(
+          `/api/core-stocks/proposals?account=${encodeURIComponent(account)}`,
+        );
+        if (current()) {
+          setView(v);
+          setError(null);
+        }
+      } catch (e) {
+        if (current()) setError((e as Error).message);
+      }
+    },
+    [account],
+  );
+  usePolling(load, 30000);
+  if (error) return <div className="banner warn">{error}</div>;
+  if (!view) return <div className="dim-text">Loading…</div>;
+  const c = view.cash;
+  return (
+    <div className="core-proposals">
+      <p className="sub">
+        Cash to spend {money(c.spendable)}: {money(c.free_cash)} cash and sweep,
+        less {money(c.reserve)} Reserve and {money(c.puts)} kept for short puts.
+        Never margin. These are what the plan would do on the last ranking;
+        nothing is placed.
+      </p>
+      {view.notes.map((n) => (
+        <div key={n} className="msg">
+          {n}
+        </div>
+      ))}
+      <Table title="Sell" items={view.sells} sell />
+      <Table title="Trim" items={view.trims} sell />
+      <Table title="Buy" items={view.buys} />
+    </div>
+  );
+}
