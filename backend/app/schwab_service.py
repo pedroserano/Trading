@@ -24,6 +24,9 @@ SOFT_401_LIMIT = 3
 PERMANENT_OAUTH_ERRORS = {"invalid_grant", "invalid_client", "unauthorized_client"}
 
 
+RATE_LIMIT_WAITS = (2.0, 5.0, 10.0)  # seconds before each retry of a market-data read
+
+
 class SchwabNotConnected(Exception):
     pass
 
@@ -282,6 +285,18 @@ class SchwabService:
         if resp.status_code < 300 and (self._soft_401s or self._auth_failure):
             log.info("Schwab answered normally again; clearing the earlier sign-in failure")
             self._clear_auth_failure()
+        # Quote and chain reads that hit the rate limit wait and try again (a scan makes many),
+        # so one 429 does not stop it; orders are never retried here.
+        for wait in RATE_LIMIT_WAITS if _market_data(method) else ():
+            if resp.status_code != 429:
+                break
+            try:
+                wait = min(float(resp.headers.get("Retry-After") or wait), 30.0)
+            except ValueError:
+                pass
+            log.warning("Schwab 429 on %s; waiting %.0fs before trying again", method, wait)
+            await asyncio.sleep(wait)
+            resp = await self._send(method, *args, **kwargs)
         if resp.status_code == 429:
             raise SchwabError("Schwab rate limit reached (429). Retrying shortly.")
         if resp.status_code >= 300:

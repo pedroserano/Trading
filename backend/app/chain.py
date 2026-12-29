@@ -118,8 +118,19 @@ def chain_rows(raw: dict) -> dict:
     em = None
     if spot and atm_iv and dte is not None:
         em = spot * atm_iv / 100 * math.sqrt(max(dte, 0) / 365)
+    # Today's move, from the chain's own underlying block: points and percent.
+    under = raw.get("underlying") if isinstance(raw.get("underlying"), dict) else {}
+    close = _f(under, "close", "closePrice")
+    change = _f(under, "change", "netChange")
+    if change is None and spot is not None and close:
+        change = spot - close
+    change_pct = _f(under, "percentChange", "netPercentChange")
+    if change_pct is None and change is not None and close:
+        change_pct = change / close * 100
     return {
         "underlying_price": spot,
+        "change": None if change is None else round(change, 2),
+        "change_pct": None if change_pct is None else round(change_pct, 2),
         "dte": dte,
         "atm_iv": None if atm_iv is None else round(atm_iv, 2),
         "expected_move": None if em is None else round(em, 2),

@@ -446,6 +446,15 @@ export default function Trade({ symbol, cover = NO_COVER }: { symbol: string; co
         </form>
         <div className="trade-stats">
           <span className="big">{num(spot, 2)}</span>
+          {chain?.change != null ? (
+            <span
+              className={`chg ${tone(chain.change)}`}
+              title="Today's move from the last close"
+            >
+              {signed(chain.change, 2)}
+              {chain.change_pct != null ? ` (${signed(chain.change_pct, 2)}%)` : ""}
+            </span>
+          ) : null}
           <span>
             IV {num(chain?.atm_iv ?? null, 1)}
             <span className="sub"> at {exp ? shortDate(exp) : "–"}</span>

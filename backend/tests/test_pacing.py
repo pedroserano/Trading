@@ -5,7 +5,7 @@ import pytest
 
 from app import datasource as ds
 from app.pacing import Pacer, background, is_background, run_in_background
-from app.schwab_service import SchwabNotConnected, SchwabService, _market_data
+from app.schwab_service import SchwabError, SchwabNotConnected, SchwabService, _market_data
 
 
 @pytest.fixture
@@ -217,3 +217,41 @@ async def test_a_scan_goes_ahead_of_routine_refreshes_and_counts_its_waits():
     finally:
         asyncio.sleep = real
     assert waited[1] == 1 and waited[0] >= 60
+
+
+@pytest.mark.anyio
+async def test_a_rate_limited_market_read_waits_and_retries_but_an_order_does_not(monkeypatch):
+    from app import schwab_service
+
+    monkeypatch.setattr(schwab_service, "RATE_LIMIT_WAITS", (0.0, 0.0))
+    svc = SchwabService.__new__(SchwabService)
+    svc._usable = lambda: True
+    svc._soft_401s = 0
+    svc._auth_failure = None
+    answers = [429, 429, 200]
+    calls = []
+
+    class Resp:
+        def __init__(self, code):
+            self.status_code = code
+            self.headers = {}
+            self.content = b""
+            self.text = ""
+
+    async def send(method, *a, **k):
+        calls.append(method)
+        return Resp(answers.pop(0) if answers else 429)
+
+    svc._send = send
+    resp = await svc._request("get_option_chain", "SPY")
+    assert resp.status_code == 200 and len(calls) == 3
+    answers[:] = [429, 429, 429]
+    calls.clear()
+    with pytest.raises(SchwabError):
+        await svc._request("get_option_chain", "SPY")
+    assert len(calls) == 3  # the first try and two retries, then it gives up
+    calls.clear()
+    answers[:] = [429]
+    with pytest.raises(SchwabError):
+        await svc._request("place_order", "h", {})
+    assert calls == ["place_order"]

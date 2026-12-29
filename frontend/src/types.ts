@@ -259,6 +259,8 @@ export interface Chain {
   symbol: string;
   expiration: string;
   underlying_price: number | null;
+  change?: number | null;
+  change_pct?: number | null;
   dte: number | null;
   atm_iv: number | null;
   expected_move: number | null;

@@ -91,6 +91,21 @@ const HEAD: Record<Col, [string, string?]> = {
 
 /** Where the summed figures start: what comes before is the name and descriptive columns. */
 const SUMMED: Col[] = ["pl", "day", ...GREEKS];
+/** Legs as the trade reads: shares first, then by expiration and strike (puts before calls at
+ * the same strike), whatever was bought or sold. */
+function byStrike<T extends { kind: string; expiration: string | null; strike: number | null; put_call: string | null }>(
+  legs: T[],
+): T[] {
+  const rank = (l: T) => (l.kind === "EQUITY" ? 0 : 1);
+  return [...legs].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (a.expiration ?? "").localeCompare(b.expiration ?? "") ||
+      (a.strike ?? 0) - (b.strike ?? 0) ||
+      (a.put_call === b.put_call ? 0 : a.put_call === "P" ? -1 : 1),
+  );
+}
+
 function leadOf(cols: Col[]): number {
   return cols.findIndex((c) => SUMMED.includes(c));
 }
@@ -612,7 +627,7 @@ function StrategyRows(props: {
           ))
         : null}
       {expanded && !st.lots
-        ? st.legs.map((l) => <LegRow key={l.symbol} l={l} cols={cols} />)
+        ? byStrike(st.legs).map((l) => <LegRow key={l.symbol} l={l} cols={cols} />)
         : null}
       {expanded && st.legs.length && (props.under ?? props.underSymbol) ? (
         <tr className="leg actions">

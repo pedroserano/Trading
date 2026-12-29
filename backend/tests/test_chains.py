@@ -436,3 +436,15 @@ def test_a_two_lot_order_is_named_for_its_kind_on_the_ticket_too():
         limit_net=5.0,
     )
     assert strategy_name(t) == "Strangle"
+
+
+def test_chain_carries_the_days_move_in_points_and_percent():
+    from app.chain import chain_rows
+
+    raw = {"underlyingPrice": 102.0, "underlying": {"close": 100.0}}
+    out = chain_rows(raw)
+    assert out["change"] == 2.0 and out["change_pct"] == 2.0
+    raw = {"underlyingPrice": 99.0, "underlying": {"change": -1.0, "percentChange": -1.0}}
+    out = chain_rows(raw)
+    assert out["change"] == -1.0 and out["change_pct"] == -1.0
+    assert chain_rows({"underlyingPrice": 5.0})["change"] is None
