@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from app import portfolio_view as pv
 
 TODAY = date(2026, 1, 2)
@@ -113,3 +115,23 @@ def test_drawdown_depth_and_longest_time_under_a_high():
     d = D.drawdown(curve)
     assert d == {"worst": -60.0, "longest_days": 31, "current_days": 15}
     assert D.drawdown([]) is None
+
+
+def test_cash_flow_warnings_flag_debt_underinvestment_and_stock_pay():
+    from app import fundamentals as F
+
+    items = {
+        "operating_cash_flow": {"2023": 150.0, "2024": 160.0, "2025": 170.0},
+        "capex": {"2023": 50.0, "2024": 50.0, "2025": 50.0},
+        "depreciation": {"2023": 100.0, "2024": 100.0, "2025": 100.0},
+        "cash": {"2025": 100.0},
+        "long_debt": {"2025": 1100.0},
+        "sbc": {"2025": 30.0},
+        "operating_income": {"2025": 100.0},
+    }
+    f = {"items": items}  # FCF 2025 = 120
+    assert F.debt_to_fcf(f) == pytest.approx(1000 / 120)
+    assert F.capex_to_depreciation(f) == pytest.approx(0.5)
+    assert F.sbc_share_of_fcf(f) == pytest.approx(0.25)
+    assert len(F.warnings(f)) == 3
+    assert F.warnings({"items": {}}) == []

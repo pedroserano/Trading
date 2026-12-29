@@ -109,6 +109,7 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
             "DepreciationAmortizationAndAccretionNet",
         ],
     ),
+    "sbc": ("flow", ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"]),
     "interest_expense": (
         "flow",
         ["InterestExpense", "InterestExpenseDebt", "InterestExpenseNonoperating"],
@@ -444,6 +445,65 @@ def net_debt_to_ebitda(f: dict) -> float | None:
     if net <= 0:
         return 0.0
     return math.inf if ebitda <= 0 else net / ebitda
+
+
+# Warnings beside the hard checks (Klarman, Hull): they flag a candidate, never exclude it.
+WARN_DEBT_FCF_YEARS = 5.0  # net debt more than this many years of free cash flow
+WARN_CAPEX_DEPRECIATION = 0.7  # three-year capex under this share of depreciation
+WARN_SBC_SHARE_OF_FCF = 0.15  # stock compensation over this share of free cash flow
+
+
+def debt_to_fcf(f: dict) -> float | None:
+    """Latest year: net debt over free cash flow, in years of cash flow to repay it (Klarman
+    calls EBITDA "nonsensical" because it ignores the capital a business must spend). Zero with
+    no net debt; infinity on no free cash flow. None without the figures."""
+    fcf = free_cash_flow(f)
+    ys = [y for y in _years(f, "cash") if y in fcf]
+    if not ys or _stale(f, ys[-1]):
+        return None
+    y = ys[-1]
+    net = _debt(f, y) - _series(f, "cash")[y]
+    if net <= 0:
+        return 0.0
+    return math.inf if fcf[y] <= 0 else net / fcf[y]
+
+
+def capex_to_depreciation(f: dict, years: int = 3) -> float | None:
+    """Capital spending over depreciation, summed over the last `years` both are known: well
+    under 1 can mean the business is not replacing what it uses, so its cash flow is flattered."""
+    ys = _years(f, "capex", "depreciation", last=years)
+    if len(ys) < years:
+        return None
+    dep = sum(abs(_series(f, "depreciation")[y]) for y in ys)
+    return None if dep <= 0 else sum(abs(_series(f, "capex")[y]) for y in ys) / dep
+
+
+def sbc_share_of_fcf(f: dict) -> float | None:
+    """Latest year: stock-based compensation over free cash flow (Hull: employee stock is a
+    real cost to shareholders that cash flow does not show). None without both."""
+    fcf = free_cash_flow(f)
+    ys = [y for y in _years(f, "sbc") if y in fcf]
+    if not ys or fcf[ys[-1]] <= 0:
+        return None
+    return abs(_series(f, "sbc")[ys[-1]]) / fcf[ys[-1]]
+
+
+def warnings(f: dict) -> list[str]:
+    out = []
+    d = debt_to_fcf(f)
+    if d is not None and d > WARN_DEBT_FCF_YEARS:
+        out.append(
+            f"net debt is more than {WARN_DEBT_FCF_YEARS:g} years of free cash flow"
+            if math.isinf(d)
+            else f"net debt is {d:.1f} years of free cash flow"
+        )
+    c = capex_to_depreciation(f)
+    if c is not None and c < WARN_CAPEX_DEPRECIATION:
+        out.append(f"capex is {c:.0%} of depreciation over 3 years: is it under-investing?")
+    sb = sbc_share_of_fcf(f)
+    if sb is not None and sb > WARN_SBC_SHARE_OF_FCF:
+        out.append(f"stock compensation is {sb:.0%} of free cash flow")
+    return out
 
 
 def interest_coverage(f: dict) -> float | None:

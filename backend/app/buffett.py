@@ -154,6 +154,7 @@ def metric_values(f: dict, price: float | None, risk: dict) -> tuple[dict, list[
         fm._series(f, "long_debt") or fm._series(f, "short_debt")
     ):
         flags.append("interest expense not tagged")
+    flags.extend(fm.warnings(f))
     return {
         "net_debt_ebitda": fm.net_debt_to_ebitda(f),
         "roic": roic,
