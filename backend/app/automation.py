@@ -23,6 +23,7 @@ from . import chain as chain_mod
 from . import plain
 from .strategies import (
     BOBS,
+    BOXES,
     CALENDARS,
     COVERED_KINDS,
     FLIES,
@@ -643,7 +644,7 @@ def decide(
     n = st["numbers"]
     shorts = [x for x in st["legs"] if x["kind"] == "OPTION" and x["quantity"] < 0]
     out: list[Action] = []
-    if not shorts or n.get("nonstandard"):
+    if not shorts or n.get("nonstandard") or st["name"] in BOXES:
         # A non-standard option is closing only and never priced as 100 shares: its flag
         # is notified, and the rest is yours.
         return out

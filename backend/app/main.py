@@ -188,6 +188,8 @@ class OrderIn(BaseModel):
     replaces: int | str | None = None
     # Placed from the Core page: shares may be bought to open (never short), cash only.
     core: bool = False
+    # Placed from the Core page's boxes: a short SPX box, a loan, not sized by buying power.
+    box: bool = False
 
 
 class LinkIn(BaseModel):
@@ -1810,6 +1812,7 @@ def create_app(
         if (
             spot
             and not t.stock
+            and not body.box
             and t.intent in ("open", "adjust")
             and all(x.mark is not None for x in t.legs)
         ):
@@ -1955,6 +1958,39 @@ def create_app(
                     f"Buying {cost:,.0f} of shares needs cash: {free:,.0f} of cash and sweep is "
                     "free. Core never uses margin."
                 )
+        if body.box:
+            # A short box is Core's financing: portfolio margin, measured, and switched on.
+            cfg = ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account)) or {}
+            legs = [x for x in t.legs if not x.equity]
+            ks = sorted({x.strike for x in legs})
+            shape = (
+                len(legs) == 4
+                and len(ks) == 2
+                and len({x.expiration for x in legs}) == 1
+                and {(x.put_call, x.strike): x.quantity for x in legs}
+                == {
+                    ("C", ks[0]): -abs(legs[0].quantity),
+                    ("C", ks[1]): abs(legs[0].quantity),
+                    ("P", ks[1]): -abs(legs[0].quantity),
+                    ("P", ks[0]): abs(legs[0].quantity),
+                }
+            )
+            if not shape:
+                errors.append(
+                    "A box sells the lower call and the higher put and buys the higher call and "
+                    "the lower put, in one expiration, the same quantity each"
+                )
+            if t.underlying not in ("SPX", "$SPX", "XSP", "$XSP"):
+                errors.append("Boxes are placed on SPX or XSP only (European, cash-settled)")
+            if (acct.get("margin_type") or "reg_t") != "pm":
+                errors.append("Box spreads are for portfolio margin accounts only")
+            if not cfg.get("box_enabled") or cfg.get("box_requirement") is None:
+                errors.append(
+                    "Boxes are off until the buying power a box takes is measured and entered "
+                    "(Settings, Core)"
+                )
+            if (nl or 0) < 100_000:
+                errors.append("Net liq is under the portfolio margin minimum: closing trades only")
         # The Core lens: an options trade may not use the cash the Reserve still needs.
         if opening and not t.stock and bp and bp > 0 and acct.get("buying_power") is not None:
             lens = ((await store.get_setting(alloc_mod.KEY) or {}).get(body.account) or {}).get(

@@ -1,6 +1,7 @@
 import { useCallback, useContext, useState } from "react";
 import { getJson } from "./api";
 import { AccountContext } from "./context";
+import CoreBoxes from "./CoreBoxes";
 import { CoreOrder } from "./CoreOrder";
 import { money, pct } from "./format";
 import { usePolling } from "./usePolling";
@@ -190,6 +191,7 @@ export function Proposals() {
       <Table title="Sell" items={view.sells} sell />
       <Table title="Trim" items={view.trims} sell />
       <Table title="Buy" items={view.buys} />
+      <CoreBoxes account={account} />
       {view.derisk ? (
         <section className="msg block">
           <h3>Stress equity is close to the margin floor</h3>

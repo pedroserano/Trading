@@ -610,3 +610,20 @@ warning buffer of the floor: stop new risk (Proposals shows none), options to cl
 restore it, then stock to trim, all proposals. Not built: short box spreads and their roll ladder and
 repayment (steps 3 and 6 of 5.5), which wait on the phase 0 measurement and a portfolio margin account;
 a leverage target for the index fund (the plan does not say what it would do).
+
+**Box spreads, built (portfolio margin only):** `core_box.py` and the Core page's Box spreads section.
+A short SPX box is recognised as its own trade kind ("Short box" / "Long box", index options only, never an
+inverted iron condor) with its face value; it is left out of options buying power and every automanage rule.
+When the allocator wants box financing and the account is portfolio margin, boxes are switched on and the
+measured requirement is entered (phase 0, still yours to do), Proposals shows a box on strikes near the money
+`box_width` points apart about a year out (a new maturity first, so they ladder, no maturity over a third of the
+debt), priced at the natural credit, with the rate it implies; it is blocked above the 10-year Treasury plus
+`box_max_spread` (0.5 points, my default). The order is placed from the Core page (a four-leg order with the
+box flag: portfolio margin, measured and on, the right shape, net liq over the $100,000 minimum). Held boxes
+get a roll plan: flagged early at 90, 60 and 30 days, a roll proposed from 45 days out, "repay" when a roll
+cannot be opened, and a check that the Reserve plus cash covers the face, so stock is never sold to repay.
+A setting says whether Schwab's net liq already counts the box debt (assumed yes; untick if it does not and
+the cost of closing the boxes is taken off). The de-risking order (5.5) now includes the roll and repay steps.
+None of it is verified against a portfolio margin account: Schwab's requirement for a box, and whether SPX
+box orders are accepted, remain the phase 0 test. The Core leverage target already sets how much stock Core
+owns (G = L x E); a separate index fund leverage target is not built because nothing asks for one.

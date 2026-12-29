@@ -6,10 +6,10 @@ a proposal, never an order: nothing is sold or closed without a tap.
 
 1. Stop new risk (Core buys, new options, put entries): the Proposals tab shows none.
 2. Close options risk: the trades using the most buying power first, tested ones before others.
-3. Protect the box roll: not built, as boxes are not used until a requirement is measured.
+3. Protect the box roll: boxes inside their roll window, from core_box.roll_plan.
 4. Add cash: say how much would restore it. This sells nothing.
 5. Trim stock last: names over target weight first, then the lowest score.
-6. A matured box repaid from Reserve: not built, for the same reason.
+6. A box that cannot be rolled is repaid from the Reserve first, then down this order.
 """
 
 from __future__ import annotations
@@ -24,7 +24,12 @@ def needed(stress: dict, buffer: float) -> float:
 
 
 def plan(
-    stress: dict, buffer: float, snap: dict, holdings: list[dict], result: dict | None
+    stress: dict,
+    buffer: float,
+    snap: dict,
+    holdings: list[dict],
+    result: dict | None,
+    rolls: list[dict] | None = None,
 ) -> dict | None:
     gap = needed(stress, buffer)
     if gap <= 0:
@@ -58,6 +63,31 @@ def plan(
             + ". Close them from the Positions page.",
         }
     )
+    due = [b for b in rolls or [] if b["status"] != "ok"]
+    if due:
+        steps.append(
+            {
+                "step": 3,
+                "what": "Protect the box roll",
+                "detail": "; ".join(
+                    f"{b['symbol']} {b['expiration']} ({b['dte']} days): {b['status']}" for b in due
+                )
+                + ". Open the replacement before closing the old box.",
+            }
+        )
+        short = [b for b in due if not b["covered"]]
+        if short:
+            steps.append(
+                {
+                    "step": 6,
+                    "what": "Repay from the Reserve",
+                    "detail": "The Reserve and cash do not cover "
+                    + ", ".join(
+                        f"{b['symbol']} {b['expiration']} ({b['face']:,.0f})" for b in short
+                    )
+                    + ": repay from the Reserve first, add cash if it falls short, then trim stock.",
+                }
+            )
     steps.append(
         {
             "step": 4,
@@ -80,4 +110,5 @@ def plan(
             + ". Check the tax lots in thinkorswim first.",
         }
     )
+    steps.sort(key=lambda x: 3.5 if x["step"] == 6 else x["step"])  # repay before cash and trims
     return {"short_by": round(gap, 2), "steps": steps}

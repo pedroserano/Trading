@@ -63,6 +63,11 @@ class Strategy:
     flags: list[dict] = field(default_factory=list)
 
 
+# European, cash-settled index options, where a box spread is a loan and not a trade.
+BOX_UNDERLYINGS = {"SPX", "XSP", "NDX", "RUT", "$SPX", "$XSP", "$NDX", "$RUT"}
+BOXES = ("Short box", "Long box")
+
+
 class _Pool:
     """Remaining quantities while legs are matched into strategies."""
 
@@ -153,6 +158,41 @@ def group(legs: list[Leg]) -> list[Strategy]:
             add("Double calendar" if same else "Double diagonal", taken, True)
 
     for exp in pool.expirations():
+        # Box spreads (index options only: European and cash-settled): two credit spreads or
+        # two debit spreads on the same two strikes. A short box (credit now, face value owed
+        # at expiration) is a loan; it is never read as an inverted iron condor.
+        while underlying in BOX_UNDERLYINGS:
+            found = None
+            for sc in sorted(pool.options("C", True, exp), key=lambda x: x.strike):
+                lc = next((x for x in pool.options("C", False, exp) if x.strike > sc.strike), None)
+                if lc is None:
+                    continue
+                sp = next((x for x in pool.options("P", True, exp) if x.strike == lc.strike), None)
+                lp = next((x for x in pool.options("P", False, exp) if x.strike == sc.strike), None)
+                if sp and lp:
+                    found = ("Short box", [lp, sc, lc, sp])
+                    break
+            if not found:
+                for lc in sorted(pool.options("C", False, exp), key=lambda x: x.strike):
+                    sc = next(
+                        (x for x in pool.options("C", True, exp) if x.strike > lc.strike), None
+                    )
+                    if sc is None:
+                        continue
+                    lp = next(
+                        (x for x in pool.options("P", False, exp) if x.strike == sc.strike), None
+                    )
+                    sp = next(
+                        (x for x in pool.options("P", True, exp) if x.strike == lc.strike), None
+                    )
+                    if lp and sp:
+                        found = ("Long box", [sp, lc, sc, lp])
+                        break
+            if not found:
+                break
+            q = min(abs(x.quantity) for x in found[1])
+            add(found[0], [pool.take(x, q) for x in found[1]], True)
+
         # Iron condors and iron flies; also an inverted iron condor (a roll took the short
         # put above the short call), which keeps both wings.
         while True:
@@ -615,7 +655,7 @@ BIG_LIZARDS = ("Big lizard", "Reverse big lizard")
 # ratios it does not route at all, as they are usually a debit). The DTE, tested and
 # expiration rules still apply.
 BEARS = ("Super bear", "Delta buster")
-NO_TARGET = ("Put back ratio", "Call back ratio", "Super bull") + BEARS
+NO_TARGET = ("Put back ratio", "Call back ratio", "Super bull") + BEARS + ("Short box", "Long box")
 FLIES = (
     "Put butterfly",
     "Call butterfly",
@@ -747,6 +787,7 @@ def _payoff_range(opts: list[Leg], open_value: float) -> tuple[float, float]:
 
 
 def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: Rules) -> None:
+    box_face_v = None
     legs = st.legs
     opts = [leg for leg in legs if leg.is_option]
     # Positive = credit received.
@@ -843,6 +884,13 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         near, far = near * 100 * q, far * 100 * q
         max_profit = near + open_value
         max_loss = max(0.0, -open_value, far - near - open_value)
+    elif name in BOXES:
+        # Fixed payoff: the face value (the strikes' width) is paid or received at expiration,
+        # so the result is known from the start; there is no max profit or loss to manage.
+        ks = sorted({x.strike for x in opts})
+        face = (ks[-1] - ks[0]) * 100 * contracts
+        max_profit = max_loss = None
+        box_face_v = face
     elif name in BOBS:
         # Most with the price over the short call: the spread's width plus the credit. Worst
         # at zero: the two puts' strike times 200, less the credit (the calls expire worthless).
@@ -925,6 +973,8 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         "pmcc": bool(pmcc_parts(name, legs)),
         # Points the short put sits above the short call; None unless inverted.
         "inverted": inverted,
+        # A box spread's face value: what is paid (short) or received (long) at expiration.
+        "box_face": box_face_v,
         # A covered call or put written against shares or a ZEBRA held separately, and the
         # ZEBRA's expiration: the option is never rolled past it.
         "covered_by": st.meta.get("covered_by"),
@@ -968,7 +1018,7 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
             }
         )
     dte = st.numbers["dte"]
-    if shorts and dte is not None and dte <= rules.manage_dte:
+    if shorts and dte is not None and dte <= rules.manage_dte and name not in BOXES:
         flags.append(
             {
                 "kind": "dte",
@@ -981,6 +1031,7 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
         x
         for x in shorts
         if name not in ZEBRAS
+        and name not in BOXES
         and name not in BOBS
         and (
             (x.delta is not None and abs(x.delta) >= rules.tested_delta)
@@ -1012,6 +1063,7 @@ def evaluate(st: Strategy, today: date, underlying_price: float | None, rules: R
     # A super bull or bear opens for about nothing, so a multiple of its credit means little.
     if (
         name not in COVERED_KINDS
+        and name not in BOXES
         and name not in BOBS
         and name not in NO_TARGET
         and not st.defined_risk

@@ -12,7 +12,7 @@ from . import buffett as buffett_mod
 from . import cash as cash_mod
 from . import chain as chain_mod
 from . import core as core_mod
-from . import core_bear, core_derisk, core_leaps, core_manage, core_puts
+from . import core_bear, core_box, core_derisk, core_leaps, core_manage, core_puts
 from . import universe as universe_mod
 from .fundamentals import Fundamentals
 from .strategies import COVERED_KINDS
@@ -95,8 +95,12 @@ def build(
         held = sum((prices.get(sym) or 0.0) * n for sym, n in shares.items())
         fund = st["index_symbol"]
         fund_value = (prices.get(fund) or 0.0) * shares.get(fund, 0.0)
+        nlv = acct.get("net_liq")
+        if nlv and st["box_enabled"] and not st["box_nlv_includes"]:
+            # Schwab's net liq does not count the box debt: take the cost of closing them off.
+            nlv -= core_box.liability(core_box.held_boxes(snap, pf.clock().date()))
         out = alloc_mod.allocate(
-            acct.get("net_liq"),
+            nlv,
             alloc_mod.options_bp(snap),
             (snap.get("market") or {}).get("vix"),
             st,
@@ -437,6 +441,7 @@ def build(
             snap,
             view["holdings"],
             result,
+            (await boxes_for(account))["rolls"],
         )
         if derisk:
             # Step 1: nothing that opens risk is proposed while the floor is close.
@@ -456,6 +461,115 @@ def build(
             "rebalance_days": alloc["settings"]["rebalance_days"],
             **out,
         }
+
+    async def boxes_for(account: str) -> dict:
+        """Short SPX boxes: what is held with its roll plan, and a proposal for a new one when
+        the allocator wants box financing. Portfolio margin only, and only once the requirement
+        has been measured (CORE-PLAN phase 0)."""
+        pf = portfolios[account]
+        snap = pf.snapshot or {}
+        acct = snap.get("account") or {}
+        alloc = await core_allocation(account)
+        st, a = alloc["settings"], alloc["allocation"]
+        today = pf.clock().date()
+        held = core_box.held_boxes(snap, today)
+        out: dict = {
+            "account": account,
+            "margin_type": alloc["margin_type"],
+            "enabled": False,
+            "why_off": [],
+            "held": held,
+            "rolls": [],
+            "proposal": None,
+            "notes": [],
+        }
+        if alloc["margin_type"] != "pm":
+            out["why_off"].append("Box spreads are for portfolio margin accounts only.")
+        if not st["box_enabled"]:
+            out["why_off"].append("Switched off (Settings, Core).")
+        if st["box_requirement"] is None:
+            out["why_off"].append(
+                "The buying power a box takes has not been measured (CORE-PLAN phase 0): place a "
+                "1-lot narrow box in thinkorswim, read the requirement, and enter it in Settings."
+            )
+        _, _, _, reserve_shares = await stock_held(account)
+        prices = (await stock_held(account))[0]
+        reserve_value = (prices.get(st["reserve_symbol"]) or 0.0) * reserve_shares
+        cash = cash_mod.free_cash(acct) if acct else 0.0
+        restricted = (acct.get("net_liq") or 0.0) < core_box.PM_MINIMUM
+        out["rolls"] = core_box.roll_plan(
+            held, reserve_value, cash, acct.get("net_liq") or 0.0, restricted
+        )
+        if out["why_off"]:
+            return out
+        out["enabled"] = True
+        saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
+        treasury = (saved.get("treasury") or {}).get("yield")
+        if treasury is None:
+            out["notes"].append("Run the ranking once so the Treasury yield is known.")
+            return out
+        want = a.get("financing") or 0.0
+        have = sum(abs(b["credit"]) for b in held)
+        if want <= have or restricted:
+            out["notes"].append(
+                "Box financing is in place." if not restricted else "Net liq is under the minimum."
+            )
+            return out
+        try:
+            exps = chain_mod.expirations(await source.expirations("$SPX"), today)
+            exp = core_box.pick_expiration(exps, [b["expiration"] for b in held])
+            if exp is None:
+                out["notes"].append("No SPX expiration 270 to 400 days out.")
+                return out
+            d = date.fromisoformat(exp["date"])
+            raw = await source.option_chain("$SPX", d, d, strike_count=None) or {}
+            chain = chain_mod.chain_rows(raw)
+            ks = core_box.pick_strikes(
+                chain["rows"], chain["underlying_price"] or 0, st["box_width"]
+            )
+            priced = ks and core_box.price_box(chain["rows"], *ks)
+        except Exception as ex:
+            out["notes"].append(f"SPX option chain unavailable ({type(ex).__name__}).")
+            return out
+        if not priced:
+            out["notes"].append("No box on listed strikes with quotes in that expiration.")
+            return out
+        face = st["box_width"] * 100.0
+        credit = (priced["credit_natural"] or priced["credit_mid"]) * 100.0
+        r = core_box.rate(credit, face, exp["dte"])
+        n = core_box.size(want, credit, face, have)
+        cap = treasury + st["box_max_spread"]
+        mats = core_box.maturities(held)
+        reasons = []
+        if r is None:
+            reasons.append("The price implies no positive rate.")
+        elif r > cap:
+            reasons.append(
+                f"The box costs {r:.2%} a year, over the cap of {cap:.2%} "
+                f"(Treasury {treasury:.2%} plus {st['box_max_spread']:.2%})."
+            )
+        if n < 1:
+            reasons.append("The financing wanted is under one box.")
+        elif not core_box.ladder_ok(mats, exp["date"], n * face):
+            reasons.append("That would put over a third of the box debt in one maturity.")
+        out["proposal"] = {
+            **priced,
+            "expiration": exp["date"],
+            "dte": exp["dte"],
+            "contracts": n,
+            "credit": round(credit * n, 2),
+            "credit_each": round(credit, 2),
+            "face": round(face * n, 2),
+            "rate": r,
+            "limit_credit": priced["credit_natural"] or priced["credit_mid"],
+            "blocked": reasons,
+        }
+        return out
+
+    @router.get("/api/core-stocks/boxes", dependencies=[Depends(require_login)])
+    async def api_core_boxes(account: str = "sim"):
+        known(account)
+        return await boxes_for(account)
 
     @router.get("/api/core-stocks/proposals", dependencies=[Depends(require_login)])
     async def api_core_proposals(account: str = "sim"):

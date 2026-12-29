@@ -854,3 +854,39 @@ def test_long_leaps_calls_on_a_core_symbol_are_left_out_of_the_delta_but_short_o
     assert core_mod.excluded(leaps, 0, TODAY) is None  # not a core symbol
     near = group([opt("C", 500, 2, 8.0, 9.0, delta=0.85, exp=NEAR)])
     assert core_mod.excluded(near, 100, TODAY) is None  # 16 days out: an ordinary long call
+
+
+def test_a_short_box_is_recognised_as_a_loan_not_an_inverted_condor_and_is_not_managed():
+    exp = date(2027, 12, 17)
+    legs = [
+        opt("C", 5000, -1, 210.0, 205.0, exp=exp, under="SPX"),
+        opt("C", 5100, 1, 150.0, 148.0, exp=exp, under="SPX"),
+        opt("P", 5100, -1, 125.0, 124.0, exp=exp, under="SPX"),
+        opt("P", 5000, 1, 80.0, 79.0, exp=exp, under="SPX"),
+    ]
+    sts = group(legs)
+    assert [n for n, _ in names(sts)] == ["Short box"] and sts[0].defined_risk
+    evaluate(sts[0], TODAY, 5050.0, Rules())
+    n = sts[0].numbers
+    assert n["box_face"] == 10_000 and n["max_profit"] is None and n["max_loss"] is None
+    assert n["open_value"] == pytest.approx((210 - 150 + 125 - 80) * 100)
+    assert sts[0].flags == [] or all(
+        f["kind"] not in ("profit", "dte", "tested", "loss") for f in sts[0].flags
+    )
+    # The opposite is a long box; on a stock it is just an iron condor.
+    long_box = group(
+        [
+            opt(pc, k, -q, 1.0, 1.0, exp=exp, under="SPX")
+            for pc, k, q in (("C", 5000, -1), ("C", 5100, 1), ("P", 5100, -1), ("P", 5000, 1))
+        ]
+    )
+    assert [n for n, _ in names(long_box)] == ["Long box"]
+    stock = group(
+        [
+            opt("C", 50, -1, 2.0, under="AAA"),
+            opt("C", 60, 1, 1.0, under="AAA"),
+            opt("P", 60, -1, 2.0, under="AAA"),
+            opt("P", 50, 1, 1.0, under="AAA"),
+        ]
+    )
+    assert "Short box" not in [n for n, _ in names(stock)]

@@ -1725,3 +1725,108 @@ def test_core_lens_refuses_an_options_trade_that_eats_the_reserve_cash(client, m
     big = {**body, "legs": [{**body["legs"][0], "quantity": -6}]}
     pv = client.post("/api/orders/preview", json=big).json()
     assert any("Reserve" in e and "buying power" in e for e in pv["errors"])
+
+
+def test_boxes_are_off_for_a_reg_t_account_and_a_box_order_says_why(client, monkeypatch):
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    v = client.get("/api/core-stocks/boxes?account=sim").json()
+    assert v["enabled"] is False and v["held"] == []
+    assert any("portfolio margin" in w for w in v["why_off"])
+    assert any("measured" in w for w in v["why_off"])
+    bad = client.post("/api/core-stocks/settings?account=sim", json={"box_enabled": True})
+    assert bad.status_code == 400 and "portfolio margin" in bad.json()["detail"]
+    put = first_put(client)
+    body = {
+        "account": "sim",
+        "intent": "open",
+        "legs": [{"symbol": put, "quantity": -1, "effect": "open"}],
+        "box": True,
+    }
+    errs = client.post("/api/orders/preview", json=body).json()["errors"]
+    assert any("sells the lower call" in e for e in errs)
+    assert any("portfolio margin accounts only" in e for e in errs)
+
+
+def test_a_box_is_proposed_on_a_portfolio_margin_account_and_blocked_over_the_rate_cap(
+    client, monkeypatch
+):
+    import anyio
+
+    from app import allocator as alloc_mod
+    from app import buffett as buffett_mod
+
+    monkeypatch.setattr(DemoDataSource, "step", lambda self: None)
+    ranker = client.app.state.ranker
+    pf = client.app.state.accounts["portfolios"]["sim"]
+    anyio.run(pf.tick)
+    pf.snapshot["account"]["margin_type"] = "pm"
+    pf.snapshot["account"]["net_liq"] = 300_000.0
+    anyio.run(
+        ranker.store.set_setting,
+        alloc_mod.KEY,
+        {
+            "sim": {
+                "enabled": True,
+                "box_enabled": True,
+                "box_requirement": 500.0,
+                "leverage_target": 1.4,
+            }
+        },
+    )
+    anyio.run(
+        ranker.store.set_setting,
+        buffett_mod.SCORES_KEY,
+        {
+            "result": {"ranked": [], "excluded": []},
+            "at": 1.0,
+            "treasury": {"date": "d", "yield": 0.04},
+        },
+    )
+
+    async def exps(self, symbol):
+        return {"expirationList": [{"expirationDate": "2027-11-11", "expirationType": "S"}]}
+
+    def contract(sym, bid, ask):
+        return [
+            {
+                "symbol": sym,
+                "bidPrice": bid,
+                "askPrice": ask,
+                "markPrice": (bid + ask) / 2,
+                "delta": 0.5,
+                "volatility": 15.0,
+            }
+        ]
+
+    async def chain(self, symbol, a, b, strike_count=None):
+        calls = {
+            "5000.0": contract("SPXC5000", 560.0, 561.0),
+            "5100.0": contract("SPXC5100", 490.0, 491.0),
+        }
+        puts = {
+            "5000.0": contract("SPXP5000", 286.0, 287.0),
+            "5100.0": contract("SPXP5100", 316.0, 317.0),
+        }
+        return {
+            "symbol": symbol,
+            "underlyingPrice": 5050.0,
+            "callExpDateMap": {"2027-11-11:365": calls},
+            "putExpDateMap": {"2027-11-11:365": puts},
+        }
+
+    monkeypatch.setattr(DemoDataSource, "expirations", exps)
+    monkeypatch.setattr(DemoDataSource, "option_chain", chain)
+    v = client.get("/api/core-stocks/boxes?account=sim").json()
+    assert v["enabled"] is True, v
+    assert v["proposal"] is not None, v
+    if v["proposal"]:
+        p = v["proposal"]
+        assert p["k2"] - p["k1"] == 100 and len(p["legs"]) == 4
+        assert p["credit_each"] == pytest.approx(9_800.0) and p["blocked"] == []
+        assert 0.015 < p["rate"] < 0.045 and p["contracts"] >= 1
+        assert {(x["put_call"], x["strike"]): x["quantity"] for x in p["legs"]} == {
+            ("C", p["k1"]): -1,
+            ("C", p["k2"]): 1,
+            ("P", p["k2"]): -1,
+            ("P", p["k1"]): 1,
+        }

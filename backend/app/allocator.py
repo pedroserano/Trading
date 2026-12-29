@@ -45,10 +45,31 @@ DEFAULTS = {
     "index_rotate": False,  # propose selling fund shares to fund stock buys (off by default)
     "box_enabled": False,  # portfolio margin only; stays off until a requirement is measured
     "box_requirement": None,  # buying power a box takes, dollars, once measured (phase 0)
+    "box_width": 100,  # SPX points between a box's strikes: 100 is $10,000 a box
+    "box_max_spread": 0.005,  # most a box may cost over the Treasury yield, a year's rate
+    "box_nlv_includes": True,  # Schwab's net liq already counts the box debt (to be checked)
 }
 
 # (key, label, low, high, kind, unit, note)
 FIELDS = [
+    (
+        "box_width",
+        "Box width (SPX points)",
+        10,
+        1000,
+        "int",
+        "points",
+        "100 points is $10,000 a box.",
+    ),
+    (
+        "box_max_spread",
+        "Most a box may cost over the Treasury",
+        0.0,
+        0.03,
+        "percent",
+        "points",
+        "Borrowing at more than the 10-year Treasury plus this is not proposed. Default 0.5.",
+    ),
     ("reserve_pct", "Reserve (T-bills or money fund)", 0.0, 0.5, "percent", "% of net liq", ""),
     (
         "leverage_target",
@@ -174,7 +195,14 @@ def validate(form: dict, margin_type: str) -> dict:
             if not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):
                 raise ValueError(f"{label}: a ticker such as VOO")
             out[key] = sym
-    for key in ("enabled", "box_enabled", "index_enabled", "index_fallback", "index_rotate"):
+    for key in (
+        "enabled",
+        "box_enabled",
+        "index_enabled",
+        "index_fallback",
+        "index_rotate",
+        "box_nlv_includes",
+    ):
         if key in form:
             out[key] = bool(form[key])
     if "box_requirement" in form:
@@ -206,6 +234,8 @@ def options_bp(snap: dict) -> float:
         for st in u.get("strategies") or []:
             if not any(x["kind"] == "OPTION" for x in st.get("legs") or []):
                 continue
+            if st.get("name") in ("Short box", "Long box"):
+                continue  # a loan, counted on its own line (the box sleeve)
             total += strategy_bp(st, u.get("price")) or 0.0
     return total
 

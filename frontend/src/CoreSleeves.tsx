@@ -249,6 +249,7 @@ export function CoreSettingsTab() {
     }
     f.enabled = Boolean(view.settings.enabled);
     f.box_enabled = Boolean(view.settings.box_enabled);
+    f.box_nlv_includes = Boolean(view.settings.box_nlv_includes);
     f.index_enabled = Boolean(view.settings.index_enabled);
     f.index_fallback = Boolean(view.settings.index_fallback);
     f.index_rotate = Boolean(view.settings.index_rotate);
@@ -275,6 +276,7 @@ export function CoreSettingsTab() {
     }
     body.enabled = form.enabled;
     body.box_enabled = form.box_enabled;
+    body.box_nlv_includes = form.box_nlv_includes;
     body.index_enabled = form.index_enabled;
     body.index_fallback = form.index_fallback;
     body.index_rotate = form.index_rotate;
@@ -424,8 +426,8 @@ export function CoreSettingsTab() {
           checked={Boolean(form.index_rotate)}
           onChange={(e) => setForm({ ...form, index_rotate: e.target.checked })}
         />{" "}
-        Rotate out of the fund: propose selling fund shares when stock buys lack cash (off by default; check the tax cost
-        first)
+        Rotate out of the fund: propose selling fund shares when stock buys lack
+        cash (off by default; check the tax cost first)
       </label>
       <h3>Box spreads</h3>
       <p className="sub">
@@ -456,6 +458,18 @@ export function CoreSettingsTab() {
           }
         />
       </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!pm}
+          checked={Boolean(form.box_nlv_includes)}
+          onChange={(e) =>
+            setForm({ ...form, box_nlv_includes: e.target.checked })
+          }
+        />{" "}
+        Schwab's net liq already counts the box debt (untick if it does not; the
+        cost of closing the boxes is then taken off)
+      </label>
       <button type="button" onClick={save}>
         Save
       </button>

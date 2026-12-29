@@ -222,3 +222,24 @@ def test_derisk_plan_orders_the_steps_and_says_how_much_cash_restores_it():
     assert "AAA Short put" in p["steps"][1]["detail"].split("AAA Strangle")[0]  # tested first
     assert "5,000" in p["steps"][2]["detail"]
     assert p["steps"][3]["detail"].index("Y") < p["steps"][3]["detail"].index("X")
+
+
+def test_derisk_adds_the_box_steps_when_a_box_is_due():
+    from app import core_derisk as D
+
+    near = {"floor": 150_000, "equity": 160_000}
+    rolls = [
+        {
+            "symbol": "SPX",
+            "expiration": "2027-03-19",
+            "dte": 40,
+            "status": "repay",
+            "covered": False,
+            "face": 20_000.0,
+        }
+    ]
+    p = D.plan(near, 0.10, {}, [], None, rolls)
+    steps = [s["step"] for s in p["steps"]]
+    assert steps == [1, 2, 3, 6, 4, 5]  # a box that cannot roll is repaid before cash and trims
+    assert "SPX 2027-03-19" in p["steps"][2]["detail"]
+    assert D.plan(near, 0.10, {}, [], None, [{**rolls[0], "status": "ok"}])["steps"][2]["step"] == 4

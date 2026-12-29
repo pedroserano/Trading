@@ -19,12 +19,15 @@ export function CoreOrder({
   sell,
   put,
   call,
+  box,
 }: {
   symbol: string;
   shares: number;
   sell: boolean;
   put?: boolean;
   call?: boolean;
+  /** A short box's four legs (symbol, signed quantity per box), placed for a credit. */
+  box?: { symbol: string; quantity: number }[];
 }) {
   const account = useContext(AccountContext);
   const [open, setOpen] = useState(false);
@@ -34,21 +37,36 @@ export function CoreOrder({
   const [err, setErr] = useState<string | null>(null);
   // A put is sold to open (a credit, "would own" so automanage never uses margin for it);
   // shares are bought to open (a debit) or sold to close (a credit).
-  const body = (price: string) => ({
-    account,
-    intent: sell && !put ? "close" : "open",
-    legs: [
-      {
-        symbol,
-        quantity: sell || put ? -shares : shares,
-        effect: sell && !put ? "close" : "open",
-      },
-    ],
-    limit_net: price === "" ? null : (sell || put ? 1 : -1) * Number(price),
-    duration: "DAY",
-    core: !put && !call,
-    ...(put ? { view: "would_own" } : {}),
-  });
+  const body = (price: string) =>
+    box
+      ? {
+          account,
+          intent: "open",
+          legs: box.map((x) => ({
+            symbol: x.symbol,
+            quantity: x.quantity * shares,
+            effect: "open",
+          })),
+          limit_net: price === "" ? null : Number(price),
+          duration: "DAY",
+          box: true,
+        }
+      : {
+          account,
+          intent: sell && !put ? "close" : "open",
+          legs: [
+            {
+              symbol,
+              quantity: sell || put ? -shares : shares,
+              effect: sell && !put ? "close" : "open",
+            },
+          ],
+          limit_net:
+            price === "" ? null : (sell || put ? 1 : -1) * Number(price),
+          duration: "DAY",
+          core: !put && !call,
+          ...(put ? { view: "would_own" } : {}),
+        };
   const review = async (price: string) => {
     setErr(null);
     setMsg(null);
@@ -60,7 +78,7 @@ export function CoreOrder({
       setErr((e as Error).message);
     }
   };
-  if (account === "sim")
+  if (account === "sim" && !box)
     return <span className="sub">the simulated account holds no stock</span>;
   if (!open)
     return (
@@ -78,7 +96,8 @@ export function CoreOrder({
   return (
     <div className="core-order">
       <div>
-        {sell || put ? "Sell" : "Buy"} {shares} {put ? "contract(s) of " : ""}
+        {box ? "Sell" : sell || put ? "Sell" : "Buy"} {shares}{" "}
+        {put || box ? "box(es) on " : ""}
         {symbol} at a limit of{" "}
         <input
           aria-label="Limit price per share"
