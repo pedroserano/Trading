@@ -82,3 +82,19 @@ def test_track_record_counts_followed_trades_only_and_needs_enough_of_them():
     assert rec["WIN"]["adjust"] > 0 > rec["LOSE"]["adjust"]
     few = D.track_record([_chain("NEW", -10.0)])
     assert few["NEW"]["adjust"] == 0.0  # one trade is not a record
+
+
+def test_earnings_surprise_is_eps_over_forecast_and_skips_missing_figures():
+    from app import earnings as E
+
+    payload = {
+        "data": {
+            "rows": [
+                {"symbol": "AAA", "eps": "$1.10", "epsForecast": "$1.00"},
+                {"symbol": "BBB", "eps": "($0.50)", "epsForecast": "($1.00)"},
+                {"symbol": "CCC", "eps": "", "epsForecast": "$1.00"},
+                {"symbol": "DDD", "eps": "$1.00", "epsForecast": "$0.00"},
+            ]
+        }
+    }
+    assert E.parse_surprises(payload) == {"AAA": 0.1, "BBB": 0.5}

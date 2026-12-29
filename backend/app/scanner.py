@@ -1727,7 +1727,14 @@ class Scanner:
                     c["label"] = (
                         f"Post-earnings fade ({'down' if fade['move'] < 0 else 'up'} "
                         f"{abs(fade['move']):.1%} since the {fade['report']} report, past "
-                        f"{fade['basis']}): " + c["label"]
+                        f"{fade['basis']}"
+                        + (
+                            f"; EPS {fade['surprise']:+.0%} against the forecast"
+                            if fade.get("surprise") is not None
+                            else ""
+                        )
+                        + "): "
+                        + c["label"]
                     )
                 if play:
                     c["label"] = "Earnings play: " + c["label"]
@@ -2172,6 +2179,8 @@ class Scanner:
                 s,
                 (pre_em or {}).get(sym),
             )
+            if fade and hasattr(self.earnings, "surprise"):
+                fade["surprise"] = self.earnings.surprise(sym, fade["report"])
         # A fade sells after the report, when IV has just collapsed and the gap makes
         # realized volatility look high: its own IV rank floor, no IV-over-realized check.
         why, rich_only = vol_check(

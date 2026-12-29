@@ -146,6 +146,35 @@ def parse_nasdaq(payload: dict) -> dict | None:
     return out
 
 
+def parse_surprises(payload: dict) -> dict:
+    """{SYMBOL: surprise} for a day's reports already out: reported EPS against the forecast,
+    as a fraction of the forecast's size. Rows without both figures (or a zero forecast) are
+    left out."""
+    out = {}
+    for r in ((payload or {}).get("data") or {}).get("rows") or []:
+        sym = (r.get("symbol") or "").strip().upper()
+        try:
+            eps = float(
+                str(r.get("eps"))
+                .replace("$", "")
+                .replace(",", "")
+                .replace("(", "-")
+                .replace(")", "")
+            )
+            fc = float(
+                str(r.get("epsForecast"))
+                .replace("$", "")
+                .replace(",", "")
+                .replace("(", "-")
+                .replace(")", "")
+            )
+        except (TypeError, ValueError):
+            continue
+        if sym and fc:
+            out[sym] = round((eps - fc) / abs(fc), 4)
+    return out
+
+
 def parse_screener(payload: dict) -> dict:
     """Nasdaq's screener: {SYMBOL: industry}. Its class shares are written BRK/B; Schwab's
     BRK/B too, and BRK.B is kept as well."""
@@ -214,6 +243,7 @@ class EarningsService:
         self.sectors: dict[str, str] = {}  # stock -> Nasdaq sector, for the core stock lens
         self.industries_at: float = 0.0
         self.past: dict[str, str] = {}  # stock -> its last report date, once past
+        self.surprises: dict[str, dict] = {}  # stock -> {date, pct}: EPS against forecast
         self.stocks: set[str] = set()  # the stocks covered on the last refresh
         self.backlog = 0  # past days still to read in this refresh
         self.partial: str | None = None  # days of the calendar a refresh could not read
@@ -233,6 +263,7 @@ class EarningsService:
         self.sectors = saved.get("sectors", {})
         self.industries_at = saved.get("industries_at", 0.0)
         self.past = saved.get("past", {})
+        self.surprises = saved.get("surprises", {})
         self.nasdaq = saved.get("nasdaq", {})
         self.nasdaq_done = set(saved.get("nasdaq_done", []))
         self.refreshed_at = saved.get("refreshed_at")
@@ -265,6 +296,11 @@ class EarningsService:
                 dates.append(info["date"])
         dates = [d for d in dates if d]
         return max(dates) if dates else None
+
+    def surprise(self, symbol: str, report: str | None) -> float | None:
+        """EPS surprise of the report on `report` (ISO), when Nasdaq gave both figures."""
+        x = self.surprises.get(symbol)
+        return x["pct"] if x and report and x["date"] == report else None
 
     def quiet_until(self, symbol: str, recent_days: int, gap_days: int) -> dict | None:
         """For a stock with no coming report known that reported in the last `recent_days`:
@@ -399,6 +435,7 @@ class EarningsService:
                 "sectors": self.sectors,
                 "industries_at": self.industries_at,
                 "past": self.past,
+                "surprises": self.surprises,
                 "refreshed_at": self.refreshed_at,
             },
         )
@@ -419,7 +456,11 @@ class EarningsService:
                         f"HTTP {r.status_code}", request=r.request, response=r
                     )
                 r.raise_for_status()
-                return parse_nasdaq(r.json())
+                payload = r.json()
+                for sym, pct in parse_surprises(payload).items():
+                    if self.surprises.get(sym, {}).get("date", "") <= d.isoformat():
+                        self.surprises[sym] = {"date": d.isoformat(), "pct": pct}
+                return parse_nasdaq(payload)
             except (httpx.TransportError, httpx.HTTPStatusError) as e:
                 if attempt == NASDAQ_TRIES - 1 or (
                     isinstance(e, httpx.HTTPStatusError)
@@ -513,6 +554,7 @@ class EarningsService:
         oldest = (today - timedelta(days=PAST_KEEP_DAYS)).isoformat()
         self.nasdaq_done = {x for x in self.nasdaq_done if x >= oldest}
         self.past = {k: v for k, v in self.past.items() if v >= oldest}
+        self.surprises = {k: v for k, v in self.surprises.items() if v["date"] >= oldest}
 
     async def _industries(self, client) -> None:
         """Every listed stock's industry, from Nasdaq's screener in one request."""
