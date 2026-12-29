@@ -73,6 +73,13 @@ interface PortfolioData {
     max_defined_share: number;
     over: boolean;
   };
+  gap_grid?: {
+    moves: number[];
+    vols: number[];
+    pl: number[][];
+    pct_nl: (number | null)[][];
+    missing_legs: number;
+  } | null;
   manage_dte: number;
   underlyings: Row[];
   sectors: SectorRow[];
@@ -382,6 +389,49 @@ export default function Portfolio() {
             </table>
           </div>
         </section>
+        {data.gap_grid ? (
+          <section>
+            <h3>Loss in a gap</h3>
+            <p className="sub">
+              Every open position repriced if all underlyings gapped together,
+              at today's volatility and at higher volatility. Black-Scholes, no
+              time passing, no diversification: a stress picture, not a
+              forecast.
+              {data.gap_grid.missing_legs
+                ? ` ${data.gap_grid.missing_legs} leg(s) without a price or volatility are left out.`
+                : ""}
+            </p>
+            <div className="table-wrap">
+              <table className="positions compact fit ph-h3">
+                <thead>
+                  <tr>
+                    <th className="l">Volatility</th>
+                    {data.gap_grid.moves.map((m) => (
+                      <th key={m}>{pct(m, 0)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.gap_grid.vols.map((v, r) => (
+                    <tr key={v}>
+                      <td className="l">{v === 1 ? "as now" : `${v}×`}</td>
+                      {data.gap_grid!.pl[r].map((x, c) => (
+                        <td key={c} className={tone(x)}>
+                          {money(x)}
+                          <div className="sub">
+                            {data.gap_grid!.pct_nl[r][c] == null
+                              ? ""
+                              : `${pct(data.gap_grid!.pct_nl[r][c], 1)} of net liq`}
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
         <section>
           <h3>Theta and vega ladder</h3>
           <div className="table-wrap">
