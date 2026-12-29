@@ -1458,3 +1458,22 @@ async def test_one_trade_failing_does_not_stop_automanage_on_the_others(monkeypa
     errors = [x for x in h.svc.state["log"] if "hit an error" in x["text"]]
     assert len(errors) == 1 and errors[0]["trade_id"] == bad  # said once, on its trade
     assert "KeyError" in errors[0]["text"]
+
+
+@pytest.mark.anyio
+async def test_no_resting_profit_target_for_a_trade_split_across_two_orders():
+    h = Harness([], QUOTES)
+    tid = await h.open_strangle()
+    wide = [
+        leg("P", 555, -1),
+        leg("P", 545, 1),
+        leg("P", 535, -1),
+        leg("C", 610, -1),
+        leg("C", 620, 1),
+        leg("C", 630, -1),
+    ]
+    assert len(auto.sides(strat(legs=wide), "close")) == 2
+    h.portfolio.snapshot["underlyings"][0]["strategies"] = [strat(tid=tid, legs=wide)]
+    await h.svc.set_trade(tid, True)
+    assert await h.svc.tick() == []  # a whole-trade target on each half would pay it twice
+    assert h.working() == []

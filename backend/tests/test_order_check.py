@@ -451,3 +451,42 @@ def test_the_thinkorswim_tsla_call_back_ratio_matches():
         "status": "REPLACED",
     }
     assert check(order)["result"] == "match", check(order)["diffs"]
+
+
+def test_condors_inverted_by_a_roll_stay_condors_but_a_box_never_is():
+    from app.orders import complex_type
+
+    def t(*legs):
+        return Ticket(legs=[TicketLeg.parse(*x) for x in legs], limit_net=1.0)
+
+    normal = t(
+        (sym("P", 560), 1, "open"),
+        (sym("P", 570), -1, "open"),
+        (sym("C", 600), -1, "open"),
+        (sym("C", 610), 1, "open"),
+    )
+    assert complex_type(normal) == "IRON_CONDOR"
+    # The short put rolled above the short call: inverted, still a (short) iron condor.
+    inverted = t(
+        (sym("P", 580), 1, "open"),
+        (sym("P", 600), -1, "open"),
+        (sym("C", 590), -1, "open"),
+        (sym("C", 610), 1, "open"),
+    )
+    assert complex_type(inverted) == "IRON_CONDOR"
+    # A short box: same strikes both sides.
+    box = t(
+        (sym("P", 590), 1, "open"),
+        (sym("P", 610), -1, "open"),
+        (sym("C", 590), -1, "open"),
+        (sym("C", 610), 1, "open"),
+    )
+    assert complex_type(box) != "IRON_CONDOR"
+    # Long and inverted (buy the inner legs, past each other) is not a condor either.
+    long_inverted = t(
+        (sym("P", 580), -1, "open"),
+        (sym("P", 600), 1, "open"),
+        (sym("C", 590), 1, "open"),
+        (sym("C", 610), -1, "open"),
+    )
+    assert complex_type(long_inverted) != "IRON_CONDOR"

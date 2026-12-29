@@ -448,3 +448,16 @@ def test_chain_carries_the_days_move_in_points_and_percent():
     out = chain_rows(raw)
     assert out["change"] == -1.0 and out["change_pct"] == -1.0
     assert chain_rows({"underlyingPrice": 5.0})["change"] is None
+
+
+def test_a_gtc_order_filling_over_several_days_is_one_group_a_day():
+    legs = [(sym("P", 560), -1, 2.0, "open"), (sym("C", 610), -1, 2.0, "open")]
+    d1 = _demo_txn(1, at(0), legs)
+    same_day = _demo_txn(2, at(30), legs)
+    next_day = _demo_txn(3, at(0) + timedelta(days=1), legs)
+    for t in (same_day, next_day):
+        t["orderId"] = d1["orderId"]
+    merged = groups(d1, same_day, next_day)
+    assert len(merged) == 2
+    assert merged[0].time < merged[1].time
+    assert len(merged[0].fills) == 4 and len(merged[1].fills) == 2

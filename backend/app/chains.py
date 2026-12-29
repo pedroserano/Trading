@@ -145,16 +145,19 @@ def normalize(raw: dict) -> Group | None:
 
 
 def merge(groups: list[Group]) -> list[Group]:
-    """Combines transactions that belong to one order (partial fills, one per leg)."""
-    by_key: dict[str, Group] = {}
+    """Combines transactions that belong to one order (partial fills, one per leg) on the same
+    day: a GTC order filling over several days is one group a day, each with its own time."""
+    out: list[Group] = []
+    last: dict[str, Group] = {}
     for g in sorted(groups, key=lambda g: g.time):
-        if g.key in by_key and g.kind == by_key[g.key].kind:
-            m = by_key[g.key]
+        m = last.get(g.key)
+        if m is not None and g.kind == m.kind and _day(g.time) == _day(m.time):
             m.fills.extend(g.fills)
             m.fees = round(m.fees + g.fees, 2)
         else:
-            by_key[g.key if g.key not in by_key else f"{g.key}:{g.time}"] = g
-    return sorted(by_key.values(), key=lambda g: g.time)
+            last[g.key] = g
+            out.append(g)
+    return out
 
 
 def _sides(pairs) -> frozenset:

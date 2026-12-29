@@ -224,6 +224,16 @@ def _pairs(legs: list[TicketLeg]):
     return [((a, b), (c, d)), ((a, c), (b, d)), ((a, d), (b, c))]
 
 
+def _condor_strikes(puts: list, calls: list) -> bool:
+    """The strikes of an iron condor: the inner legs inside the outer ones. A roll can carry
+    the short strikes past each other (an inverted condor); only a short one counts as a condor
+    then, and never a box (the same strikes on both sides), which is not one."""
+    if puts[1].strike <= calls[0].strike:
+        return True
+    box = puts[0].strike == calls[0].strike and puts[1].strike == calls[1].strike
+    return puts[1].quantity < 0 and not box
+
+
 def complex_type(t: Ticket) -> str:
     """The order's strategy type as thinkorswim labels it, from the legs' shape alone.
 
@@ -292,8 +302,8 @@ def complex_type(t: Ticket) -> str:
             and _vertical(*calls)
             and abs(puts[0].quantity) == abs(puts[1].quantity)
             and abs(calls[0].quantity) == abs(calls[1].quantity)
-            and puts[1].strike <= calls[0].strike
             and (puts[1].quantity > 0) == (calls[0].quantity > 0)
+            and _condor_strikes(puts, calls)
         ):
             balanced = abs(puts[0].quantity) == abs(calls[0].quantity)
             return "IRON_CONDOR" if balanced else "UNBALANCED_IRON_CONDOR"

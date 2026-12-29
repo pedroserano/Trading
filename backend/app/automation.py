@@ -2466,6 +2466,8 @@ class AutomationService:
         limit = target_limit(s, rules)
         if limit is None:
             return
+        if len(sides(s, "close")) > 1:
+            return  # one net target cannot be split across two orders without paying it twice
         working = self._working(tid)
         if self._busy(tid):
             return  # another automatic order is working on this trade

@@ -486,3 +486,10 @@ and MU passed (a peak year's free cash flow, and every stock in a small list fac
 the top 30 (or the top tenth of a small universe, at least one) by composite can be candidates,
 and a cheap price never rescues a stock outside them, (3) the page shows Price (cheap enough / too
 dear) and Verdict (Candidate / wait for the price / not top quality) separately.
+
+**Code audit (12/4/26 flags), outcome:** fixed: no resting profit target on a trade split across two
+orders, inverted iron condors keep their type (a box never counts as one), a GTC order's fills
+merge per day. The Core routes moved to `backend/app/core_api.py` (a router). Left alone on
+purpose: the put-spread assignment cost and covered-short buying power both err on the safe
+side. Still to do inside the phases that need them: stock opening and the sim's stock handling,
+a sleeve argument on the guards, Core spendable cash, effective core shares.

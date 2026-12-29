@@ -28,10 +28,10 @@ from markupsafe import Markup
 from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import allocator as alloc_mod
 from . import (
     apikeys,
     combined,
+    core_api,
     guards,
     guides,
     indexweights,
@@ -43,14 +43,12 @@ from . import (
     targets,
 )
 from . import automation as auto_mod
-from . import buffett as buffett_mod
 from . import cash as cash_mod
 from . import chain as chain_mod
 from . import chains as chains_mod
 from . import core as core_mod
 from . import dashboard as dash
 from . import scanner as scan_mod
-from . import universe as universe_mod
 from .accounts import AccountRegistry
 from .analysis import TradeLeg, analyze
 from .analytics import liquidity_stars
@@ -80,7 +78,6 @@ from .datasource import SPANS, SchwabDataSource
 from .earnings import EarningsService
 from .extremes import PriceHistory
 from .extremes import compute as compute_extreme
-from .fundamentals import Fundamentals
 from .history_service import PriceHistoryService, export_rows, export_xlsx
 from .ivref import IvReference
 from .jobs import DailyJobs
@@ -229,18 +226,6 @@ class EarningsSetIn(BaseModel):
     symbol: str
     date: str | None = Field(None, max_length=10)  # YYYY-MM-DD; none removes your date
     time: str | None = Field(None, max_length=3)  # bmo, amc, or none
-
-
-class UniverseIn(BaseModel):
-    text: str = Field("", max_length=20000)  # symbols added by hand
-    indexes: list[str] = Field(default_factory=list, max_length=3)
-    dropped_sectors: list[str] | None = Field(None, max_length=20)
-
-
-class CikIn(BaseModel):
-    symbol: str = Field(max_length=10)
-    cik: int
-    earlier: list[int] = Field(default_factory=list, max_length=5)  # predecessors, oldest first
 
 
 class PauseIn(BaseModel):
@@ -2651,86 +2636,10 @@ def create_app(
     )
     app.state.scanner = scanner
 
-    # The core stock lens: the Buffett screen and ranking of a universe you list.
-    fundamentals = Fundamentals(store)
-    core_universe = universe_mod.CoreUniverse(store, earnings)
-    ranker = buffett_mod.CoreRanker(store, source, fundamentals, core_universe)
+    # The core stock lens (routes in core_api.py).
+    core_router, ranker = core_api.build(store, portfolios, source, earnings, require_login, known)
+    app.include_router(core_router)
     app.state.ranker = ranker
-
-    @app.get("/api/core-stocks", dependencies=[Depends(require_login)])
-    async def api_core_stocks():
-        return await ranker.view()
-
-    @app.post("/api/core-stocks/universe", dependencies=[Depends(require_login)])
-    async def api_core_stocks_universe(body: UniverseIn):
-        try:
-            await core_universe.save(
-                body.indexes, buffett_mod.parse_symbols(body.text), body.dropped_sectors
-            )
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from e
-        return await ranker.view()
-
-    @app.post("/api/core-stocks/run", dependencies=[Depends(require_login)])
-    async def api_core_stocks_run():
-        ranker.start()
-        return await ranker.view()
-
-    async def core_allocation(account: str) -> dict:
-        """The sleeves and Core's targets for an account, and its settings."""
-        pf = portfolios[account]
-        snap = pf.snapshot or {}
-        acct = snap.get("account") or {}
-        margin = acct.get("margin_type") or "reg_t"
-        saved = (await store.get_setting(alloc_mod.KEY) or {}).get(account)
-        st = alloc_mod.merged(saved, margin)
-        prices = {u["symbol"]: u.get("price") for u in snap.get("underlyings", [])}
-        held = sum(
-            (prices.get(sym) or 0.0) * n for sym, n in (getattr(pf, "core", {}) or {}).items()
-        )
-        out = alloc_mod.allocate(
-            acct.get("net_liq"),
-            alloc_mod.options_bp(snap),
-            (snap.get("market") or {}).get("vix"),
-            st,
-            margin,
-            held,
-        )
-        return {
-            "account": account,
-            "margin_type": margin,
-            "settings": st,
-            "fields": [
-                {"key": k, "label": lb, "low": lo, "high": hi, "kind": kd, "unit": un, "note": nt}
-                for k, lb, lo, hi, kd, un, nt in alloc_mod.FIELDS
-            ],
-            "allocation": out,
-        }
-
-    @app.get("/api/core-stocks/allocation", dependencies=[Depends(require_login)])
-    async def api_core_allocation(account: Acct = "sim"):
-        known(account)
-        return await core_allocation(account)
-
-    @app.post("/api/core-stocks/settings", dependencies=[Depends(require_login)])
-    async def api_core_settings(body: dict, account: Acct = "sim"):
-        known(account)
-        margin = ((portfolios[account].snapshot or {}).get("account") or {}).get(
-            "margin_type"
-        ) or "reg_t"
-        try:
-            clean_in = alloc_mod.validate(body, margin)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
-        everyone = dict(await store.get_setting(alloc_mod.KEY) or {})
-        everyone[account] = {**(everyone.get(account) or {}), **clean_in}
-        await store.set_setting(alloc_mod.KEY, everyone)
-        return await core_allocation(account)
-
-    @app.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
-    async def api_core_stocks_cik(body: CikIn):
-        await fundamentals.set_cik(body.symbol, body.cik, body.earlier)
-        return await ranker.view()
 
     @app.get("/api/scanner", dependencies=[Depends(require_login)])
     async def api_scanner(account: Acct = "sim"):
