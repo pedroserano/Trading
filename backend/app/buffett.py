@@ -230,9 +230,18 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
                 }
             )
             continue
-        why = fm.exclusions(f)
-        if why:
-            excluded.append({**base, "reasons": why, "flags": f.get("flags")})
+        fails, gaps = fm.checks(f)
+        if fails:
+            excluded.append({**base, "reasons": fails + gaps, "flags": f.get("flags")})
+            continue
+        if gaps:
+            excluded.append(
+                {
+                    **base,
+                    "reasons": ["Insufficient data: " + "; ".join(gaps)],
+                    "flags": f.get("flags"),
+                }
+            )
             continue
         m, flags = metric_values(f, r.get("price"), r.get("risk") or {})
         pool.append({**base, "price": r.get("price"), "metrics": m, "flags": flags})

@@ -501,3 +501,13 @@ inputs, or a thin history flagged as a possible successor registrant), with whol
 per-name band buys at today's price, "unaffordable at this account size" and the single-name cap
 note. Ranking holds the universe and the full table. Nothing buys. Holdings, Rebalance and How it
 works arrive with their phases. Still open from section 4: the SIC cross-check.
+
+**Data fixes from the first full S&P 500 run:** (1) Share dilution is now read as year-over-year
+changes inside one filing, so a stock split is no longer counted as 20-300% dilution (WMT, AVGO,
+CMG, NVDA, ORLY, GRMN, HSY and about 40 more had been wrongly failed). (2) Operating income a
+company stopped tagging (JNJ, TJX, GPC, PPG) is filled from pre-tax income plus interest, flagged
+"EBIT approximated". (3) More tags for capex (LLY, ADP, EOG, GLW, SNA), depreciation (WMT), cash
+and interest, tried only when the main tag has stopped. (4) A check that cannot be made for want
+of figures is "Insufficient data", never "failed a hard check". (5) The saved company cache is
+versioned (fund2), so the next run reads every company again. Known gaps left: companies that tag
+no share count (BKR, STZ) and net-cash tags some use (PCAR).

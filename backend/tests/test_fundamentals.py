@@ -265,3 +265,111 @@ def test_required_inputs_and_the_operating_stand_ins():
     assert F.op_margin_stability(f) == 100.0
     raw["facts"]["us-gaap"].pop("Assets")
     assert F.missing_required(F.reduce_facts(raw)) == ["assets"]
+
+
+def _shares(rows):
+    """Diluted share rows (year, value, accn, filed) in SEC's shape, one per fiscal year."""
+    return {
+        "WeightedAverageNumberOfDilutedSharesOutstanding": {
+            "units": {
+                "shares": [
+                    {
+                        "end": f"{y}-12-31",
+                        "start": f"{y}-01-01",
+                        "val": v,
+                        "form": "10-K",
+                        "fp": "FY",
+                        "accn": acc,
+                        "filed": filed,
+                    }
+                    for y, v, acc, filed in rows
+                ]
+            }
+        }
+    }
+
+
+def test_a_stock_split_is_not_dilution_because_changes_are_read_inside_one_filing():
+    raw = company()
+    raw["facts"]["us-gaap"].update(
+        _shares(
+            [  # the 2021 filing, then the 2022 one that restates for a 4-for-1 split
+                (2019, 100.0, "A", "2022-02-01"),
+                (2020, 100.0, "A", "2022-02-01"),
+                (2021, 100.0, "A", "2022-02-01"),
+                (2020, 400.0, "B", "2023-02-01"),
+                (2021, 400.0, "B", "2023-02-01"),
+                (2022, 400.0, "B", "2023-02-01"),
+            ]
+        )
+    )
+    f = F.reduce_facts(raw)
+    assert f["items"]["diluted_shares"]["2019"] == 100.0  # the raw counts do jump (100 to 400)
+    assert F.dilution_per_year(f) == pytest.approx(0.0)
+    # Real dilution inside the filing is still seen: 3% more shares each year.
+    raw["facts"]["us-gaap"].update(
+        _shares([(2020, 100.0, "C", "x"), (2021, 103.0, "C", "x"), (2022, 106.09, "C", "x")])
+    )
+    assert F.dilution_per_year(F.reduce_facts(raw)) == pytest.approx(0.03)
+
+
+def test_operating_income_the_company_stopped_tagging_is_filled_from_pretax_income():
+    raw = company()
+    us = raw["facts"]["us-gaap"]
+    us.update(flow("OperatingIncomeLoss", {y: 300.0 for y in range(2015, 2020)}))
+    us.update(
+        flow(
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+            {y: 290.0 for y in YEARS},
+        )
+    )
+    f = F.reduce_facts(raw)
+    assert f["items"]["operating_income"]["2019"] == 300.0  # its own figure kept
+    assert f["items"]["operating_income"]["2024"] > 290  # pre-tax plus interest
+    assert "EBIT approximated" in f["flags"]
+    assert F.net_debt_to_ebitda(f) is not None and F.interest_coverage(f) not in (None,)
+
+
+def test_a_company_that_changed_its_cash_tag_uses_the_newer_one_only_when_needed():
+    raw = company()
+    us = raw["facts"]["us-gaap"]
+    us.update(
+        instant("CashAndCashEquivalentsAtCarryingValue", {y: 150.0 for y in range(2015, 2019)})
+    )
+    us.update(
+        instant(
+            "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+            {y: 160.0 for y in YEARS},
+        )
+    )
+    assert F.reduce_facts(raw)["items"]["cash"]["2024"] == 160.0
+    # With the main tag current, the restricted-cash one is never used.
+    fresh = company()
+    fresh["facts"]["us-gaap"].update(
+        instant(
+            "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+            {y: 999.0 for y in YEARS},
+        )
+    )
+    assert F.reduce_facts(fresh)["items"]["cash"]["2024"] != 999.0
+
+
+def test_missing_figures_are_gaps_not_failures_and_real_failures_stay_failures():
+    f = F.reduce_facts(company())
+    assert F.checks(f) == ([], [])
+    f["items"].pop("depreciation")
+    fails, gaps = F.checks(f)
+    assert fails == [] and gaps == ["Net debt / EBITDA: no data"]
+    f["items"]["share_change"] = {str(y): 1.10 for y in range(2020, 2025)}
+    fails, gaps = F.checks(f)
+    assert any("Shares grew" in x for x in fails) and gaps
+    assert F.exclusions(f) == fails + gaps
+
+
+def test_interest_untagged_for_years_is_none_when_debt_remains_and_infinite_when_none():
+    raw = company()
+    us = raw["facts"]["us-gaap"]
+    us.update(flow("InterestExpense", {y: 10.0 for y in range(2015, 2018)}))
+    assert F.interest_coverage(F.reduce_facts(raw)) is None  # debt remains, interest untagged
+    us.pop("LongTermDebt")
+    assert F.interest_coverage(F.reduce_facts(raw)) == float("inf")

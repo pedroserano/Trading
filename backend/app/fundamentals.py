@@ -32,13 +32,27 @@ TREASURY_URL = (
     "daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve"
     "&field_tdr_date_value={year}&page&_format=csv"
 )
-CACHE_PREFIX = "fund:"
+# The number is the version of the reduction below: raised when its rules change, so saved
+# companies are read again.
+CACHE_PREFIX = "fund2:"
 TICKERS_KEY = "fund_tickers"
 CIK_OVERRIDE_KEY = "fund_cik"
 TREASURY_KEY = "fund_treasury"
 FACTS_MAX_AGE_S = 90 * 24 * 3600  # re-read once a quarter
 TREASURY_MAX_AGE_S = 12 * 3600
 YEARS_KEPT = 11  # ten full years and the one in progress
+
+# Tags tried only when the ones above stopped short of the company's latest year (a company
+# that moved to another tag): cash then includes restricted cash, interest is the cash paid.
+FALLBACKS: dict[str, list[str]] = {
+    "cash": ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
+    "interest_expense": [
+        "InterestAndDebtExpense",
+        "InterestExpenseLongTermDebt",
+        "InterestExpenseDebt",
+        "InterestPaidNet",
+    ],
+}
 
 # Line items: the first concept a company filed wins. kind: "flow" (a year's total) or
 # "instant" (a balance at year end).
@@ -72,11 +86,22 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
     ),
     "capex": (
         "flow",
-        ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+        [
+            "PaymentsToAcquirePropertyPlantAndEquipment",
+            "PaymentsToAcquireProductiveAssets",
+            "PaymentsToAcquireOtherPropertyPlantAndEquipment",
+            "PaymentsForCapitalImprovements",
+            "PaymentsToAcquireOilAndGasPropertyAndEquipment",
+        ],
     ),
     "depreciation": (
         "flow",
-        ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "Depreciation"],
+        [
+            "DepreciationDepletionAndAmortization",
+            "DepreciationAndAmortization",
+            "Depreciation",
+            "DepreciationAmortizationAndAccretionNet",
+        ],
     ),
     "interest_expense": (
         "flow",
@@ -122,73 +147,155 @@ def _day(s: str) -> date:
     return datetime.strptime(s[:10], "%Y-%m-%d").date()
 
 
+def _fy_year(end: str) -> int:
+    """The fiscal year a period end belongs to (a late-January or early-February end counts as
+    the year before)."""
+    d = _day(end)
+    return d.year - 1 if d.month == 1 or (d.month == 2 and d.day <= 7) else d.year
+
+
+def _one_tag(facts: dict, name: str, kind: str):
+    """(by year, filed dates) of one concept's annual figures, or None. A year filed twice takes
+    the latest filing."""
+    units = (facts.get(name) or {}).get("units") or {}
+    rows = units.get("USD") or units.get("shares") or []
+    best: dict[str, tuple[str, float]] = {}  # fiscal year-end date -> (filed, value)
+    for r in rows:
+        if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
+            continue
+        end, val = r.get("end"), r.get("val")
+        if not end or val is None:
+            continue
+        if kind == "flow":
+            start = r.get("start")
+            if not start or not 340 <= (_day(end) - _day(start)).days <= 380:
+                continue
+        filed = r.get("filed") or ""
+        if end not in best or filed >= best[end][0]:
+            best[end] = (filed, float(val))
+    if not best:
+        return None
+    out: dict[str, float] = {}
+    dates: dict[str, str] = {}
+    for e in sorted(best):
+        year = str(_fy_year(e))
+        out[year] = best[e][1]
+        dates[year] = best[e][0]
+    return out, dates
+
+
+def _reduce_tags(facts: dict, names: list[str], kind: str):
+    """One concept over its tags: the tag filed most recently wins (companies change tags); a
+    year only an older tag has fills in for flows (a balance's tags mean different things, so
+    never mixed). (by year, filed dates, mixed) or None."""
+    found = [r for r in (_one_tag(facts, n, kind) for n in names) if r is not None]
+    if not found:
+        return None
+    found.sort(key=lambda o: (max(o[0]), len(o[0])), reverse=True)
+    merged, dates = dict(found[0][0]), dict(found[0][1])
+    mixed = False
+    if kind == "flow":
+        for other, other_dates in found[1:]:
+            for y, v in other.items():
+                if y not in merged:
+                    merged[y], dates[y] = v, other_dates[y]
+                    mixed = True
+    return merged, dates, mixed
+
+
+def share_changes(facts: dict, names: list[str]) -> dict[str, float]:
+    """Year-over-year change in the share count (this year over last: 1.02 is 2% more shares),
+    each taken inside ONE filing, which states its years on one footing. Comparing years from
+    different filings misreads every stock split (and a change of units) as dilution."""
+    best: dict[str, tuple[str, float]] = {}  # fiscal year -> (filed, ratio)
+    for name in names:
+        rows = ((facts.get(name) or {}).get("units") or {}).get("shares") or []
+        by_filing: dict[str, dict[str, float]] = {}
+        filed_of: dict[str, str] = {}
+        for r in rows:
+            if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
+                continue
+            start, end, val, acc = r.get("start"), r.get("end"), r.get("val"), r.get("accn")
+            if not (start and end and acc) or val is None or val <= 0:
+                continue
+            if not 340 <= (_day(end) - _day(start)).days <= 380:
+                continue
+            by_filing.setdefault(acc, {})[end] = float(val)
+            filed_of[acc] = r.get("filed") or ""
+        for acc, ends in by_filing.items():
+            for end, val in ends.items():
+                prior = [
+                    e for e in ends if 350 <= (_day(end) - _day(e)).days <= 380 and ends[e] > 0
+                ]
+                if not prior:
+                    continue
+                year = str(_fy_year(end))
+                if year not in best or filed_of[acc] >= best[year][0]:
+                    best[year] = (filed_of[acc], val / ends[prior[0]])
+    return {y: v[1] for y, v in best.items()}
+
+
 def reduce_facts(raw: dict) -> dict:
     """One value per fiscal year for each line item, from a company-facts file:
     {"name", "items": {item: {"2023": value}}, "filed": {item: {"2023": "2024-02-01"}},
     "flags": [...]}. Annual reports (form 10-K, fiscal year period) only; where a year was
     filed twice, the latest filing wins and its date is kept. Flags say where the figures needed
-    a workaround (CORE-PLAN section 4)."""
+    a workaround (CORE-PLAN section 4). items["share_change"] holds the split-proof yearly
+    change in the share count."""
     facts = (raw.get("facts") or {}).get("us-gaap") or {}
     items: dict[str, dict[str, float]] = {}
     filed_on: dict[str, dict[str, str]] = {}
     flags: list[str] = []
+
+    def keep(item: str, merged: dict, dates: dict) -> None:
+        ys = sorted(merged)[-YEARS_KEPT:]
+        items[item] = {y: merged[y] for y in ys}
+        filed_on[item] = {y: dates[y] for y in ys}
+
     for item, (kind, names) in CONCEPTS.items():
-        found: list[tuple[dict[str, float], dict[str, str]]] = []
-        for name in names:
-            units = (facts.get(name) or {}).get("units") or {}
-            rows = units.get("USD") or units.get("shares") or []
-            best: dict[str, tuple[str, float]] = {}  # fiscal year-end date -> (filed, value)
-            for r in rows:
-                if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
-                    continue
-                end, val = r.get("end"), r.get("val")
-                if not end or val is None:
-                    continue
-                if kind == "flow":
-                    start = r.get("start")
-                    if not start or not 340 <= (_day(end) - _day(start)).days <= 380:
-                        continue
-                filed = r.get("filed") or ""
-                if end not in best or filed >= best[end][0]:
-                    best[end] = (filed, float(val))
-            if best:
-                # Keyed by the year the fiscal year ends in (a late-January end counts as
-                # the year before).
-                out: dict[str, float] = {}
-                dates: dict[str, str] = {}
-                for e in sorted(best):
-                    d = _day(e)
-                    year = d.year - 1 if d.month == 1 or (d.month == 2 and d.day <= 7) else d.year
-                    out[str(year)] = best[e][1]
-                    dates[str(year)] = best[e][0]
-                found.append((out, dates))
-        if not found:
+        got = _reduce_tags(facts, names, kind)
+        if got is None:
             continue
-        # The tag filed most recently wins (companies change tags); a year only an older tag
-        # has fills in for flows (a balance's tags mean different things, so never mixed).
-        found.sort(key=lambda o: (max(o[0]), len(o[0])), reverse=True)
-        merged, dates = dict(found[0][0]), dict(found[0][1])
-        mixed = False
-        if kind == "flow":
-            for other, other_dates in found[1:]:
-                for y, v in other.items():
-                    if y not in merged:
-                        merged[y], dates[y] = v, other_dates[y]
-                        mixed = True
+        merged, dates, mixed = got
         if mixed and item == "diluted_shares":
             flags.append("mixed share tags")
-        keep = sorted(merged)[-YEARS_KEPT:]
-        items[item] = {y: merged[y] for y in keep}
-        filed_on[item] = {y: dates[y] for y in keep}
-    # No operating income line (oil producers and some others): EBIT is pre-tax income plus
-    # interest expense.
-    if "operating_income" not in items and "pretax_income" in items:
-        interest = items.get("interest_expense", {})
-        items["operating_income"] = {
-            y: v + abs(interest.get(y, 0.0)) for y, v in items["pretax_income"].items()
-        }
-        filed_on["operating_income"] = filed_on["pretax_income"]
-        flags.append("EBIT approximated")
+        keep(item, merged, dates)
+    # A company that moved to another tag for cash or interest: use the newer tag.
+    anchor = max(items.get("operating_cash_flow") or items.get("revenue") or {"0": 0}, key=int)
+    for item, names in FALLBACKS.items():
+        have = items.get(item)
+        if have and int(max(have)) >= int(anchor) - 1:
+            continue
+        kind = CONCEPTS[item][0]
+        got = _reduce_tags(facts, names, kind)
+        if got and (not have or int(max(got[0])) > int(max(have))):
+            merged, dates, _ = got
+            if have and kind == "flow":
+                merged = {**merged, **have}  # your own tag's years win where both exist
+                dates = {**dates, **filed_on.get(item, {})}
+            keep(item, merged, dates)
+    # Operating income the company stopped tagging (JNJ, TJX) or never tagged (oil producers):
+    # EBIT is pre-tax income plus interest expense, for the years without it.
+    pre = items.get("pretax_income")
+    if pre:
+        have = items.get("operating_income", {})
+        last = max(have, key=int) if have else None
+        gap = {y: v for y, v in pre.items() if last is None or int(y) > int(last)}
+        if gap:
+            interest = items.get("interest_expense", {})
+            filled = {y: v + abs(interest.get(y, 0.0)) for y, v in gap.items()}
+            keep(
+                "operating_income",
+                {**have, **filled},
+                {
+                    **filed_on.get("operating_income", {}),
+                    **{y: filed_on["pretax_income"][y] for y in gap},
+                },
+            )
+            flags.append("EBIT approximated")
+    ratios = share_changes(facts, CONCEPTS["diluted_shares"][1])
+    if ratios:
+        items["share_change"] = dict(sorted(ratios.items())[-YEARS_KEPT:])
     return {"name": raw.get("entityName"), "items": items, "filed": filed_on, "flags": flags}
 
 
@@ -221,6 +328,12 @@ def _years(f: dict, *needed: str, last: int | None = None) -> list[str]:
     return common[-last:] if last else common
 
 
+def _stale(f: dict, year: str) -> bool:
+    """A figure from a year more than two before the company's latest says nothing about it now."""
+    op = _series(f, "operating_income")
+    return bool(op) and int(year) < int(max(op, key=int)) - 2
+
+
 def _debt(f: dict, y: str) -> float:
     return _series(f, "long_debt").get(y, 0.0) + _series(f, "short_debt").get(y, 0.0)
 
@@ -239,7 +352,18 @@ def fcf_positive_years(f: dict, of: int = 10) -> tuple[int, int]:
 
 
 def dilution_per_year(f: dict, years: int = 5) -> float | None:
-    """Annualised growth of the diluted share count over the last `years`, or None."""
+    """Annualised growth of the diluted share count over the last `years`, or None. Taken from
+    changes measured inside single filings (a stock split is not dilution); the raw counts from
+    different years only when no filing gave a change."""
+    ch = _series(f, "share_change")
+    if ch:
+        ys = sorted(ch, key=int)[-years:]
+        if len(ys) < 2:
+            return None
+        growth = 1.0
+        for y in ys:
+            growth *= ch[y]
+        return growth ** (1 / len(ys)) - 1
     sh = _series(f, "diluted_shares")
     ys = sorted(sh)
     if len(ys) < 2:
@@ -256,7 +380,7 @@ def net_debt_to_ebitda(f: dict) -> float | None:
     """Latest year: (debt - cash) / (operating income + depreciation). None without the
     figures; a company with no positive EBITDA gets infinity, so it fails a limit."""
     ys = _years(f, "operating_income", "depreciation", "cash")
-    if not ys:
+    if not ys or _stale(f, ys[-1]):
         return None
     y = ys[-1]
     ebitda = _series(f, "operating_income")[y] + abs(_series(f, "depreciation")[y])
@@ -267,15 +391,22 @@ def net_debt_to_ebitda(f: dict) -> float | None:
 
 
 def interest_coverage(f: dict) -> float | None:
-    """Latest year: operating income / interest expense. No interest at all: infinity."""
-    if not _series(f, "interest_expense"):
-        return math.inf if _series(f, "operating_income") else None
+    """Latest year: operating income / interest expense. No interest ever tagged: infinity.
+    Interest tagged long ago only (a company that moved tags, or repaid its debt): infinity when
+    no borrowing is recorded now, else None (it cannot be judged)."""
+    op = _series(f, "operating_income")
+    ints = _series(f, "interest_expense")
+    if not ints:
+        return math.inf if op else None
+    if op and int(max(ints, key=int)) < int(max(op, key=int)) - 2:
+        debt_years = sorted(set(_series(f, "long_debt")) | set(_series(f, "short_debt")), key=int)
+        return None if debt_years and _debt(f, debt_years[-1]) > 0 else math.inf
     ys = _years(f, "operating_income", "interest_expense")
-    if not ys:
+    if not ys or _stale(f, ys[-1]):
         return None
     y = ys[-1]  # the latest year the company tagged both (some stop tagging interest)
-    interest = abs(_series(f, "interest_expense")[y])
-    return math.inf if interest == 0 else _series(f, "operating_income")[y] / interest
+    interest = abs(ints[y])
+    return math.inf if interest == 0 else op[y] / interest
 
 
 def roic_average(f: dict, years: int = 5) -> float | None:
@@ -408,8 +539,9 @@ def valuation(f: dict, price: float | None) -> dict:
     out["fcf_yield"] = normal / (price * sh[y])
     out["adj_fcf_yield"] = (normal + abs(_series(f, "rd_expense").get(fy, 0.0))) / ev
     op = _series(f, "operating_income")
-    if fy in op:
-        out["ebit_ev"] = op[fy] / ev
+    near = [y for y in op if int(fy) - 1 <= int(y) <= int(fy)]
+    if near:
+        out["ebit_ev"] = op[max(near, key=int)] / ev
     return out
 
 
@@ -422,34 +554,43 @@ EXCLUSIONS = {
 }
 
 
-def exclusions(f: dict, limits: dict | None = None) -> list[str]:
-    """Why a company fails the baseline safety checks; empty when it passes. A check whose
-    figures are missing is a failure too (no data is not a pass)."""
+def checks(f: dict, limits: dict | None = None) -> tuple[list[str], list[str]]:
+    """(failures, gaps) of the baseline safety checks: what the company fails, and what could
+    not be checked for want of figures. A company that fails nothing and has gaps is judged
+    "insufficient data", not a failure."""
     lim = {**EXCLUSIONS, **(limits or {})}
-    why = []
+    fails: list[str] = []
+    gaps: list[str] = []
     nd = net_debt_to_ebitda(f)
     if nd is None:
-        why.append("Net debt / EBITDA: no data")
+        gaps.append("Net debt / EBITDA: no data")
     elif nd > lim["max_net_debt_ebitda"]:
-        why.append(f"Net debt / EBITDA {nd:.1f} is over {lim['max_net_debt_ebitda']:g}")
+        fails.append(f"Net debt / EBITDA {nd:.1f} is over {lim['max_net_debt_ebitda']:g}")
     ic = interest_coverage(f)
     if ic is None:
-        why.append("Interest coverage: no data")
+        gaps.append("Interest coverage: no data")
     elif ic < lim["min_interest_coverage"]:
-        why.append(f"Interest coverage {ic:.1f} is under {lim['min_interest_coverage']:g}")
+        fails.append(f"Interest coverage {ic:.1f} is under {lim['min_interest_coverage']:g}")
     pos, known = fcf_positive_years(f)
     if known < lim["min_fcf_years"]:
-        why.append(f"Free cash flow: only {known} years of data")
+        gaps.append(f"Free cash flow: only {known} years of data")
     elif pos < lim["min_fcf_years"]:
-        why.append(
+        fails.append(
             f"Free cash flow positive in {pos} of {known} years; {lim['min_fcf_years']} needed"
         )
     dil = dilution_per_year(f)
     if dil is None:
-        why.append("Share count: no data")
+        gaps.append("Share count: no data")
     elif dil > lim["max_dilution"]:
-        why.append(f"Shares grew {dil:.1%} a year, over {lim['max_dilution']:.0%}")
-    return why
+        fails.append(f"Shares grew {dil:.1%} a year, over {lim['max_dilution']:.0%}")
+    return fails, gaps
+
+
+def exclusions(f: dict, limits: dict | None = None) -> list[str]:
+    """Why a company fails the baseline safety checks, or could not be checked; empty when it
+    passes (no data is not a pass)."""
+    fails, gaps = checks(f, limits)
+    return fails + gaps
 
 
 def parse_treasury(text: str) -> tuple[str, float] | None:

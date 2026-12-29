@@ -273,3 +273,15 @@ def test_candidates_view_sizes_whole_shares_and_separates_waiting_gaps_and_failu
         "insufficient": [],
         "failed": [],
     }
+
+
+def test_a_company_missing_only_figures_is_insufficient_data_not_failed():
+    raw = company()
+    raw["facts"]["us-gaap"].pop("DepreciationDepletionAndAmortization")
+    row = {**stock("GAPPY"), "facts": F.reduce_facts(raw)}
+    out = B.rank([row], 0.04)
+    assert out["ranked"] == []
+    (e,) = out["excluded"]
+    assert e["reasons"] == ["Insufficient data: Net debt / EBITDA: no data"]
+    v = B.candidates_view(B.clean(out), {}, {})
+    assert [x["symbol"] for x in v["insufficient"]] == ["GAPPY"] and v["failed"] == []
