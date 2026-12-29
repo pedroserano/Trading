@@ -90,14 +90,6 @@ export function Sleeves() {
       <summary>
         <b>Money split</b> · {name} ·{" "}
         {view.margin_type === "pm" ? "portfolio margin" : "Reg T"}
-        {a.ok && a.sleeves ? (
-          <span className="sub">
-            {" "}
-            · Reserve {money(a.sleeves.reserve)} · Options{" "}
-            {money(a.sleeves.options)} · Core Stocks{" "}
-            {money(a.sleeves.core_equity)}
-          </span>
-        ) : null}
       </summary>
       {a.ok && a.sleeves && a.shares_of_nlv ? (
         <>
@@ -123,7 +115,7 @@ export function Sleeves() {
             />
           </div>
           <div className="table-wrap">
-            <table className="positions">
+            <table className="positions compact">
               <tbody>
                 <tr>
                   <td className="l">Net liq</td>
@@ -225,14 +217,10 @@ export function Sleeves() {
         </>
       ) : null}
       {a.warnings.map((w) => (
-        <div key={w} className="msg warn">
+        <div key={w} className="msg">
           {w}
         </div>
       ))}
-      <p className="sub">
-        The account's money is shared: Core Stocks buys only with what is left
-        after Reserve and Options. Settings, Core Stocks changes the figures.
-      </p>
     </details>
   );
 }

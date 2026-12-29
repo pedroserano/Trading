@@ -172,7 +172,6 @@ export function Candidates({ onRank }: { onRank: () => void }) {
         {view.per_name
           ? ` · per name ${money(view.per_name.low)}–${money(view.per_name.high)}`
           : ""}
-        . The moat is your call: look at each business before you buy.
       </p>
       <h3>Candidates ({view.candidates.length})</h3>
       <Table
@@ -213,10 +212,6 @@ export function Candidates({ onRank }: { onRank: () => void }) {
           <summary>
             Ranked, but not among the best ({view.others.length})
           </summary>
-          <p className="sub">
-            Only the top group (the top 30, or a tenth of a small list) can
-            become candidates, however cheap.
-          </p>
           <div className="table-wrap">
             <table className="positions">
               <thead>

@@ -426,20 +426,18 @@ export default function CoreStocks() {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("holdings");
   return (
     <div className="core-stocks">
-      <h2>Core Stocks</h2>
-      <p className="sub">
-        Own a few excellent businesses, bought only when the price is right. It
-        shares the account's money with options, so it buys only with what the
-        Reserve and Options leave. Nothing is placed for you: orders come from
-        the Proposals tab, one at a time, after you review them.
-      </p>
+      <h2>
+        Core Stocks{" "}
+        <a
+          className="sub guide-link"
+          href="/guide/buffett"
+          target="_blank"
+          rel="noreferrer"
+        >
+          How it works
+        </a>
+      </h2>
       <Sleeves />
-      <p className="sub">
-        <a href="/guide/buffett" target="_blank" rel="noreferrer">
-          How Core Stocks works
-        </a>{" "}
-        (what it does, and which numbers are the app's own choice).
-      </p>
       <div className="settings-tabs" role="tablist" aria-label="Core Stocks">
         {TABS.map(([key, label]) => (
           <button

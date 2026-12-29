@@ -1059,3 +1059,5 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 
 .sleeves > summary { cursor: pointer; padding: 8px 0; }
 .sleeves[open] > summary { margin-bottom: 8px; }
+.guide-link { font-size: 13px; font-weight: 400; margin-left: 8px; }
+.sleeves table.positions.compact td.sub { padding-left: 14px; }

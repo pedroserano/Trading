@@ -73,12 +73,10 @@ export function Holdings() {
       <p className="sub">
         {view.names} {view.names === 1 ? "name" : "names"} in {view.sectors}{" "}
         {view.sectors === 1 ? "sector" : "sectors"} · {money(view.total)} of a{" "}
-        {money(view.gross_target)} target. These are the shares the account
-        holds, read from the broker and against the plan; nothing on this tab
-        places an order.
+        {money(view.gross_target)} target
       </p>
       {view.warnings.map((w) => (
-        <div key={w} className="msg warn">
+        <div key={w} className="msg">
           {w}
         </div>
       ))}

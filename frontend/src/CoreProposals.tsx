@@ -167,8 +167,7 @@ export function Proposals() {
       <p className="sub">
         Cash to spend {money(c.spendable)}: {money(c.free_cash)} cash and sweep,
         less {money(c.reserve)} Reserve and {money(c.puts)} kept for short puts.
-        Never margin. These are what the plan would do on the last ranking;
-        nothing is placed.
+        Never margin.
       </p>
       <p className="sub">
         Last ranked{" "}
@@ -212,12 +211,6 @@ export function Proposals() {
       {view.leaps.length || view.leaps_notes.length ? (
         <section>
           <h3>LEAPS for the leverage target ({view.leaps.length})</h3>
-          <p className="sub">
-            Deep in-the-money calls (delta 0.80 or more, 12 to 24 months out)
-            that give the stock exposure the leverage target asks for, paid for
-            from cash within a premium cap. They are not part of the options
-            lens.
-          </p>
           {view.leaps.length ? (
             <div className="table-wrap">
               <table className="positions core-rank">
