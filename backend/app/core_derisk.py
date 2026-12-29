@@ -85,7 +85,7 @@ def plan(
                     + ", ".join(
                         f"{b['symbol']} {b['expiration']} ({b['face']:,.0f})" for b in short
                     )
-                    + ": repay from the Reserve first, add cash if it falls short, then trim stock.",
+                    + ": repay from the Reserve first, add cash if short, then trim stock.",
                 }
             )
     steps.append(
