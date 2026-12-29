@@ -427,3 +427,33 @@ Parked, not part of this plan: tax cost and tax-loss harvesting, in
 - Whether to add financials and utilities later, with their own metrics.
 - Tag gaps left after the spike (interest expense for some large caps, diluted shares for Visa); a `--diagnose` run on those names lists the right tags.
 - Whether Schwab's preview or account fields give a usable what-if requirement for the stress test (section 5.1, step 7).
+
+## 12. Build status (what exists, and where it departs from this plan)
+
+Built early, ahead of phases 0 and 1, so the data and scoring could be looked at first:
+`backend/app/fundamentals.py` (EDGAR facts reduced to one value per fiscal year, cached a
+quarter; Treasury 10-year yield; the four hard exclusions), `backend/app/buffett.py` (risk
+figures from Schwab history, the four-pillar score, the Treasury gate, a background run) and a
+read-only Core tab. They are flat modules, not the `buffett/` package of section 3; moving them
+into it is a rename.
+
+Departures to resolve, in the order they matter:
+1. **Pillar rule.** Built: a pillar needs more than half of its metrics. Section 4 rule 1: at
+   least 2. Missing R&D is counted as zero, as in rule 2.
+2. **Not yet built from section 4:** the fallback metrics when gross profit is absent (rule
+   3), negative-capital ROIC as "not meaningful" (rule 4), EBIT approximated from pre-tax
+   income (rule 7), the predecessor and successor CIK table (rule 8), the share-count tag
+   fallbacks (rule 9), keeping the as-filed value with its filing date, and the SIC cross-check.
+   Only a plain manual CIK override exists.
+3. **Exclusions are applied after fetching,** by the Nasdaq sector (Finance and Utilities).
+   The plan filters by GICS sector from an index list before any EDGAR call, and also drops real
+   estate and REITs. Needs the index lists of the Core Universe (phase 2).
+4. **Scoring.** Built as percentile ranks within the sector (0 to 100). The blueprint and
+   section 3 say a sector-neutral z-score. Worth deciding which; percentiles are simpler to read
+   and ignore outliers.
+5. **Universe.** One typed list on the Core tab, not yet the separate Core Universe, and not the
+   Holdings, Rebalance or How it works tabs.
+6. **No allocator, sizing, sells, leverage, box or bear protocol yet** (phases 1 and 4 to 7).
+   Phase 0, the 1-lot box measurement, is still the first gate for any leverage work.
+7. An earlier, simpler note proposed a fixed 60% Core share. Superseded by section 5.1: Core
+   gets what is left after Reserve, the Options sleeve and the box requirement.

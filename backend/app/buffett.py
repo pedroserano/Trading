@@ -334,6 +334,10 @@ class CoreRanker:
     async def run(self) -> dict:
         symbols = await self.universe()
         self.progress = {"done": 0, "total": len(symbols)}
+        if symbols:
+            # SEC's ticker list is needed for every stock: if it cannot be read, stop here with
+            # SEC's own answer rather than asking again for each of them.
+            await self.fund.cik(symbols[0])
         treasury = await self.fund.treasury_10y()
         quotes = await self.source.quotes(symbols) if symbols else {}
         bench = await self.source.daily_closes(BENCH, HISTORY_DAYS)

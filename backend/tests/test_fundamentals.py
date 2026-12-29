@@ -148,11 +148,11 @@ async def test_facts_are_fetched_once_cached_and_sent_with_a_declared_agent(monk
 async def test_a_refused_ticker_list_explains_and_a_manual_cik_works():
     def handler(req: httpx.Request) -> httpx.Response:
         if "company_tickers" in str(req.url):
-            return httpx.Response(403)
+            return httpx.Response(403, text="<html><title>SEC.gov | Request Rate Threshold</title>")
         return httpx.Response(200, json=company())
 
     fund = F.Fundamentals(Mem(), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    with pytest.raises(RuntimeError, match="SEC_USER_AGENT"):
+    with pytest.raises(RuntimeError, match="Request Rate Threshold.*SEC_USER_AGENT"):
         await fund.facts("ACME")
     await fund.set_cik("ACME", 42)
     assert (await fund.facts("ACME"))["cik"] == 42

@@ -386,6 +386,21 @@ def parse_treasury(text: str) -> tuple[str, float] | None:
     return None if best is None else (best[0].isoformat(), best[1])
 
 
+def _page_title(resp: httpx.Response) -> str:
+    """What SEC's refusal page says, as one short line (its HTML title)."""
+    text = resp.text or ""
+    a, b = text.lower().find("<title>"), text.lower().find("</title>")
+    title = text[a + 7 : b].strip() if 0 <= a < b else text.strip()[:80]
+    return " ".join(title.split())[:100]
+
+
+def agent_state() -> str:
+    """Whether SEC_USER_AGENT reached the app, for error messages (never its value)."""
+    return (
+        "SEC_USER_AGENT is set" if os.environ.get("SEC_USER_AGENT") else "SEC_USER_AGENT is not set"
+    )
+
+
 def _agent() -> str:
     return os.environ.get("SEC_USER_AGENT") or "TradingApp research client"
 
@@ -418,9 +433,11 @@ class Fundamentals:
                 if cache.get("map"):
                     return cache["map"].get(symbol)
                 raise RuntimeError(
-                    f"SEC's ticker list answered HTTP {resp.status_code}. Set SEC_USER_AGENT "
-                    "on the server to your name and email (SEC asks every client to), or enter "
-                    "the company's CIK by hand."
+                    f"SEC's ticker list answered HTTP {resp.status_code} "
+                    f"({_page_title(resp)}); {agent_state()} in the app. SEC wants every client "
+                    "to say who it is (SEC_USER_AGENT=Your Name your@email in the server's .env, "
+                    "then restart the app); a title of rate limit means too many requests too "
+                    "fast, so try again in a few minutes. You can also enter a CIK by hand."
                 )
             data = resp.json()
             cache = {
@@ -455,7 +472,10 @@ class Fundamentals:
         if resp.status_code >= 300:
             if cached:
                 return cached  # the old figures beat none
-            raise RuntimeError(f"SEC company facts for {symbol}: HTTP {resp.status_code}")
+            raise RuntimeError(
+                f"SEC company facts for {symbol}: HTTP {resp.status_code} "
+                f"({_page_title(resp)}); {agent_state()}"
+            )
         out = {**reduce_facts(resp.json()), "at": self.clock(), "cik": cik}
         await self.store.set_setting(key, out)
         return out

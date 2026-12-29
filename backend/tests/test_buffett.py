@@ -123,6 +123,9 @@ class FakeSource:
 
 
 class FakeFund:
+    async def cik(self, sym):
+        return 1
+
     async def treasury_10y(self):
         return {"date": "2026-12-28", "yield": 0.0504}
 
@@ -149,3 +152,20 @@ async def test_a_run_ranks_the_universe_saves_it_and_survives_one_failure():
     view = await ranker.view()
     assert view["universe"] == ["AAA", "BOOM"] and view["treasury"]["yield"] == 0.0504
     assert view["result"] == out and view["running"] is False
+
+
+@pytest.mark.anyio
+async def test_a_run_stops_at_once_when_sec_refuses_its_ticker_list():
+    class Refused(FakeFund):
+        calls = 0
+
+        async def cik(self, sym):
+            Refused.calls += 1
+            raise RuntimeError("SEC's ticker list answered HTTP 403 (rate limit)")
+
+    ranker = B.CoreRanker(MemoryStore(), FakeSource(), Refused(), FakeEarnings())
+    await ranker.set_universe(["AAA", "BBB", "CCC"])
+    ranker.start()
+    await ranker.task
+    assert Refused.calls == 1
+    assert "HTTP 403" in (await ranker.view())["error"]
