@@ -81,7 +81,7 @@ it worse; the Kelly bet must be marked to market as odds change (the "Proebsting
 passage). Hedging is a trade-off between variance and transaction costs. Keep detailed records
 and review them; note every time a signal is overridden. Long-volatility positions lose most
 days even when they work. Index implied volatility is rich, "works best when overall
-volatility is low", and the premium is not present for everything (summary read).
+volatility is low", (summary read).
 
 ### Euan Sinclair, *Positional Option Trading*
 
@@ -127,7 +127,7 @@ as truth; the market's implied volatility surface already holds information.
 
 | Source | Idea | Where the app has it |
 | --- | --- | --- |
-| Sinclair (both) | Sell premium; the premium is real, strongest in index options and OTM puts | Scanner puts index and ETF underlyings first and sells the put side outside the expected move after a drop (`RESEARCH.md`, drop signal) |
+| Sinclair (both) | Sell premium; the premium is real, strongest in index options and OTM puts | After a sharp drop the scanner sells only the put side, outside the expected move (`RESEARCH.md`, drop signal); IV rank and IV-over-realised filters |
 | Sinclair, *Positional* | Stops hurt a profitable strategy | Defined-risk losers run to expiration; 2x-credit loss rule only for undefined risk (`RESEARCH.md`, Losers) |
 | Sinclair | Sizing: smaller when uncertain, smaller for negative skew | Earnings play at quarter size and only with spare buying power; shocks at half size; buying power ceilings by VIX |
 | Sinclair | Keep records; plan the trade | History, trade chains, plain-language explanation on every proposal |
@@ -147,8 +147,8 @@ as truth; the market's implied volatility surface already holds information.
 
 1. **Number of stocks.** Fisher holds a few he knows deeply; Klarman diversifies modestly. The
    plan holds 15 to 20, taken from the 13F "best ideas" and Buffett's-alpha research, and uses
-   an index fund when it cannot reach 10 names. For a Reg T account near $100,000 the
-   plan's own warning (1 name held, plan wants 15) already points at this. Not wrong, but the
+   an index fund when it cannot reach 10 names. On a small account the
+   plan's own warning (for example 1 name held, plan wants 15) already points at this. Not wrong, but the
    guide should say it is a different choice from Fisher's.
 2. **Qualitative judgement.** Fisher's method is mostly what a screen cannot see: management
    candour, research that pays, labour relations. The app ranks from SEC filings only and
@@ -179,8 +179,8 @@ as truth; the market's implied volatility surface already holds information.
    names have actually paid.
 9. **Leverage level.** Ayres recommends up to 2:1 early in life, falling with age and savings.
    The plan's cap is 1.25x on Reg T (1.5x gross with puts), set by the Core plan from
-   stress tests and the margin floor. Ayres also never says to leave leverage unchanged;
-   the app has no concept of age, future savings or glide path.
+   stress tests and the margin floor. Ayres' leverage falls as savings grow; the app holds
+   the target fixed and has no concept of age, future savings or a glide path.
 10. **Earnings fade.** The post-earnings fade assumes the move is over. Sinclair cites the
     post-earnings drift: price tends to keep going the way the surprise pointed for about
     three months. A premium-selling fade is not the same as a directional bet, but it sells the
@@ -211,8 +211,8 @@ Ranked by value for effort. None is built. Items marked **doc** change only the 
    ones dismissed and show, after 30 and 90 days, how they would have done.
 5. **App: earnings play and fade should read the surprise.** For the fade, when a stock has
    reported a surprise in one direction, put the premium on the side away from the drift, or
-   skip names where the drift is large. Needs the actual-versus-expected EPS number
-   (not stored now); Nasdaq's calendar already used carries an estimate.
+   skip names where the drift is large. Needs the actual-versus-expected EPS figure, which the app does not store today; whether the
+   Nasdaq calendar it already reads carries an estimate would need checking.
 6. **doc: a short "what the options lens does not do" note.** No Kelly sizing, no
    gap-loss limit (until item 2), no hedging with shares, and the variance premium is judged
    by IV rank and IV over realised volatility, not a forecast.
