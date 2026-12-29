@@ -232,7 +232,7 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
             continue
         why = fm.exclusions(f)
         if why:
-            excluded.append({**base, "reasons": why})
+            excluded.append({**base, "reasons": why, "flags": f.get("flags")})
             continue
         m, flags = metric_values(f, r.get("price"), r.get("risk") or {})
         pool.append({**base, "price": r.get("price"), "metrics": m, "flags": flags})
@@ -262,6 +262,7 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
                         "name": p["name"],
                         "sector": p["sector"],
                         "reasons": [f"Not enough data to rate: {', '.join(missing)}"],
+                        "flags": p["flags"],
                     }
                 )
                 continue
@@ -296,6 +297,67 @@ def rank(rows: list[dict], treasury: float | None) -> dict:
         x["candidate"] = bool(x["top_quality"] and price_ok)
     excluded.sort(key=lambda x: x["symbol"])
     return {"ranked": ranked, "excluded": excluded}
+
+
+def _is_gap(reasons: list[str]) -> bool:
+    """A stock left out for want of figures, not for failing a check."""
+    text = " ".join(reasons)
+    return any(k in text for k in ("Insufficient data", "No SEC filings", "Not enough data"))
+
+
+def candidates_view(result: dict | None, alloc: dict, held: dict[str, float]) -> dict:
+    """The saved ranking read for one account: who is a candidate, who is top quality but dear
+    (wait for the price), whole shares the per-name band buys at today's price, and the names
+    left out for want of figures. Reads only; nothing here buys.
+
+    alloc: the allocator's result for the account; held: shares of each stock the account
+    holds (the Core list you keep)."""
+    result = result or {"ranked": [], "excluded": []}
+    per = alloc.get("per_name") or {}
+    limits = alloc.get("name_limits") or {}
+    out = {"candidates": [], "waiting": [], "insufficient": [], "failed": 0}
+    for x in result["ranked"]:
+        if not x.get("top_quality"):
+            continue
+        price = x.get("price")
+        notes = list(x.get("flags") or [])
+        sizing = None
+        if price and per.get("high"):
+            hi, lo = math.floor(per["high"] / price), math.floor(per["low"] / price)
+            sizing = {"shares_low": lo, "shares_high": hi, "dollars_high": round(hi * price, 2)}
+            if hi < 1:
+                notes.append("unaffordable at this account size")
+        owned = held.get(x["symbol"], 0.0)
+        if owned and price and limits.get("no_buy") and owned * price >= limits["no_buy"]:
+            notes.append("at the single-name cap: no new buying")
+        row = {
+            "rank": x["rank"],
+            "symbol": x["symbol"],
+            "name": x.get("name"),
+            "sector": x.get("sector"),
+            "score": x["score"],
+            "price": price,
+            "fcf_yield": (x.get("gate") or {}).get("fcf_yield"),
+            "needed": (x.get("gate") or {}).get("needed"),
+            "owned": owned,
+            "sizing": sizing,
+            "notes": notes,
+        }
+        out["candidates" if x.get("candidate") else "waiting"].append(row)
+    for e in result["excluded"]:
+        if _is_gap(e["reasons"]) or any("successor" in f for f in e.get("flags") or []):
+            out["insufficient"].append(
+                {
+                    "symbol": e["symbol"],
+                    "name": e.get("name"),
+                    "sector": e.get("sector"),
+                    "reasons": e["reasons"],
+                    "flags": e.get("flags") or [],
+                }
+            )
+        else:
+            out["failed"] += 1
+    return out
 
 
 def clean(obj):

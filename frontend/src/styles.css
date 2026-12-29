@@ -1055,3 +1055,4 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .wrap-ok { white-space: normal; min-width: 14em; }
 .universe-box { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 10px; }
 .universe-box .check { white-space: nowrap; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent, #58a6ff); cursor: pointer; font: inherit; text-decoration: underline; }

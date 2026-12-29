@@ -101,6 +101,22 @@ def build(store, portfolios: dict, source, earnings, require_login: Callable, kn
         await store.set_setting(alloc_mod.KEY, everyone)
         return await core_allocation(account)
 
+    @router.get("/api/core-stocks/candidates", dependencies=[Depends(require_login)])
+    async def api_core_candidates(account: str = "sim"):
+        known(account)
+        saved = await store.get_setting(buffett_mod.SCORES_KEY) or {}
+        alloc = await core_allocation(account)
+        held = dict(getattr(portfolios[account], "core", {}) or {})
+        return {
+            "account": account,
+            "ranked_at": saved.get("at"),
+            "treasury": saved.get("treasury"),
+            "buy_room": alloc["allocation"].get("buy_room"),
+            "per_name": alloc["allocation"].get("per_name"),
+            "allocation_ok": alloc["allocation"].get("ok"),
+            **buffett_mod.candidates_view(saved.get("result"), alloc["allocation"], held),
+        }
+
     @router.post("/api/core-stocks/cik", dependencies=[Depends(require_login)])
     async def api_core_stocks_cik(body: CikIn):
         await fundamentals.set_cik(body.symbol, body.cik, body.earlier)

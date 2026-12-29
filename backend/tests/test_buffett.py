@@ -233,3 +233,41 @@ def test_the_free_cash_flow_yield_looks_through_the_cycle():
     f = F.reduce_facts(peak)
     v = F.valuation(f, 50.0)
     assert v["fcf_latest_yield"] > v["fcf_yield"] > 0
+
+
+def test_candidates_view_sizes_whole_shares_and_separates_waiting_gaps_and_failures():
+    best = stock("BEST", price=10.0)
+    rows = [best, stock("DEAR", price=5000.0), stock("MID", price=10.0)]
+    thin = {
+        **stock("THIN"),
+        "facts": {
+            **F.reduce_facts(company()),
+            "flags": ["possible successor registrant, check the predecessor CIK"],
+        },
+    }
+    ocf = thin["facts"]["items"]["operating_cash_flow"]
+    thin["facts"]["items"]["operating_cash_flow"] = dict(list(ocf.items())[-3:])  # too short
+    gap = {"symbol": "GAP", "name": None, "sector": None, "facts": None, "price": 1, "risk": {}}
+    result = B.clean(B.rank([*rows, thin, gap], 0.04))
+    alloc = {"per_name": {"low": 100.0, "high": 255.0}, "name_limits": {"no_buy": 500.0}}
+    v = B.candidates_view(result, alloc, {"BEST": 60.0})
+    (cand,) = v["candidates"]
+    assert cand["symbol"] == "BEST" and cand["sizing"] == {
+        "shares_low": 10,
+        "shares_high": 25,
+        "dollars_high": 250.0,
+    }
+    assert "at the single-name cap: no new buying" in cand["notes"]  # 60 sh x $10 over $500
+    assert [w["symbol"] for w in v["waiting"]] == []  # DEAR is not top quality here
+    assert {x["symbol"] for x in v["insufficient"]} == {"GAP", "THIN"}
+    pricey = B.candidates_view(B.clean(B.rank([stock("BIG", price=1000.0)], 0.04)), alloc, {})
+    assert (
+        "unaffordable at this account size"
+        in (pricey["candidates"] + pricey["waiting"])[0]["notes"]
+    )
+    assert B.candidates_view(None, alloc, {}) == {
+        "candidates": [],
+        "waiting": [],
+        "insufficient": [],
+        "failed": 0,
+    }

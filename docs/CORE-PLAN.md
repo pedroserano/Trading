@@ -493,3 +493,11 @@ merge per day. The Core routes moved to `backend/app/core_api.py` (a router). Le
 purpose: the put-spread assignment cost and covered-short buying power both err on the safe
 side. Still to do inside the phases that need them: stock opening and the sim's stock handling,
 a sleeve argument on the guards, Core spendable cash, effective core shares.
+
+**Phase 3 (read-only screener and Candidates), built:** the Core page has two tabs. Candidates
+(`/api/core-stocks/candidates?account=`) reads the saved ranking for the account in use: Candidates
+(top quality and cheap enough), "Excellent, but wait for the price", and Insufficient data (missing
+inputs, or a thin history flagged as a possible successor registrant), with whole shares the
+per-name band buys at today's price, "unaffordable at this account size" and the single-name cap
+note. Ranking holds the universe and the full table. Nothing buys. Holdings, Rebalance and How it
+works arrive with their phases. Still open from section 4: the SIC cross-check.

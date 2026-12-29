@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { getJson, postJson } from "./api";
 import { num, pct } from "./format";
+import { Candidates } from "./CoreCandidates";
 import { Sleeves } from "./CoreSleeves";
 import { usePolling } from "./usePolling";
 
@@ -73,7 +74,7 @@ const PILLARS = [
 ] as const;
 
 /** The core stock lens: the Buffett screen and ranking of the universe you list. Read only. */
-export default function CoreStocks() {
+function Screen() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -119,13 +120,6 @@ export default function CoreStocks() {
   const when = view.at ? new Date(view.at * 1000).toLocaleString() : null;
   return (
     <div className="core-stocks">
-      <h2>Core stocks</h2>
-      <p className="sub">
-        The Buffett screen: stocks that pass the debt, cash flow and dilution checks are scored within their sector (z-scores, 50 is average) on
-        quality (35%), intangible moat (25%), low risk (20%) and value (20%). The best of them (the top 30, or the top tenth of a small list) become candidates only when the free cash flow yield, through the cycle, is at
-        least 1.5 points over the 10-year Treasury. The moat itself is your call. This page only reads; it buys nothing.
-      </p>
-      <Sleeves />
       {error ? <div className="banner warn">{error}</div> : null}
       {view.error ? <div className="msg warn">The ranking stopped: {view.error}</div> : null}
       <div className="core-bar">
@@ -286,6 +280,35 @@ export default function CoreStocks() {
       ) : (
         <p className="dim-text">List the stocks to consider, then rank them.</p>
       )}
+    </div>
+  );
+}
+
+const TABS = [
+  ["candidates", "Candidates"],
+  ["screen", "Ranking"],
+] as const;
+
+/** The core stock lens: what the account could buy, and the screen behind it. Read only. */
+export default function CoreStocks() {
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("candidates");
+  return (
+    <div className="core-stocks">
+      <h2>Core stocks</h2>
+      <p className="sub">
+        Buffett's way, beside the options lens: own a few excellent businesses bought only when the price is right. The
+        account's money is shared, so Core buys only with what Reserve and Options leave. This page only reads; it buys
+        nothing.
+      </p>
+      <Sleeves />
+      <div className="settings-tabs" role="tablist" aria-label="Core">
+        {TABS.map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "candidates" ? <Candidates onRank={() => setTab("screen")} /> : <Screen />}
     </div>
   );
 }
