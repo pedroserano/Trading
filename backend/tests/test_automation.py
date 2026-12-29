@@ -285,6 +285,24 @@ async def test_profit_target_rests_and_is_not_duplicated():
 
 
 @pytest.mark.anyio
+async def test_a_roll_cancels_the_resting_profit_target_instead_of_clashing_with_it():
+    h = Harness([], QUOTES, settings={"levels": {"dte": "auto"}, "grace_minutes": 0})
+    tid = await h.open_strangle()
+    h.portfolio.snapshot["underlyings"][0]["strategies"] = [strat(tid=tid)]
+    await h.svc.set_trade(tid, True)
+    assert await h.svc.tick() == ["target"]
+    (target,) = h.working()
+    h.portfolio.snapshot["underlyings"][0]["strategies"] = [strat(tid=tid, dte=20)]
+    assert "place dte" in await h.svc.tick()
+    working = h.working()
+    assert len(working) == 1 and working[0]["intent"] in ("close", "roll")
+    assert not any(o["id"] == target["id"] for o in working)
+    assert (await h.svc.view())["trades"][str(tid)]["enabled"] is True
+    log = (await h.svc.view(log=True))["log"]
+    assert any("cancelled to make room" in x["text"] for x in log)
+
+
+@pytest.mark.anyio
 async def test_switched_off_trades_and_a_pause_are_left_alone():
     h = Harness([], QUOTES)
     tid = await h.open_strangle()

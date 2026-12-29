@@ -2314,6 +2314,8 @@ class AutomationService:
         """Places each body at mid. Returns "wide" when an automatic order was skipped for
         its bid/ask spread, so the caller can try again later."""
         today = self.clock().date().isoformat()
+        if bodies and not await self._clear_targets(tid, action.rule):
+            return
         for body in bodies:
             if not manual and self.state["counts"].get(today, 0) >= settings["daily_cap"]:
                 self.state["paused"] = True
@@ -2434,6 +2436,28 @@ class AutomationService:
                 f"{action.reason}. Order #{order['id']}.",
             )
             done.append(f"place {action.rule}")
+
+    async def _clear_targets(self, tid, rule) -> bool:
+        """A close or roll cannot go in while the resting profit target holds the same
+        contracts (Schwab refuses a second closing order), so the target is cancelled first
+        and put back by the next tick if the trade is still there. False: it could not be
+        cancelled, so nothing is placed this time and the rule tries again."""
+        for o in self._working(tid):
+            info = self.state["orders"].get(str(o["id"]), {})
+            if info.get("rule") != "profit":
+                continue
+            try:
+                await self.broker.cancel(o["id"])
+            except Exception as e:  # noqa: BLE001 - any failure leaves the target in place
+                self._log(tid, rule, f"Could not cancel the resting profit target #{o['id']}: {e}")
+                return False
+            self.state["orders"].pop(str(o["id"]), None)
+            self._log(
+                tid,
+                rule,
+                f"Profit target #{o['id']} cancelled to make room for the {rule} order",
+            )
+        return True
 
     async def _ensure_target(self, s, u, rules, done) -> None:
         """Keeps one GTC closing order resting at the profit target: the net that closes the
