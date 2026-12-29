@@ -9,7 +9,6 @@ from datetime import date, timedelta
 
 from . import indexweights
 from .analysis import TradeLeg, bp_estimate
-from .options import bs
 
 # Broad groups for funds and indexes; single stocks take their industry from Nasdaq's
 # stock screener (earnings.py).
@@ -147,58 +146,6 @@ def crowded_expirations(snap: dict) -> set[str]:
                 by_exp[exp] = by_exp.get(exp, 0.0) + bp
     total = sum(by_exp.values())
     return {e for e, bp in by_exp.items() if total and bp / total > CROWDED_SHARE}
-
-
-GAP_MOVES = (-0.30, -0.20, -0.10, 0.10)
-GAP_VOLS = (1.0, 1.5, 2.0)  # implied volatility as a multiple of today's
-
-
-def gap_grid(snap: dict, today: date) -> dict | None:
-    """What the open book would lose if every underlying gapped at once (Sinclair's grid,
-    Taleb: reprice the book, do not quote net Greeks). Each option leg is repriced with
-    Black-Scholes at the moved price and a multiple of its own implied volatility; shares move
-    one for one. Time stands still (the gap is instant). Every stock moves by the same
-    percentage, a worst case with no diversification. Returns None with nothing to reprice."""
-    nl = (snap.get("account") or {}).get("net_liq")
-    cells = [[0.0] * len(GAP_MOVES) for _ in GAP_VOLS]
-    seen, missing = False, 0
-    for u in snap.get("underlyings", []):
-        spot = u.get("price")
-        for st in u["strategies"]:
-            for leg in st["legs"]:
-                if leg["kind"] == "EQUITY":
-                    if not spot:
-                        missing += 1
-                        continue
-                    seen = True
-                    for r in range(len(GAP_VOLS)):
-                        for c, m in enumerate(GAP_MOVES):
-                            cells[r][c] += leg["quantity"] * spot * m
-                    continue
-                if not (spot and leg["mark"] is not None and leg.get("iv") and leg["expiration"]):
-                    missing += 1
-                    continue
-                days = max((date.fromisoformat(leg["expiration"]) - today).days, 0)
-                seen = True
-                for r, vm in enumerate(GAP_VOLS):
-                    for c, m in enumerate(GAP_MOVES):
-                        price = bs(
-                            leg["put_call"],
-                            spot * (1 + m),
-                            leg["strike"],
-                            days / 365,
-                            leg["iv"] / 100 * vm,
-                        )["price"]
-                        cells[r][c] += leg["quantity"] * 100 * (price - leg["mark"])
-    if not seen:
-        return None
-    return {
-        "moves": list(GAP_MOVES),
-        "vols": list(GAP_VOLS),
-        "pl": [[round(v, 2) for v in row] for row in cells],
-        "pct_nl": [[round(v / nl, 4) if nl else None for v in row] for row in cells],
-        "missing_legs": missing,
-    }
 
 
 def _monday(d: date) -> date:
@@ -358,7 +305,6 @@ def build(
         "free_cash": acct.get("free_cash"),
         "bands": snap.get("bands"),
         "risk_mix": risk_mix(snap),
-        "gap_grid": gap_grid(snap, today),
         "totals": snap.get("totals"),
         "manage_dte": manage_dte,
         "underlyings": rows,

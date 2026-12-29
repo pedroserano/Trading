@@ -463,30 +463,6 @@ def leg_totals(
     return out
 
 
-def drawdown(cumulative: list[list]) -> dict | None:
-    """Worst peak-to-trough fall of the realized P/L curve, and the longest stretch (days)
-    spent under a previous high (the Hull/Sinclair measure: how long it hurts, not only how
-    much). `current_days` is how long the curve has been under its high now, 0 at a high."""
-    if not cumulative:
-        return None
-    peak, peak_day = cumulative[0][1], date.fromisoformat(cumulative[0][0])
-    worst, longest = 0.0, 0
-    for day, v in cumulative:
-        d = date.fromisoformat(day)
-        if v >= peak:
-            longest = max(longest, (d - peak_day).days)
-            peak, peak_day = v, d
-        else:
-            worst = min(worst, v - peak)
-    last = date.fromisoformat(cumulative[-1][0])
-    current = (last - peak_day).days if cumulative[-1][1] < peak else 0
-    return {
-        "worst": round(worst, 2),
-        "longest_days": max(longest, current),
-        "current_days": current,
-    }
-
-
 def overview(legs: list[tuple[float, float, str]], trades: list[dict]) -> dict:
     by_month: dict[int, dict[int, float]] = defaultdict(lambda: defaultdict(float))
     by_under: dict[str, float] = defaultdict(float)
@@ -508,7 +484,6 @@ def overview(legs: list[tuple[float, float, str]], trades: list[dict]) -> dict:
             ([u, round(v, 2)] for u, v in by_under.items()), key=lambda x: -abs(x[1])
         )[:40],
         "cumulative": cumulative,
-        "drawdown": drawdown(cumulative),
         "trades": stats(trades),
         "strategies": breakdown(trades, "strategy"),
         "losers": worst,
