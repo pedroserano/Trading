@@ -114,6 +114,16 @@ def build(
                 st["stress_drop"] * st["stress_beta"],
             ),
         )
+        if out.get("ok"):
+            fund_held = (out.get("index") or {}).get("held", 0.0)
+            out["actual"] = alloc_mod.actual_mix(
+                out["nlv"],
+                out["sleeves"]["reserve_in_fund"],
+                fund_held,
+                max(held - fund_held, 0.0),
+                acct.get("cash") or 0.0,
+                acct.get("sweep") or 0.0,
+            )
         return {
             "account": account,
             "margin_type": margin,

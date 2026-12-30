@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { getJson, postJson } from "./api";
 import { AccountContext, AccountsContext } from "./context";
-import { money, num, pct } from "./format";
+import { money, pct } from "./format";
 import { usePolling } from "./usePolling";
 
 interface Field {
@@ -42,6 +42,7 @@ interface Allocation {
   per_name?: { low: number; high: number };
   name_limits?: { no_buy: number; trim: number };
   stress?: { drop: number; equity: number; floor: number | null };
+  actual?: { key: string; name: string; value: number; share: number }[];
   warnings: string[];
 }
 interface View {
@@ -134,7 +135,6 @@ export function Dashboard() {
   const rows = SLEEVES.filter((x) => (share[x.key] ?? 0) > 0);
   const held = a.core_value ?? 0;
   const target = a.gross_target ?? 0;
-  const filled = target > 0 ? held / target : 0;
   return (
     <section className="core-dash">
       <div className="dash-head">
@@ -185,43 +185,61 @@ export function Dashboard() {
         ))}
       </ul>
 
-      <div className="dash-head">
-        <h3>Stock you hold, against what the plan allots to it</h3>
-        <span className="sub">
-          allotment = {money(target)}
-          {a.financing
-            ? ` (${num(a.leverage, 2)}× Core Stocks equity, ${money(a.financing)} financed by ${a.financing_by})`
-            : " (the Core Stocks share above, no financing)"}
-        </span>
-      </div>
-      <div
-        className="fill-bar"
-        role="img"
-        aria-label={`Holding ${money(held)} of stock against an allotment of ${money(target)}`}
-      >
-        <span
-          className={filled > 1 ? "over" : ""}
-          style={{ width: `${Math.min(filled, 1) * 100}%` }}
-        >
-          <b>{money(held)}</b>&nbsp;held
-        </span>
-      </div>
-      {filled > 1 ? (
-        <p className="fill-note">
-          <b>{money(held - target)} over</b> the allotment ({pct(filled, 0)}).
-          You hold {pct(held / (a.nlv || 1), 0)} of net liq in stock; the plan
-          allots {pct(target / (a.nlv || 1), 0)}, after setting aside{" "}
-          {pct(share.reserve, 0)} for Reserve and {pct(share.options, 0)} for
-          Options. This is the plan&apos;s split of your money, not a loan: Core
-          never borrows. It means no new stock is bought until the allotment
-          grows or you trim; nothing is sold for it.
-        </p>
-      ) : (
-        <p className="fill-note">
-          <b>{pct(filled, 0)}</b> of the allotment · <b>{money(a.buy_room)}</b>{" "}
-          room to buy
-        </p>
-      )}
+      {a.actual ? (
+        <>
+          <div className="dash-head">
+            <h3>What you hold right now</h3>
+            <span className="sub">
+              share of net liq by asset class; compare with the plan above
+            </span>
+          </div>
+          <div
+            className="split-bar"
+            role="img"
+            aria-label="Net liq by what is actually held"
+          >
+            {a.actual
+              .filter((x) => x.value > 0)
+              .map((x) => (
+                <span
+                  key={x.key}
+                  className={`h-${x.key}`}
+                  style={{ width: `${x.share * 100}%` }}
+                  title={`${x.name}: ${money(x.value)} (${pct(x.share, 1)})`}
+                >
+                  {x.share >= 0.08 ? (
+                    <>
+                      <b>{x.name.replace(/ \(.*/, "")}</b>
+                      <small>{pct(x.share, 0)}</small>
+                    </>
+                  ) : null}
+                </span>
+              ))}
+          </div>
+          <ul className="split-legend">
+            {a.actual
+              .filter((x) => x.value !== 0)
+              .map((x) => (
+                <li key={x.key}>
+                  <i className={`h-${x.key}`} />
+                  <div>
+                    <b>{x.name}</b> {money(x.value)}{" "}
+                    <span className="sub">{pct(x.share, 1)}</span>
+                  </div>
+                </li>
+              ))}
+          </ul>
+          <p className="fill-note">
+            Stock held (fund and individual stocks) is <b>{money(held)}</b>,{" "}
+            {pct(held / (a.nlv || 1), 0)} of net liq. The plan allots{" "}
+            <b>{money(target)}</b> ({pct(target / (a.nlv || 1), 0)}) to it
+            {held > target
+              ? `, so no new stock is bought until that grows or you trim; nothing is sold for it`
+              : `: ${money(a.buy_room)} room to buy`}
+            .
+          </p>
+        </>
+      ) : null}
 
       <div className="tiles">
         <div

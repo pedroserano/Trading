@@ -390,3 +390,30 @@ def allocate(
             "stops new Core Stocks buying."
         )
     return out
+
+
+def actual_mix(
+    nlv: float,
+    reserve_fund: float,
+    index_fund: float,
+    stocks: float,
+    cash: float,
+    sweep: float,
+) -> list[dict]:
+    """What the account holds right now, as shares of net liq, by asset class: the Reserve fund
+    (SGOV), the index fund, Core's individual stocks, cash and the sweep, and everything else
+    (options' value, other holdings; it may be negative, short options being owed). Classes sum
+    to net liq."""
+    cash_total = max(cash, 0.0) + max(sweep, 0.0)
+    rows = [
+        ("reserve_fund", "Reserve fund", reserve_fund),
+        ("index_fund", "Index fund", index_fund),
+        ("stocks", "Individual stocks", stocks),
+        ("cash", "Cash and sweep", cash_total),
+    ]
+    other = nlv - sum(v for _, _, v in rows)
+    rows.append(("other", "Other (options, other holdings)", other))
+    return [
+        {"key": k, "name": n, "value": round(v, 2), "share": round(v / nlv, 4) if nlv else 0.0}
+        for k, n, v in rows
+    ]

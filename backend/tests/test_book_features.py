@@ -100,3 +100,14 @@ def test_short_put_early_exercise_test_is_time_value_under_interest_on_the_strik
     assert Dv.put_at_risk([put], 99.0, today) == []  # time value 11 is far over the interest
     assert Dv.put_at_risk([put], 105.0, today) == []  # out of the money
     assert Dv.put_at_risk([{**put, "quantity": 1}], 88.0, today) == []  # long, not short
+
+
+def test_actual_mix_classes_sum_to_net_liq():
+    from app import allocator as A
+
+    rows = A.actual_mix(1000.0, 200.0, 300.0, 100.0, 150.0, 50.0)
+    assert [r["key"] for r in rows] == ["reserve_fund", "index_fund", "stocks", "cash", "other"]
+    assert [r["value"] for r in rows] == [200.0, 300.0, 100.0, 200.0, 200.0]
+    assert sum(r["share"] for r in rows) == pytest.approx(1.0)
+    neg = A.actual_mix(1000.0, 0.0, 0.0, 1100.0, -50.0, 0.0)  # negative cash is not cash
+    assert neg[-1]["value"] == -100.0

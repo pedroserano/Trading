@@ -1051,6 +1051,11 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .s-options { background: #58a6ff; }
 .s-core { background: #3fb950; }
 .s-box { background: #d29922; }
+.h-reserve_fund { background: #8b949e; }
+.h-index_fund { background: #a371f7; }
+.h-stocks { background: #3fb950; }
+.h-cash { background: #39c5cf; }
+.h-other { background: #6e7681; }
 .core-dash { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0 16px; }
 .core-dash h3 { margin: 0; font-size: 15px; }
 .dash-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 14px 0 8px; }
@@ -1067,7 +1072,7 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .fill-bar span { display: flex; align-items: center; height: 100%; padding: 0 10px; background: #3fb950; color: #0e1116;
   font-size: 13px; white-space: nowrap; overflow: hidden; }
 .fill-bar span.over { background: var(--warn); }
-.fill-note { margin: -8px 0 14px; font-size: 13px; color: var(--dim); }
+.fill-note { margin: 10px 0 14px; font-size: 13px; color: var(--dim); }
 .fill-note b { color: var(--text); }
 .core-dash .tiles { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .core-dash .tile-value { font-size: 17px; }
