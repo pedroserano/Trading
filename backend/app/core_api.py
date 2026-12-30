@@ -123,6 +123,7 @@ def build(
                 max(held - fund_held, 0.0),
                 acct.get("cash") or 0.0,
                 acct.get("sweep") or 0.0,
+                alloc_mod.options_bp(snap),
             )
             nlv_ = out["nlv"] or 1.0
             fund = st["index_symbol"]
@@ -184,6 +185,20 @@ def build(
                     key=lambda x: x["value"],
                 ),
             }
+            bp = out["sleeves"]["options_used"]
+            by_cash = min(
+                bp, max(acct.get("cash") or 0.0, 0.0) + max(acct.get("sweep") or 0.0, 0.0)
+            )
+            by_fund = min(bp - by_cash, out["sleeves"]["reserve_in_fund"])
+            parts["options"] = [
+                line("In use in total", None, bp),
+                line("held back from cash and sweep", None, by_cash),
+                line(f"held back from {st['reserve_symbol']}", None, by_fund),
+            ]
+            if bp - by_cash - by_fund > 0.5:
+                parts["options"].append(
+                    line("resting on stock (not taken out above)", None, bp - by_cash - by_fund)
+                )
             for row in out["actual"]:
                 row["holdings"] = parts.get(row["key"], [])
             out["fund"] = {"symbol": fund, "price": prices.get(fund)}

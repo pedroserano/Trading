@@ -106,8 +106,19 @@ def test_actual_mix_classes_sum_to_net_liq():
     from app import allocator as A
 
     rows = A.actual_mix(1000.0, 200.0, 300.0, 100.0, 150.0, 50.0)
-    assert [r["key"] for r in rows] == ["reserve_fund", "index_fund", "stocks", "cash", "other"]
-    assert [r["value"] for r in rows] == [200.0, 300.0, 100.0, 200.0, 200.0]
+    assert [r["key"] for r in rows] == [
+        "reserve_fund",
+        "index_fund",
+        "stocks",
+        "options",
+        "cash",
+        "other",
+    ]
+    assert [r["value"] for r in rows] == [200.0, 300.0, 100.0, 0.0, 200.0, 200.0]
     assert sum(r["share"] for r in rows) == pytest.approx(1.0)
+    withbp = A.actual_mix(1000.0, 200.0, 300.0, 100.0, 150.0, 50.0, 260.0)
+    v = {r["key"]: r["value"] for r in withbp}
+    assert v["options"] == 260.0 and v["cash"] == 0.0 and v["reserve_fund"] == 140.0
+    assert v["stocks"] == 100.0 and sum(r["share"] for r in withbp) == pytest.approx(1.0)
     neg = A.actual_mix(1000.0, 0.0, 0.0, 1100.0, -50.0, 0.0)  # negative cash is not cash
     assert neg[-1]["value"] == -100.0

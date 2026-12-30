@@ -275,36 +275,17 @@ export function Dashboard() {
                 </li>
               ))}
           </ul>
-          <div className="dash-head">
-            <h3>Options buying power in use</h3>
-            <span className="sub">
-              what your open options trades tie up, against the Options share
-              above
-            </span>
-          </div>
-          <div
-            className="fill-bar"
-            role="img"
-            aria-label={`Options use ${money(a.sleeves.options_used)} of ${money(a.sleeves.options)}`}
-          >
-            <span
-              className="s-options"
-              style={{
-                width: `${Math.min(a.sleeves.options_used / (a.sleeves.options || 1), 1) * 100}%`,
-              }}
-            >
-              <b>{money(a.sleeves.options_used)}</b>&nbsp;in use
-            </span>
-          </div>
           <p className="fill-note">
-            <b>{pct(a.sleeves.options_used / (a.nlv || 1), 0)}</b> of net liq in
-            use, {money(a.sleeves.options_headroom)} room, of{" "}
+            Options buying power in use: <b>{money(a.sleeves.options_used)}</b>{" "}
+            ({pct(a.sleeves.options_used / (a.nlv || 1), 0)} of net liq),{" "}
+            {money(a.sleeves.options_headroom)} room, of{" "}
             {money(a.sleeves.options)} set aside.
             {a.maintenance == null
               ? ""
               : ` Schwab's own maintenance figure (BP USED in the header) is ${money(a.maintenance)}, ${pct(a.maintenance / (a.nlv || 1), 0)}.`}{" "}
-            Short options carry no mark in the bar above, so they appear there
-            only as the negative Other.
+            The Options segment above is that buying power, taken out of cash
+            first, then the Reserve fund; stock is not reduced. Short options
+            themselves are in Other.
           </p>
           {held > target ? (
             <BackInLine a={a} held={held} target={target} />

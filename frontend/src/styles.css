@@ -1123,3 +1123,4 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .split-bar > span:first-child { border-radius: 6px 0 0 6px; }
 .split-bar > span:last-child { border-radius: 0 6px 6px 0; }
 .fill-bar span.s-options { background: #58a6ff; }
+.h-options { background: #58a6ff; }

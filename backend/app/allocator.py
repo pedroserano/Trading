@@ -399,17 +399,24 @@ def actual_mix(
     stocks: float,
     cash: float,
     sweep: float,
+    options_bp: float = 0.0,
 ) -> list[dict]:
     """What the account holds right now, as shares of net liq, by asset class: the Reserve fund
     (SGOV), the index fund, Core's individual stocks, cash and the sweep, and everything else
     (options' value, other holdings; it may be negative, short options being owed). Classes sum
     to net liq."""
     cash_total = max(cash, 0.0) + max(sweep, 0.0)
+    # Buying power in use is backed by what the account holds, so it is carved out of the cash
+    # first, then the Reserve fund; stock is never reduced, so its share stays comparable with
+    # the stock allotment. Any buying power beyond that rests on stock and is not carved.
+    from_cash = min(options_bp, cash_total)
+    from_reserve = min(options_bp - from_cash, reserve_fund)
     rows = [
-        ("reserve_fund", "Reserve fund", reserve_fund),
+        ("reserve_fund", "Reserve fund", reserve_fund - from_reserve),
         ("index_fund", "Index fund", index_fund),
         ("stocks", "Individual stocks", stocks),
-        ("cash", "Cash and sweep", cash_total),
+        ("options", "Options buying power", from_cash + from_reserve),
+        ("cash", "Cash and sweep", cash_total - from_cash),
     ]
     other = nlv - sum(v for _, _, v in rows)
     rows.append(("other", "Other (options, other holdings)", other))
