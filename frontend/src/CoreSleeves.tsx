@@ -186,19 +186,18 @@ export function Dashboard() {
       </ul>
 
       <div className="dash-head">
-        <h3>Core Stocks: how much of the target you hold</h3>
+        <h3>Stock you hold, against what the plan allots to it</h3>
         <span className="sub">
-          target = {money(target)} ({num(a.leverage, 2)}× the Core Stocks equity
+          allotment = {money(target)}
           {a.financing
-            ? `, ${money(a.financing)} financed by ${a.financing_by}`
-            : ", no financing"}
-          )
+            ? ` (${num(a.leverage, 2)}× Core Stocks equity, ${money(a.financing)} financed by ${a.financing_by})`
+            : " (the Core Stocks share above, no financing)"}
         </span>
       </div>
       <div
         className="fill-bar"
         role="img"
-        aria-label={`Holding ${money(held)} of a ${money(target)} stock target`}
+        aria-label={`Holding ${money(held)} of stock against an allotment of ${money(target)}`}
       >
         <span
           className={filled > 1 ? "over" : ""}
@@ -207,10 +206,22 @@ export function Dashboard() {
           <b>{money(held)}</b>&nbsp;held
         </span>
       </div>
-      <p className="fill-note">
-        <b>{pct(filled, 0)}</b> of the target · <b>{money(a.buy_room)}</b> room
-        to buy
-      </p>
+      {filled > 1 ? (
+        <p className="fill-note">
+          <b>{money(held - target)} over</b> the allotment ({pct(filled, 0)}).
+          You hold {pct(held / (a.nlv || 1), 0)} of net liq in stock; the plan
+          allots {pct(target / (a.nlv || 1), 0)}, after setting aside{" "}
+          {pct(share.reserve, 0)} for Reserve and {pct(share.options, 0)} for
+          Options. This is the plan&apos;s split of your money, not a loan: Core
+          never borrows. It means no new stock is bought until the allotment
+          grows or you trim; nothing is sold for it.
+        </p>
+      ) : (
+        <p className="fill-note">
+          <b>{pct(filled, 0)}</b> of the allotment · <b>{money(a.buy_room)}</b>{" "}
+          room to buy
+        </p>
+      )}
 
       <div className="tiles">
         <div
