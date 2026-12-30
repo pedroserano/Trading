@@ -124,6 +124,70 @@ def build(
                 acct.get("cash") or 0.0,
                 acct.get("sweep") or 0.0,
             )
+            nlv_ = out["nlv"] or 1.0
+            fund = st["index_symbol"]
+
+            def line(sym, n, value):
+                return {
+                    "symbol": sym,
+                    "shares": n,
+                    "value": round(value, 2),
+                    "share": round(value / nlv_, 4),
+                }
+
+            parts: dict[str, list] = {
+                "reserve_fund": [
+                    line(
+                        st["reserve_symbol"],
+                        reserve_shares,
+                        (prices.get(st["reserve_symbol"]) or 0.0) * reserve_shares,
+                    )
+                ]
+                if reserve_shares
+                else [],
+                "index_fund": [line(fund, shares[fund], fund_held)] if shares.get(fund) else [],
+                "stocks": sorted(
+                    (
+                        line(sym, n, (prices.get(sym) or 0.0) * n)
+                        for sym, n in shares.items()
+                        if sym != fund
+                    ),
+                    key=lambda x: -x["value"],
+                ),
+                "cash": [
+                    line(label, None, v)
+                    for label, v in (
+                        ("Cash", max(acct.get("cash") or 0.0, 0.0)),
+                        ("Sweep", max(acct.get("sweep") or 0.0, 0.0)),
+                    )
+                    if v
+                ],
+                "other": sorted(
+                    (
+                        line(
+                            f"{u['symbol']} options",
+                            None,
+                            sum(
+                                (leg.get("mark") or 0.0) * leg["quantity"] * 100
+                                for stg in u.get("strategies", [])
+                                for leg in stg.get("legs", [])
+                                if leg.get("kind") == "OPTION"
+                            ),
+                        )
+                        for u in snap.get("underlyings", [])
+                        if any(
+                            leg.get("kind") == "OPTION"
+                            for stg in u.get("strategies", [])
+                            for leg in stg.get("legs", [])
+                        )
+                    ),
+                    key=lambda x: x["value"],
+                ),
+            }
+            for row in out["actual"]:
+                row["holdings"] = parts.get(row["key"], [])
+            out["fund"] = {"symbol": fund, "price": prices.get(fund)}
+            out["maintenance"] = acct.get("maintenance")
         return {
             "account": account,
             "margin_type": margin,

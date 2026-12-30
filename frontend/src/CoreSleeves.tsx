@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { getJson, postJson } from "./api";
+import { CoreOrder } from "./CoreOrder";
 import { AccountContext, AccountsContext } from "./context";
 import { money, pct } from "./format";
 import { usePolling } from "./usePolling";
@@ -42,7 +43,21 @@ interface Allocation {
   per_name?: { low: number; high: number };
   name_limits?: { no_buy: number; trim: number };
   stress?: { drop: number; equity: number; floor: number | null };
-  actual?: { key: string; name: string; value: number; share: number }[];
+  actual?: {
+    key: string;
+    name: string;
+    value: number;
+    share: number;
+    holdings?: {
+      symbol: string;
+      shares: number | null;
+      value: number;
+      share: number;
+    }[];
+  }[];
+  fund?: { symbol: string; price: number | null };
+  maintenance?: number | null;
+  index?: { on: boolean; symbol: string; target: number; held: number };
   warnings: string[];
 }
 interface View {
@@ -177,7 +192,11 @@ export function Dashboard() {
                   ? ` ${money(a.sleeves.reserve_in_fund ?? 0)} is in ${a.sleeves.reserve_symbol}, ${money(a.sleeves.reserve_short ?? 0)} still to hold back in cash.`
                   : ""}
                 {x.key === "options"
-                  ? ` ${money(a.sleeves?.options_used)} in use, ${money(a.sleeves?.options_headroom)} room.`
+                  ? ` ${money(a.sleeves?.options_used)} in use by the app's model (each trade's worst loss, a cash-secured put at its full strike), ${money(a.sleeves?.options_headroom)} kept as room.${
+                      a.maintenance == null
+                        ? ""
+                        : ` Schwab's own maintenance requirement, the header's BP USED, is ${money(a.maintenance)} (${pct(a.maintenance / (a.nlv || 1), 1)}).`
+                    }`
                   : ""}
               </div>
             </div>
@@ -203,9 +222,9 @@ export function Dashboard() {
               .map((x) => (
                 <span
                   key={x.key}
-                  className={`h-${x.key}`}
+                  className={`h-${x.key} bar-seg`}
                   style={{ width: `${x.share * 100}%` }}
-                  title={`${x.name}: ${money(x.value)} (${pct(x.share, 1)})`}
+                  tabIndex={0}
                 >
                   {x.share >= 0.08 ? (
                     <>
@@ -213,6 +232,33 @@ export function Dashboard() {
                       <small>{pct(x.share, 0)}</small>
                     </>
                   ) : null}
+                  <div className="seg-tip" role="tooltip">
+                    <div className="seg-tip-head">
+                      <b>{x.name}</b> {money(x.value)} · {pct(x.share, 1)} of
+                      net liq
+                    </div>
+                    <table>
+                      <tbody>
+                        {(x.holdings ?? []).map((h) => (
+                          <tr key={h.symbol}>
+                            <td className="l">{h.symbol}</td>
+                            <td>
+                              {h.shares == null
+                                ? ""
+                                : `${h.shares.toLocaleString("en-US")} sh`}
+                            </td>
+                            <td>{money(h.value)}</td>
+                            <td>{pct(h.share, 1)}</td>
+                          </tr>
+                        ))}
+                        {!(x.holdings ?? []).length ? (
+                          <tr>
+                            <td className="l">Not itemised</td>
+                          </tr>
+                        ) : null}
+                      </tbody>
+                    </table>
+                  </div>
                 </span>
               ))}
           </div>
@@ -229,15 +275,45 @@ export function Dashboard() {
                 </li>
               ))}
           </ul>
+          <div className="dash-head">
+            <h3>Options buying power in use</h3>
+            <span className="sub">
+              what your open options trades tie up, against the Options share
+              above
+            </span>
+          </div>
+          <div
+            className="fill-bar"
+            role="img"
+            aria-label={`Options use ${money(a.sleeves.options_used)} of ${money(a.sleeves.options)}`}
+          >
+            <span
+              className="s-options"
+              style={{
+                width: `${Math.min(a.sleeves.options_used / (a.sleeves.options || 1), 1) * 100}%`,
+              }}
+            >
+              <b>{money(a.sleeves.options_used)}</b>&nbsp;in use
+            </span>
+          </div>
           <p className="fill-note">
-            Stock held (fund and individual stocks) is <b>{money(held)}</b>,{" "}
-            {pct(held / (a.nlv || 1), 0)} of net liq. The plan allots{" "}
-            <b>{money(target)}</b> ({pct(target / (a.nlv || 1), 0)}) to it
-            {held > target
-              ? `, so no new stock is bought until that grows or you trim; nothing is sold for it`
-              : `: ${money(a.buy_room)} room to buy`}
-            .
+            <b>{pct(a.sleeves.options_used / (a.nlv || 1), 0)}</b> of net liq in
+            use, {money(a.sleeves.options_headroom)} room, of{" "}
+            {money(a.sleeves.options)} set aside.
+            {a.maintenance == null
+              ? ""
+              : ` Schwab's own maintenance figure (BP USED in the header) is ${money(a.maintenance)}, ${pct(a.maintenance / (a.nlv || 1), 0)}.`}{" "}
+            Short options carry no mark in the bar above, so they appear there
+            only as the negative Other.
           </p>
+          {held > target ? (
+            <BackInLine a={a} held={held} target={target} />
+          ) : (
+            <p className="fill-note">
+              Stock held is <b>{money(held)}</b>; the plan allots{" "}
+              <b>{money(target)}</b>: <b>{money(a.buy_room)}</b> room to buy.
+            </p>
+          )}
         </>
       ) : null}
 
@@ -534,6 +610,74 @@ export function CoreSettingsTab() {
       <button type="button" onClick={save}>
         Save
       </button>
+    </div>
+  );
+}
+
+/** Over the stock allotment: what to sell to get back in line, spread across the holdings by value.
+ * The plan never sells by itself; each button opens the ticket for you to review. */
+function BackInLine({
+  a,
+  held,
+  target,
+}: {
+  a: Allocation;
+  held: number;
+  target: number;
+}) {
+  const over = held - target;
+  const rows = [
+    ...(a.actual?.find((x) => x.key === "index_fund")?.holdings ?? []),
+    ...(a.actual?.find((x) => x.key === "stocks")?.holdings ?? []),
+  ].filter((h) => h.shares && h.value > 0);
+  const total = rows.reduce((t, h) => t + h.value, 0) || 1;
+  return (
+    <div className="back-in-line">
+      <p className="fill-note">
+        Stock held is <b>{money(held)}</b> ({pct(held / (a.nlv || 1), 0)} of net
+        liq); the plan allots <b>{money(target)}</b> (
+        {pct(target / (a.nlv || 1), 0)}). To get back in line, sell about{" "}
+        <b>{money(over)}</b>. Spread over what you hold, in proportion to value:
+      </p>
+      <table className="positions">
+        <thead>
+          <tr>
+            <th className="l">Stock</th>
+            <th>Held</th>
+            <th>Value</th>
+            <th>Sell about</th>
+            <th>Order</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((h) => {
+            const price = h.value / (h.shares as number);
+            const n = Math.min(
+              Math.round((over * (h.value / total)) / price),
+              h.shares as number,
+            );
+            return (
+              <tr key={h.symbol}>
+                <td className="l">{h.symbol}</td>
+                <td>{(h.shares as number).toLocaleString("en-US")}</td>
+                <td>{money(h.value)}</td>
+                <td>
+                  {n} sh · {money(n * price)}
+                </td>
+                <td>
+                  {n > 0 ? (
+                    <CoreOrder symbol={h.symbol} shares={n} sell />
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="fill-note">
+        Or wait: no new stock is bought while you are over, and nothing is sold
+        for you.
+      </p>
     </div>
   );
 }

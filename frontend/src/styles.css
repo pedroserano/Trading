@@ -1106,3 +1106,20 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .note-box { min-width: 14rem; width: 100%; background: var(--row); border: 1px solid var(--line);
   color: var(--text); border-radius: 4px; padding: 0.2rem 0.4rem; font: inherit; }
 .note-box::placeholder { color: var(--dim); }
+
+.split-bar .bar-seg { position: relative; }
+.seg-tip { display: none; position: absolute; top: 54px; left: 0; z-index: 30; min-width: 260px;
+  background: var(--panel, #161b22); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  color: var(--text, #e6edf3); text-align: left; font-size: 12px; font-weight: 400; box-shadow: 0 6px 18px rgba(0,0,0,.5);
+  flex-direction: column; align-items: stretch; white-space: nowrap; }
+.split-bar .bar-seg:hover .seg-tip, .split-bar .bar-seg:focus .seg-tip { display: flex; }
+.split-bar { overflow: visible; }
+.split-bar .bar-seg { overflow: visible; }
+.seg-tip-head { margin-bottom: 4px; }
+.seg-tip table { width: 100%; border-collapse: collapse; }
+.seg-tip td { padding: 1px 6px; text-align: right; }
+.seg-tip td.l { text-align: left; }
+.back-in-line { margin-top: 6px; }
+.split-bar > span:first-child { border-radius: 6px 0 0 6px; }
+.split-bar > span:last-child { border-radius: 0 6px 6px 0; }
+.fill-bar span.s-options { background: #58a6ff; }
