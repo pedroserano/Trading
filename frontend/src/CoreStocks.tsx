@@ -4,7 +4,7 @@ import { num, pct } from "./format";
 import { Candidates } from "./CoreCandidates";
 import { Holdings } from "./CoreHoldings";
 import { Proposals } from "./CoreProposals";
-import { Sleeves } from "./CoreSleeves";
+import { Dashboard } from "./CoreSleeves";
 import { usePolling } from "./usePolling";
 
 interface Gate {
@@ -415,15 +415,36 @@ function Screen() {
 }
 
 const TABS = [
-  ["holdings", "Holdings"],
-  ["candidates", "Candidates"],
-  ["proposals", "Proposals"],
-  ["screen", "Ranking"],
+  ["today", "Today"],
+  ["screen", "Full ranking and universe"],
 ] as const;
 
-/** The core stock lens: what the account could buy, and the screen behind it. Read only. */
+/** One titled block of the Today page. */
+function Block({
+  n,
+  title,
+  sub,
+  children,
+}: {
+  n: number;
+  title: string;
+  sub: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="core-block">
+      <h3 className="block-title">
+        <span className="block-n">{n}</span> {title}
+      </h3>
+      <p className="sub">{sub}</p>
+      {children}
+    </section>
+  );
+}
+
+/** The core stock lens: everything to act on is on Today; the ranking behind it is a tab. */
 export default function CoreStocks() {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("holdings");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("today");
   return (
     <div className="core-stocks">
       <h2>
@@ -437,7 +458,7 @@ export default function CoreStocks() {
           How it works
         </a>
       </h2>
-      <Sleeves />
+      <Dashboard />
       <div className="settings-tabs" role="tablist" aria-label="Core Stocks">
         {TABS.map(([key, label]) => (
           <button
@@ -450,11 +471,31 @@ export default function CoreStocks() {
           </button>
         ))}
       </div>
-      {tab === "holdings" ? <Holdings /> : null}
-      {tab === "candidates" ? (
-        <Candidates onRank={() => setTab("screen")} />
+      {tab === "today" ? (
+        <>
+          <Block
+            n={1}
+            title="What to do now"
+            sub="Buys, sells and trims the plan proposes today, each with its reason. You place every order."
+          >
+            <Proposals />
+          </Block>
+          <Block
+            n={2}
+            title="What you hold"
+            sub="Each stock against its target size, and how the last ranking sees it."
+          >
+            <Holdings />
+          </Block>
+          <Block
+            n={3}
+            title="What could be bought"
+            sub="Top-quality stocks, and which are cheap enough right now."
+          >
+            <Candidates onRank={() => setTab("screen")} />
+          </Block>
+        </>
       ) : null}
-      {tab === "proposals" ? <Proposals /> : null}
       {tab === "screen" ? <Screen /> : null}
     </div>
   );

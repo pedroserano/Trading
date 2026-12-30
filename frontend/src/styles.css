@@ -1050,6 +1050,33 @@ form.earn-edit { position: sticky; left: 10px; display: inline-flex; flex-wrap: 
 .s-reserve { background: #8b949e; }
 .s-options { background: #58a6ff; }
 .s-core { background: #3fb950; }
+.s-box { background: #d29922; }
+.core-dash { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0 16px; }
+.core-dash h3 { margin: 0; font-size: 15px; }
+.dash-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 14px 0 8px; }
+.dash-head:first-child { margin-top: 0; }
+.split-bar { display: flex; height: 48px; border-radius: 6px; overflow: hidden; background: var(--line); margin: 0 0 10px; }
+.split-bar span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 2px;
+  color: #0e1116; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; padding: 0 3px; }
+.split-bar small { font-size: 12px; }
+.split-bar .s-options, .split-bar .s-reserve { color: #0e1116; }
+.split-legend { list-style: none; margin: 0 0 4px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 18px; }
+.split-legend li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.split-legend i { flex: none; width: 12px; height: 12px; border-radius: 3px; margin-top: 4px; }
+.fill-bar { position: relative; height: 38px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 0 0 14px; }
+.fill-bar span { display: flex; align-items: center; height: 100%; padding: 0 10px; background: #3fb950; color: #0e1116;
+  font-size: 13px; white-space: nowrap; overflow: hidden; }
+.fill-bar span.over { background: var(--warn); }
+.fill-note { margin: -8px 0 14px; font-size: 13px; color: var(--dim); }
+.fill-note b { color: var(--text); }
+.core-dash .tiles { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.core-dash .tile-value { font-size: 17px; }
+.core-dash .tile.dim { opacity: .7; }
+.core-block { margin: 22px 0 8px; }
+.block-title { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 0 0 2px; }
+.block-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: #0e1116; font-size: 13px; font-weight: 700; }
+.core-block > .sub { margin: 0 0 10px; }
 .core-settings .settings-fields td { padding: 6px 8px; vertical-align: top; }
 .core-settings input[type=number] { width: 8em; }
 .wrap-ok { white-space: normal; min-width: 14em; }

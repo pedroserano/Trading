@@ -76,8 +76,36 @@ function useAllocation(): [View | null, string | null, (v: View) => void] {
   return [view, error, setView];
 }
 
-/** Core Stocks page: how the account's money splits between Reserve, Options and Core Stocks. */
-export function Sleeves() {
+const SLEEVES = [
+  {
+    key: "reserve",
+    name: "Reserve",
+    cls: "s-reserve",
+    what: "Held back in cash or T-bills. Never invested in stocks.",
+  },
+  {
+    key: "options",
+    name: "Options",
+    cls: "s-options",
+    what: "Buying power for your options trades: what open trades use, plus room for new ones.",
+  },
+  {
+    key: "box",
+    name: "Box spreads",
+    cls: "s-box",
+    what: "Buying power a box spread uses to finance the stock.",
+  },
+  {
+    key: "core",
+    name: "Core Stocks",
+    cls: "s-core",
+    what: "What is left to own good businesses for years.",
+  },
+] as const;
+
+/** The top of the Core Stocks page: where the money goes, how full the stock target is, and the
+ * handful of figures that decide what to buy. Every bar says what it shows. */
+export function Dashboard() {
   const [view, error] = useAllocation();
   const accounts = useContext(AccountsContext);
   const account = useContext(AccountContext);
@@ -85,143 +113,152 @@ export function Sleeves() {
   if (!view) return null;
   const a = view.allocation;
   const name = accounts.find((x) => x.key === account)?.name ?? account;
+  const kind = view.margin_type === "pm" ? "portfolio margin" : "Reg T";
+  if (!a.ok || !a.sleeves || !a.shares_of_nlv)
+    return (
+      <section className="core-dash">
+        {a.warnings.map((w) => (
+          <div key={w} className="msg">
+            {w}
+          </div>
+        ))}
+      </section>
+    );
+  const share = a.shares_of_nlv as Record<string, number>;
+  const amount: Record<string, number> = {
+    reserve: a.sleeves.reserve,
+    options: a.sleeves.options,
+    box: a.sleeves.box,
+    core: a.sleeves.core_equity,
+  };
+  const rows = SLEEVES.filter((x) => (share[x.key] ?? 0) > 0);
+  const held = a.core_value ?? 0;
+  const target = a.gross_target ?? 0;
+  const filled = target > 0 ? held / target : 0;
   return (
-    <details className="sleeves">
-      <summary>
-        <b>Money split</b> · {name} ·{" "}
-        {view.margin_type === "pm" ? "portfolio margin" : "Reg T"}
-      </summary>
-      {a.ok && a.sleeves && a.shares_of_nlv ? (
-        <>
-          <div
-            className="sleeve-bar"
-            role="img"
-            aria-label="Reserve, options and Core Stocks, as shares of net liq"
+    <section className="core-dash">
+      <div className="dash-head">
+        <h3>Where your {money(a.nlv)} goes</h3>
+        <span className="sub">
+          {name} · {kind}
+        </span>
+      </div>
+      <div
+        className="split-bar"
+        role="img"
+        aria-label="Net liq divided between Reserve, Options, box spreads and Core Stocks"
+      >
+        {rows.map((x) => (
+          <span
+            key={x.key}
+            className={x.cls}
+            style={{ width: `${share[x.key] * 100}%` }}
+            title={`${x.name}: ${money(amount[x.key])} (${pct(share[x.key], 1)}). ${x.what}`}
           >
-            <span
-              className="s-reserve"
-              style={{ width: `${a.shares_of_nlv.reserve * 100}%` }}
-              title="Reserve"
-            />
-            <span
-              className="s-options"
-              style={{ width: `${a.shares_of_nlv.options * 100}%` }}
-              title="Options"
-            />
-            <span
-              className="s-core"
-              style={{ width: `${a.shares_of_nlv.core * 100}%` }}
-              title="Core Stocks"
-            />
+            {share[x.key] >= 0.08 ? (
+              <>
+                <b>{x.name}</b>
+                <small>{pct(share[x.key], 0)}</small>
+              </>
+            ) : null}
+          </span>
+        ))}
+      </div>
+      <ul className="split-legend">
+        {rows.map((x) => (
+          <li key={x.key}>
+            <i className={x.cls} />
+            <div>
+              <b>{x.name}</b> {money(amount[x.key])}{" "}
+              <span className="sub">{pct(share[x.key], 1)} of net liq</span>
+              <div className="sub">
+                {x.what}
+                {x.key === "reserve" && a.sleeves?.reserve_symbol
+                  ? ` ${money(a.sleeves.reserve_in_fund ?? 0)} is in ${a.sleeves.reserve_symbol}, ${money(a.sleeves.reserve_short ?? 0)} still to hold back in cash.`
+                  : ""}
+                {x.key === "options"
+                  ? ` ${money(a.sleeves?.options_used)} in use, ${money(a.sleeves?.options_headroom)} room.`
+                  : ""}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="dash-head">
+        <h3>Core Stocks: how much of the target you hold</h3>
+        <span className="sub">
+          target = {money(target)} ({num(a.leverage, 2)}× the Core Stocks equity
+          {a.financing
+            ? `, ${money(a.financing)} financed by ${a.financing_by}`
+            : ", no financing"}
+          )
+        </span>
+      </div>
+      <div
+        className="fill-bar"
+        role="img"
+        aria-label={`Holding ${money(held)} of a ${money(target)} stock target`}
+      >
+        <span
+          className={filled > 1 ? "over" : ""}
+          style={{ width: `${Math.min(filled, 1) * 100}%` }}
+        >
+          <b>{money(held)}</b>&nbsp;held
+        </span>
+      </div>
+      <p className="fill-note">
+        <b>{pct(filled, 0)}</b> of the target · <b>{money(a.buy_room)}</b> room
+        to buy
+      </p>
+
+      <div className="tiles">
+        <div
+          className="tile"
+          title="The most to spend on one stock before the band is full: your Core stock target divided by the number of names (best-scored names get more)."
+        >
+          <div className="tile-label">Per stock</div>
+          <div className="tile-value">
+            {a.per_name
+              ? `${money(a.per_name.low)}–${money(a.per_name.high)}`
+              : "–"}
           </div>
-          <div className="table-wrap">
-            <table className="positions compact">
-              <tbody>
-                <tr>
-                  <td className="l">Net liq</td>
-                  <td>{money(a.nlv)}</td>
-                </tr>
-                <tr>
-                  <td className="l">Reserve</td>
-                  <td>{money(a.sleeves.reserve)}</td>
-                  <td className="l sub wrap-ok">
-                    {pct(a.shares_of_nlv.reserve, 1)}
-                    {a.sleeves.reserve_symbol
-                      ? ` · ${money(a.sleeves.reserve_in_fund ?? 0)} in ${a.sleeves.reserve_symbol}, ${money(a.sleeves.reserve_short ?? 0)} still to hold back in cash`
-                      : ""}
-                  </td>
-                </tr>
-                <tr>
-                  <td
-                    className="l"
-                    title="Buying power held by open options trades, plus room kept for new ones"
-                  >
-                    Options
-                  </td>
-                  <td>{money(a.sleeves.options)}</td>
-                  <td className="l sub wrap-ok">
-                    {money(a.sleeves.options_used)} in use +{" "}
-                    {money(a.sleeves.options_headroom)} room
-                  </td>
-                </tr>
-                {a.sleeves.box ? (
-                  <tr>
-                    <td className="l">Box requirement</td>
-                    <td>{money(a.sleeves.box)}</td>
-                  </tr>
-                ) : null}
-                <tr>
-                  <td
-                    className="l"
-                    title="Net liq less Reserve, Options and any box requirement"
-                  >
-                    Core Stocks equity
-                  </td>
-                  <td>
-                    <b>{money(a.sleeves.core_equity)}</b>
-                  </td>
-                  <td className="l sub wrap-ok">
-                    {pct(a.shares_of_nlv.core, 1)}
-                  </td>
-                </tr>
-                <tr>
-                  <td
-                    className="l"
-                    title="Leverage × Core Stocks equity: the stock (and LEAPS exposure) Core aims to hold"
-                  >
-                    Stock target ({num(a.leverage, 2)}×)
-                  </td>
-                  <td>
-                    <b>{money(a.gross_target)}</b>
-                  </td>
-                  <td className="l sub wrap-ok">
-                    {a.financing
-                      ? `${money(a.financing)} financed by ${a.financing_by}`
-                      : "no financing"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="l">Held now · room to buy</td>
-                  <td>{money(a.core_value)}</td>
-                  <td className="l sub wrap-ok">{money(a.buy_room)}</td>
-                </tr>
-                {a.per_name ? (
-                  <tr>
-                    <td className="l">Per name</td>
-                    <td>
-                      {money(a.per_name.low)}–{money(a.per_name.high)}
-                    </td>
-                    <td className="l sub wrap-ok">
-                      no new buying over {money(a.name_limits?.no_buy)}, trim
-                      over {money(a.name_limits?.trim)}
-                    </td>
-                  </tr>
-                ) : null}
-                {a.stress ? (
-                  <tr>
-                    <td
-                      className="l"
-                      title="The app's own model of the fall, not Schwab's figure"
-                    >
-                      Equity after a {pct(a.stress.drop, 0)} fall (modelled)
-                    </td>
-                    <td>{money(a.stress.equity)}</td>
-                    <td className="l sub wrap-ok">
-                      {a.stress.floor ? `floor ${money(a.stress.floor)}` : ""}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
+          <div className="tile-sub">target size of one holding</div>
+        </div>
+        <div
+          className={`tile ${a.name_limits ? "" : "dim"}`}
+          title="Above this share of net liq in one stock, the app stops adding; above the second figure it proposes trimming."
+        >
+          <div className="tile-label">One-stock limits</div>
+          <div className="tile-value">
+            {a.name_limits ? money(a.name_limits.no_buy) : "–"}
           </div>
-        </>
-      ) : null}
+          <div className="tile-sub">
+            no new buying; trim over {money(a.name_limits?.trim)}
+          </div>
+        </div>
+        {a.stress ? (
+          <div
+            className="tile"
+            title="The app's own model of a market fall, not Schwab's figure. Core never borrows, so this checks the options side too."
+          >
+            <div className="tile-label">
+              If stocks fall {pct(a.stress.drop, 0)}
+            </div>
+            <div className="tile-value">{money(a.stress.equity)}</div>
+            <div className="tile-sub">
+              equity left (modelled)
+              {a.stress.floor ? `, floor ${money(a.stress.floor)}` : ""}
+            </div>
+          </div>
+        ) : null}
+      </div>
       {a.warnings.map((w) => (
         <div key={w} className="msg">
           {w}
         </div>
       ))}
-    </details>
+    </section>
   );
 }
 
