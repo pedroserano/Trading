@@ -122,3 +122,35 @@ def test_actual_mix_classes_sum_to_net_liq():
     assert v["stocks"] == 100.0 and sum(r["share"] for r in withbp) == pytest.approx(1.0)
     neg = A.actual_mix(1000.0, 0.0, 0.0, 1100.0, -50.0, 0.0)  # negative cash is not cash
     assert neg[-1]["value"] == -100.0
+
+
+def test_old_reading_of_saved_facts_is_fetched_again():
+    import asyncio
+
+    from app import fundamentals as F
+
+    calls = []
+
+    class Store:
+        def __init__(self):
+            self.d = {}
+
+        async def get_setting(self, k):
+            return self.d.get(k)
+
+        async def set_setting(self, k, v):
+            self.d[k] = v
+
+    st = Store()
+    st.d[F.CACHE_PREFIX + "AAA"] = {"at": 1e12, "recheck_at": 1e12, "items": {}, "cik": 1}
+    svc = F.Fundamentals.__new__(F.Fundamentals)
+    svc.store = st
+    svc.clock = lambda: 1.0
+
+    async def ciks(sym):
+        calls.append(sym)
+        return [], False
+
+    svc.ciks = ciks
+    asyncio.run(svc.facts("AAA"))
+    assert calls == ["AAA"]  # a cache without the current parser version is not trusted

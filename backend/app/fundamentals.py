@@ -50,6 +50,10 @@ YEARS_KEPT = 11  # ten full years and the one in progress
 
 # Tags tried only when the ones above stopped short of the company's latest year (a company
 # that moved to another tag): cash then includes restricted cash, interest is the cash paid.
+# Raise when the reading of SEC's facts improves (more tags, new rules): figures saved by an
+# older reading are fetched and read again, not kept until the company's next 10-K.
+PARSER_VERSION = 2
+
 FALLBACKS: dict[str, list[str]] = {
     "cash": ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
     "interest_expense": [
@@ -98,6 +102,7 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
             "PaymentsToAcquireOtherPropertyPlantAndEquipment",
             "PaymentsForCapitalImprovements",
             "PaymentsToAcquireOilAndGasPropertyAndEquipment",
+            "PaymentsToExploreAndDevelopOilAndGasProperties",
         ],
     ),
     "depreciation": (
@@ -863,6 +868,8 @@ class Fundamentals:
         listing)."""
         key = CACHE_PREFIX + symbol.upper()
         cached = await self.store.get_setting(key)
+        if cached and cached.get("parser") != PARSER_VERSION:
+            force = True  # saved by an older reading of the facts: read them again
         if cached and not force:
             due = cached.get("recheck_at")
             if due is None:
@@ -917,6 +924,7 @@ class Fundamentals:
             "cik": ciks[-1],
             "newest": newest,
             "recheck_at": due,
+            "parser": PARSER_VERSION,
             **await self._sic(ciks[-1]),
         }
         await self.store.set_setting(key, out)
