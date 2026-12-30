@@ -43,6 +43,10 @@ export interface TicketSpec {
   /** Start from this limit and duration (a working order's) instead of the mid and Day. */
   limit?: number;
   duration?: "DAY" | "GTC" | "GTC_EXT";
+  /** From the Core Stocks page: shares may be bought to open (cash only, never margin). */
+  core?: boolean;
+  /** From the Core Stocks page: a short SPX box, a loan, not sized by buying power. */
+  box?: boolean;
   /** Called when the ticket closes, with the order if one was placed. */
   onClosed?: (placed?: SimOrder) => void;
 }
@@ -321,7 +325,11 @@ export default function OrderTicket({
     }>(`/api/automation?account=${spec.account}`)
       .then((v) => {
         setProfitLevel(v.settings.levels.profit ?? null);
-        setManage(spec.automanage ?? !!v.settings.ticket_automanage);
+        setManage(
+          !spec.core &&
+            !spec.box &&
+            (spec.automanage ?? !!v.settings.ticket_automanage),
+        );
       })
       .catch(() => undefined);
   }, [spec.intent, spec.account, spec.automanage]);
@@ -331,7 +339,11 @@ export default function OrderTicket({
   const [placed, setPlaced] = useState<SimOrder | null>(null);
   // Copies of an opening order to the other accounts, each sized to its own net liq.
   const canCopy =
-    spec.intent === "open" && !spec.roll && spec.replaces === undefined;
+    spec.intent === "open" &&
+    !spec.roll &&
+    spec.replaces === undefined &&
+    !spec.core &&
+    !spec.box;
   const [copies, setCopies] = useState<CopyRow[]>([]);
   const [copyOn, setCopyOn] = useState<Record<string, boolean>>({});
   const [copyUnits, setCopyUnits] = useState<Record<string, number>>({});
@@ -551,6 +563,9 @@ export default function OrderTicket({
           legs,
           limit_net: lim,
           duration,
+          core: spec.core ?? false,
+          box: spec.box ?? false,
+          view: spec.view === "would_own" ? "would_own" : null,
         });
         setPreview(p);
         if (lim === null) setLimit(p.limit_net);
@@ -689,10 +704,14 @@ export default function OrderTicket({
         view:
           spec.intent === "open" && manage && tradeView !== "portfolio"
             ? tradeView
-            : null,
+            : spec.view === "would_own"
+              ? "would_own"
+              : null,
         play: spec.intent === "open" && manage ? (spec.play ?? null) : null,
         proposal_id: spec.proposalId ?? null,
         replaces: spec.replaces ?? null,
+        core: spec.core ?? false,
+        box: spec.box ?? false,
       });
       // Then each copy, in its own account, with the same price, duration and automanage.
       const results: CopyResult[] = [];
@@ -1084,7 +1103,7 @@ export default function OrderTicket({
                   GTC + extended hours (EXTO)
                 </label>
               ) : null}
-              {spec.intent === "open" ? (
+              {spec.intent === "open" && !spec.core && !spec.box ? (
                 <label
                   title={
                     profitLevel
